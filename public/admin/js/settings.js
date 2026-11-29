@@ -1,32 +1,71 @@
-/* =========================================
-   JCN ADMIN ACCOUNT SETTINGS
-   Global theme handled by admin-theme.js
-========================================= */
+
+/* ==========================================================
+   JCN APPAREL PRINTING SERVICES
+   ADMIN SETTINGS
+
+   01. API Configuration
+   02. Settings Fields
+   03. Application State
+   04. Utility Functions
+   05. API Requests
+   06. Form Management
+   07. Account Navigation
+   08. Load Settings
+   09. Form Validation
+   10. Save Settings
+   11. Staff Login Activity
+   12. Activity Search and Filters
+   13. Global Admin Theme
+   14. Logout Modal
+   15. Event Listeners
+   16. Initialization
+========================================================== */
 
 (() => {
 
-  /* =========================================
+  /* ==========================================================
      01. API CONFIGURATION
-  ========================================= */
+  ========================================================== */
 
   const isLocalServer =
     ["localhost", "127.0.0.1"].includes(location.hostname) &&
     location.port === "5500";
 
+  const API_BASE = isLocalServer
+    ? "http://localhost:5000"
+    : "";
+
   const SETTINGS_API =
     window.JCN_SETTINGS_API ||
-    (isLocalServer
-      ? "http://localhost:5000/api/admin/settings"
-      : "/api/admin/settings");
+    `${API_BASE}/api/admin/settings`;
+
+  const ACTIVITY_API =
+    window.JCN_ACTIVITY_API ||
+    SETTINGS_API.replace(
+      /\/settings\/?$/,
+      "/login-activity"
+    );
+
+  const PUBLIC_SHOP_API =
+    window.JCN_PUBLIC_SHOP_API ||
+    SETTINGS_API.replace(
+      /\/admin\/settings\/?$/,
+      "/public/shop-info"
+    );
 
   const LOGIN_URL = "admin-login.html";
+
+  const THEME_KEY = "jcnAdminAccountTheme";
+  const DEFAULT_THEME = "dark";
+
+  const TIME_ZONE = "Asia/Manila";
 
   const $ = id => document.getElementById(id);
 
 
-  /* =========================================
+  /* ==========================================================
      02. SETTINGS FIELDS
-  ========================================= */
+  ========================================================== */
 
   const PROFILE_KEYS = [
     "admin_name",
@@ -34,29 +73,28 @@
     "admin_email"
   ];
 
-  const SECURITY_KEYS = [
-    "session_timeout",
-    "strong_password_required"
+  const SHOP_KEYS = [
+    "shop_name",
+    "shop_address",
+    "shop_phone",
+    "shop_email",
+    "business_hours",
+    "facebook_url",
+    "terms_conditions",
+    "privacy_policy"
   ];
 
   const ACCOUNT_KEYS = [
     ...PROFILE_KEYS,
-    ...SECURITY_KEYS
+    ...SHOP_KEYS
   ];
+
+
+  /* PRESERVE EXISTING BACKEND SETTINGS */
 
   const ALLOWED_FIELDS = [
 
-    // Shop Information
-    "shop_name",
-    "shop_email",
-    "shop_phone",
-    "shop_address",
-    "business_hours",
-
-    // Admin Account
-    "admin_name",
-    "admin_username",
-    "admin_email",
+    ...ACCOUNT_KEYS,
 
     // Delivery
     "delivery_fee",
@@ -82,16 +120,44 @@
     "announcement_message",
     "announcement_enabled",
 
-    // Security
+    // Existing security configurations.
+    // No longer displayed in the Settings UI.
     "session_timeout",
     "strong_password_required"
 
   ];
 
 
-  /* =========================================
+  /* FIELD LENGTH LIMITS */
+
+  const FIELD_LIMITS = {
+    admin_name: 120,
+    admin_email: 254,
+
+    shop_name: 150,
+    shop_address: 500,
+    shop_phone: 30,
+    shop_email: 254,
+    business_hours: 500,
+    facebook_url: 2048,
+    terms_conditions: 30000,
+    privacy_policy: 30000
+  };
+
+
+  /* STAFF ROLE LABELS */
+
+  const ROLE_LABELS = {
+    admin: "Administrator",
+    inventory_staff: "Inventory Staff",
+    cashier: "Cashier",
+    graphic_designer: "Graphic Designer"
+  };
+
+
+  /* ==========================================================
      03. APPLICATION STATE
-  ========================================= */
+  ========================================================== */
 
   let savedSettings = null;
 
@@ -103,10 +169,27 @@
 
   let saveUnconfirmed = false;
 
+  let themeInitialized = false;
 
-  /* =========================================
+  let currentPanel = null;
+
+
+  /* LOGIN ACTIVITY STATE */
+
+  let activityRecords = [];
+
+  let activityLoading = false;
+
+  let activityLoaded = false;
+
+  let activityError = "";
+
+  let activityRequestId = 0;
+
+
+  /* ==========================================================
      04. UTILITY FUNCTIONS
-  ========================================= */
+  ========================================================== */
 
   function isValidObject(value) {
 
@@ -119,16 +202,30 @@
   }
 
 
-  function toBoolean(value) {
+  function normalizeText(value) {
 
-    return [true, 1, "true", "1"].includes(value);
+    return String(value ?? "").trim();
 
   }
 
 
-  function showMessage(message, type = "info") {
+  function hasOwn(object, key) {
 
-    const messageBox = $("settingsMessage");
+    return Object.prototype.hasOwnProperty.call(
+      object,
+      key
+    );
+
+  }
+
+
+  function showMessage(
+    message,
+    type = "info",
+    elementId = "settingsMessage"
+  ) {
+
+    const messageBox = $(elementId);
 
     if (!messageBox) return;
 
@@ -140,9 +237,11 @@
   }
 
 
-  function hideMessage() {
+  function hideMessage(
+    elementId = "settingsMessage"
+  ) {
 
-    const messageBox = $("settingsMessage");
+    const messageBox = $(elementId);
 
     if (!messageBox) return;
 
@@ -150,6 +249,38 @@
 
     messageBox.className =
       "settings-message d-none";
+
+  }
+
+
+  function showCurrentMessage(
+    message,
+    type = "info"
+  ) {
+
+    const elementId =
+      currentPanel === "shop" &&
+      $("shopInfoMessage")
+
+        ? "shopInfoMessage"
+        : "settingsMessage";
+
+    showMessage(
+      message,
+      type,
+      elementId
+    );
+
+  }
+
+
+  function hideAllMessages() {
+
+    hideMessage("settingsMessage");
+
+    hideMessage("shopInfoMessage");
+
+    hideMessage("activityMessage");
 
   }
 
@@ -168,51 +299,289 @@
   }
 
 
-  /* =========================================
-     05. LOADING AND FORM STATE
-  ========================================= */
+  function showSuccessAlert(title, message) {
 
-  function setBusy(value) {
+    if (!window.Swal) return;
 
-    isBusy = value;
+    Swal.fire({
 
-    const disabled =
-      value ||
-      !savedSettings ||
-      accessBlocked ||
-      saveUnconfirmed;
+      icon: "success",
+
+      title,
+
+      text: message,
+
+      confirmButtonText: "Okay",
+
+      confirmButtonColor: "#f4c542",
+
+      background: "var(--panel-bg)",
+
+      color: "var(--text)",
+
+      customClass: {
+        popup: "jcn-popup",
+        title: "jcn-title",
+        confirmButton: "jcn-confirm-btn"
+      }
+
+    });
+
+  }
 
 
-    /* UPDATE ACCOUNT FORMS */
+  /* ==========================================================
+     05. API REQUESTS
+  ========================================================== */
 
-    for (const group of ["profile", "security"]) {
+  async function requestAPI(
+    url,
+    method = "GET",
+    payload,
+    authenticated = true
+  ) {
 
-      $(group + "Fields").disabled = disabled;
+    const controller = new AbortController();
 
-      $(group + "Save").disabled = disabled;
+    const timeout = setTimeout(() => {
+
+      controller.abort();
+
+    }, 15000);
+
+
+    try {
+
+      const headers = {
+        Accept: "application/json"
+      };
+
+
+      /* ADMIN AUTHENTICATION */
+
+      if (authenticated) {
+
+        const token =
+          localStorage.getItem("adminToken");
+
+        if (!token) {
+
+          blockAccess();
+
+          throw new Error(
+            "Admin login is required. Please log in again."
+          );
+
+        }
+
+        headers.Authorization =
+          `Bearer ${token}`;
+
+      }
+
+
+      /* JSON REQUEST BODY */
+
+      if (payload !== undefined) {
+
+        headers["Content-Type"] =
+          "application/json";
+
+      }
+
+
+      /* SEND REQUEST */
+
+      const response = await fetch(url, {
+
+        method,
+
+        headers,
+
+        signal: controller.signal,
+
+        cache: "no-store",
+
+        ...(payload !== undefined
+          ? {
+              body: JSON.stringify(payload)
+            }
+          : {})
+
+      });
+
+
+      /* SESSION EXPIRED */
+
+      if (
+        authenticated &&
+        response.status === 401
+      ) {
+
+        blockAccess();
+
+        throw new Error(
+          "Your admin session has expired. Please log in again."
+        );
+
+      }
+
+
+      /* ACCESS DENIED */
+
+      if (
+        authenticated &&
+        response.status === 403
+      ) {
+
+        blockAccess();
+
+        throw new Error(
+          "You do not have permission to access this feature."
+        );
+
+      }
+
+
+      /* API NOT FOUND */
+
+      if (response.status === 404) {
+
+        throw new Error(
+          "API endpoint not found. Check your backend routes."
+        );
+
+      }
+
+
+      /* PARSE JSON RESPONSE */
+
+      let data;
+
+      try {
+
+        data = await response.json();
+
+      } catch (error) {
+
+        if (error.name === "AbortError") {
+
+          throw error;
+
+        }
+
+        throw new Error(
+          `Invalid server response (HTTP ${response.status}).`
+        );
+
+      }
+
+
+      /* CHECK API RESULT */
+
+      if (
+        !response.ok ||
+        !isValidObject(data) ||
+        data.success === false ||
+        (
+          authenticated &&
+          data.success !== true
+        )
+      ) {
+
+        throw new Error(
+
+          typeof data?.message === "string"
+
+            ? data.message
+
+            : `Request failed (HTTP ${response.status}).`
+
+        );
+
+      }
+
+      return data;
+
+
+    } catch (error) {
+
+      if (error.name === "AbortError") {
+
+        throw new Error(
+          "Request timed out. Please try again."
+        );
+
+      }
+
+      if (error instanceof TypeError) {
+
+        throw new Error(
+          "Cannot connect to the backend. Check your server connection."
+        );
+
+      }
+
+      throw error;
+
+
+    } finally {
+
+      clearTimeout(timeout);
 
     }
 
-
-    /* RELOAD BUTTON */
-
-    $("reloadAccount").disabled = value;
+  }
 
 
-    /* ACCESSIBILITY */
+  function requestSettings(
+    method = "GET",
+    payload
+  ) {
 
-    $("profileForm").setAttribute(
-      "aria-busy",
-      String(value)
-    );
-
-    $("securityForm").setAttribute(
-      "aria-busy",
-      String(value)
+    return requestAPI(
+      SETTINGS_API,
+      method,
+      payload
     );
 
   }
 
+
+  function blockAccess() {
+
+    accessBlocked = true;
+
+    savedSettings = null;
+
+    activityRecords = [];
+
+    activityLoaded = false;
+
+    activityError =
+      "Account access is unavailable. Please log in again.";
+
+    activityRequestId++;
+
+    activityLoading = false;
+
+    setStatus(
+      "Access unavailable",
+      "error"
+    );
+
+    updateFormState();
+
+    setActivityLoading(false);
+
+    renderActivity();
+
+  }
+
+
+  /* ==========================================================
+     06. FORM MANAGEMENT
+  ========================================================== */
 
   function canEdit() {
 
@@ -226,60 +595,123 @@
   }
 
 
-  /* =========================================
-     06. FILL SAVED ACCOUNT INFORMATION
-  ========================================= */
+  function updateFormState() {
 
-  function fillForm() {
+    const disabled = !canEdit();
 
-    if (!savedSettings) return;
+    const groups = [
 
-    for (const key of ACCOUNT_KEYS) {
+      {
+        form: "profileForm",
+        fields: "profileFields",
+        save: "profileSave"
+      },
 
-      const field = $(key);
+      {
+        form: "shopInfoForm",
+        fields: "shopInfoFields",
+        save: "shopInfoSave"
+      }
 
-      if (key === "strong_password_required") {
+    ];
 
-        field.checked =
-          toBoolean(savedSettings[key]);
 
-      } else {
+    groups.forEach(group => {
 
-        field.value =
-          savedSettings[key] ?? "";
+      const fields = $(group.fields);
+
+      const saveButton = $(group.save);
+
+      const form = $(group.form);
+
+
+      if (fields) {
+
+        fields.disabled = disabled;
 
       }
+
+
+      if (saveButton) {
+
+        saveButton.disabled = disabled;
+
+      }
+
+
+      if (form) {
+
+        form.setAttribute(
+          "aria-busy",
+          String(isBusy)
+        );
+
+      }
+
+    });
+
+
+    if ($("reloadAccount")) {
+
+      $("reloadAccount").disabled =
+        isBusy;
 
     }
 
   }
 
 
-  /* =========================================
-     07. READ FORM VALUES
-  ========================================= */
+  function setBusy(value) {
+
+    isBusy = value;
+
+    updateFormState();
+
+  }
+
+
+  /* FILL FORM WITH SAVED VALUES */
+
+  function fillForm() {
+
+    if (!savedSettings) return;
+
+
+    for (const key of ACCOUNT_KEYS) {
+
+      const field = $(key);
+
+      if (!field) continue;
+
+      field.value =
+        savedSettings[key] ?? "";
+
+    }
+
+  }
+
+
+  /* READ INPUT VALUES */
 
   function readForm(keys) {
 
     const values = {};
 
+
     for (const key of keys) {
 
       const field = $(key);
 
-      if (key === "strong_password_required") {
+      if (!field) {
 
-        values[key] = field.checked;
-
-      } else if (key === "session_timeout") {
-
-        values[key] = Number(field.value);
-
-      } else {
-
-        values[key] = field.value.trim();
+        throw new Error(
+          `Required input is missing: ${key}`
+        );
 
       }
+
+      values[key] =
+        normalizeText(field.value);
 
     }
 
@@ -288,56 +720,29 @@
   }
 
 
-  function normalizeValue(key, value) {
-
-    if (key === "strong_password_required") {
-
-      return toBoolean(value);
-
-    }
-
-    if (key === "session_timeout") {
-
-      return Number(value);
-
-    }
-
-    return String(value ?? "").trim();
-
-  }
-
-
-  /* =========================================
-     08. UNSAVED CHANGES
-  ========================================= */
+  /* CHECK UNSAVED CHANGES */
 
   function updateDirtyState() {
 
     if (!savedSettings) return;
 
-    const currentValues =
-      readForm(ACCOUNT_KEYS);
+    hasUnsavedChanges =
+      ACCOUNT_KEYS.some(key => {
 
-    hasUnsavedChanges = ACCOUNT_KEYS.some(key => {
+        const field = $(key);
 
-      return (
+        if (!field) return false;
 
-        normalizeValue(
-          key,
-          currentValues[key]
-        ) !==
+        return (
 
-        normalizeValue(
-          key,
-          savedSettings[key]
-        )
+          normalizeText(field.value) !==
 
-      );
+          normalizeText(savedSettings[key])
 
-    });
+        );
 
+      });
 
-    /* UPDATE ACCOUNT STATUS */
 
     if (saveUnconfirmed) {
 
@@ -362,73 +767,84 @@
   }
 
 
-  /* =========================================
-     09. ACCOUNT SECTION NAVIGATION
-  ========================================= */
+  /* DISCARD CHANGES CONFIRMATION */
 
-  function openPanel(key = null) {
-
-    /*
-      Preferences and Back to Account can work
-      while the account API is loading.
-
-      Dark / Light Mode functionality is handled
-      independently by admin-theme.js.
-    */
+  function confirmDiscard() {
 
     if (
-      isBusy &&
-      key !== null &&
-      key !== "preferences"
+      !hasUnsavedChanges &&
+      !saveUnconfirmed
     ) {
 
-      return;
+      return true;
 
     }
 
+    return window.confirm(
+      "Discard your unsaved changes?"
+    );
 
-    /* GET SELECTED SECTION */
+  }
+
+
+  /* ==========================================================
+     07. ACCOUNT SECTION NAVIGATION
+  ========================================================== */
+
+  function openPanel(key = null) {
+
+    if (isBusy) return;
+
+    if (key === currentPanel) return;
+
 
     const selectedPanel = key
       ? $("panel-" + key)
       : null;
 
 
-    /* PREVENT INVALID SECTION */
+    if (key && !selectedPanel) {
 
-    if (key && !selectedPanel) return;
-
-
-    /* CHECK UNSAVED CHANGES */
-
-    if (
-
-      hasUnsavedChanges &&
-
-      !window.confirm("Discard unsaved changes?")
-
-    ) {
+      console.warn(
+        "Settings panel not found:",
+        key
+      );
 
       return;
 
     }
 
+
+    /* CHECK UNSAVED CHANGES */
+
+    if (!confirmDiscard()) return;
+
     hasUnsavedChanges = false;
 
     fillForm();
 
-    hideMessage();
+    hideAllMessages();
+
+
+    /* UPDATE CURRENT PANEL */
+
+    currentPanel = key;
 
 
     /* SHOW OR HIDE ACCOUNT HOME */
 
-    $("accountHome").hidden = Boolean(key);
+    const accountHome = $("accountHome");
+
+    if (accountHome) {
+
+      accountHome.hidden = Boolean(key);
+
+    }
 
 
-    /* DISPLAY SELECTED ACCOUNT SECTION */
+    /* SHOW SELECTED SECTION */
 
     document.querySelectorAll(".account-section")
-
       .forEach(panel => {
 
         panel.hidden =
@@ -437,46 +853,47 @@
       });
 
 
-    /* =========================================
-       ACCOUNT API STATUS
+    /* PREFERENCES PANEL */
 
-       Preferences does not require the
-       Settings API or Supabase connection.
-    ========================================= */
+    if (key === "preferences") {
 
-    if (key !== "preferences" && !isBusy) {
+      refreshTheme();
+
+    }
+
+
+    /* LOGIN ACTIVITY PANEL */
+
+    else if (key === "activity") {
+
+      loadLoginActivity();
+
+    }
+
+
+    /* SHOP AND PERSONAL INFORMATION */
+
+    else {
 
       if (saveUnconfirmed) {
 
-        showMessage(
-
-          "The previous save could not be verified. " +
-          "Reload your account before making changes.",
-
+        showCurrentMessage(
+          "The previous save could not be verified. Reload your account before editing.",
           "error"
-
         );
 
       } else if (accessBlocked) {
 
-        showMessage(
-
-          "Account access is unavailable. " +
-          "Please log in again.",
-
+        showCurrentMessage(
+          "Account access is unavailable. Please log in again.",
           "error"
-
         );
 
       } else if (!savedSettings) {
 
-        showMessage(
-
-          "Account settings are unavailable. " +
-          "Return to account and reload.",
-
+        showCurrentMessage(
+          "Settings unavailable. Return to account and reload.",
           "error"
-
         );
 
       } else {
@@ -495,291 +912,43 @@
 
     if (selectedPanel) {
 
-      selectedPanel.querySelector("h2")?.focus();
+      selectedPanel
+        .querySelector("h2")
+        ?.focus();
 
     } else {
 
-      document.querySelector("[data-open]")?.focus();
+      document
+        .querySelector("[data-open]")
+        ?.focus();
 
     }
 
   }
 
 
-  /* =========================================
-     10. SETTINGS API REQUEST
-  ========================================= */
-
-  async function requestSettings(
-    method = "GET",
-    payload
-  ) {
-
-    const controller =
-      new AbortController();
-
-    const timeout = setTimeout(() => {
-
-      controller.abort();
-
-    }, 15000);
-
-
-    try {
-
-      /* -------------------------------------
-         ADMIN AUTHENTICATION
-      ------------------------------------- */
-
-      const token =
-        localStorage.getItem("adminToken");
-
-      if (!token) {
-
-        accessBlocked = true;
-
-        throw new Error(
-          "Admin login is required. Please log in again."
-        );
-
-      }
-
-
-      /* -------------------------------------
-         REQUEST HEADERS
-      ------------------------------------- */
-
-      const headers = {
-
-        Accept: "application/json",
-
-        Authorization: `Bearer ${token}`
-
-      };
-
-      if (payload !== undefined) {
-
-        headers["Content-Type"] =
-          "application/json";
-
-      }
-
-
-      /* -------------------------------------
-         SEND API REQUEST
-      ------------------------------------- */
-
-      const response = await fetch(
-        SETTINGS_API,
-        {
-
-          method,
-
-          headers,
-
-          signal: controller.signal,
-
-          cache: "no-store",
-
-          ...(payload !== undefined
-
-            ? {
-                body: JSON.stringify(payload)
-              }
-
-            : {})
-
-        }
-
-      );
-
-
-      /* -------------------------------------
-         EXPIRED SESSION
-      ------------------------------------- */
-
-      if (response.status === 401) {
-
-        accessBlocked = true;
-
-        throw new Error(
-
-          "Your admin session has expired. " +
-          "Log out and log in again."
-
-        );
-
-      }
-
-
-      /* -------------------------------------
-         ACCESS DENIED
-      ------------------------------------- */
-
-      if (response.status === 403) {
-
-        accessBlocked = true;
-
-        throw new Error(
-          "You do not have permission to manage settings."
-        );
-
-      }
-
-
-      /* -------------------------------------
-         API NOT FOUND
-      ------------------------------------- */
-
-      if (response.status === 404) {
-
-        throw new Error(
-
-          "Settings API not found. " +
-          "Check /api/admin/settings in server.js."
-
-        );
-
-      }
-
-
-      /* -------------------------------------
-         PARSE SERVER RESPONSE
-      ------------------------------------- */
-
-      let data;
-
-      try {
-
-        data = await response.json();
-
-      } catch (error) {
-
-        if (error.name === "AbortError") {
-
-          throw error;
-
-        }
-
-        throw new Error(
-          `Invalid server response (HTTP ${response.status}).`
-        );
-
-      }
-
-
-      /* -------------------------------------
-         VALIDATE SERVER RESPONSE
-      ------------------------------------- */
-
-      if (
-
-        !response.ok ||
-
-        data?.success !== true
-
-      ) {
-
-        throw new Error(
-
-          typeof data?.message === "string"
-
-            ? data.message
-
-            : `Request failed (HTTP ${response.status}).`
-
-        );
-
-      }
-
-      return data;
-
-    } catch (error) {
-
-      /* -------------------------------------
-         REQUEST TIMEOUT
-      ------------------------------------- */
-
-      if (error.name === "AbortError") {
-
-        throw new Error(
-
-          "Request timed out. " +
-          "Reload the account before trying again."
-
-        );
-
-      }
-
-
-      /* -------------------------------------
-         NETWORK ERROR
-      ------------------------------------- */
-
-      if (error instanceof TypeError) {
-
-        throw new Error(
-
-          "Cannot connect to the backend. " +
-          "Check your server and internet connection."
-
-        );
-
-      }
-
-      throw error;
-
-    } finally {
-
-      clearTimeout(timeout);
-
-    }
-
-  }
-
-
-  /* =========================================
-     11. LOAD ADMIN ACCOUNT SETTINGS
-  ========================================= */
+  /* ==========================================================
+     08. LOAD SETTINGS
+  ========================================================== */
 
   async function loadSettings() {
 
     if (isBusy) return;
 
+    if (!confirmDiscard()) return;
 
-    /* CHECK UNSAVED CHANGES */
-
-    if (
-
-      hasUnsavedChanges &&
-
-      !window.confirm("Discard your current changes?")
-
-    ) {
-
-      return;
-
-    }
-
-
-    /* LOADING STATE */
 
     setBusy(true);
 
     setStatus("Connecting...");
 
-    hideMessage();
+    hideAllMessages();
 
 
     try {
 
-      /* GET ACCOUNT SETTINGS */
+      const data = await requestSettings();
 
-      const data =
-        await requestSettings();
-
-
-      /* VALIDATE SETTINGS */
 
       if (!isValidObject(data.settings)) {
 
@@ -790,9 +959,14 @@
       }
 
 
-      /* UPDATE APPLICATION STATE */
+      /* UPDATE SAVED SETTINGS */
 
-      savedSettings = data.settings;
+      savedSettings = {
+
+        ...data.settings
+
+      };
+
 
       accessBlocked = false;
 
@@ -801,17 +975,16 @@
       hasUnsavedChanges = false;
 
 
-      /* FILL ACCOUNT FORMS */
+      /* DISPLAY SAVED VALUES */
 
       fillForm();
 
-
-      /* SUCCESS STATUS */
 
       setStatus(
         "Settings loaded",
         "success"
       );
+
 
     } catch (error) {
 
@@ -822,7 +995,7 @@
         "error"
       );
 
-      showMessage(
+      showCurrentMessage(
         error.message,
         "error"
       );
@@ -831,6 +1004,7 @@
         "Load settings error:",
         error
       );
+
 
     } finally {
 
@@ -841,131 +1015,261 @@
   }
 
 
-  /* =========================================
-     12. FORM VALIDATION
-  ========================================= */
+  /* ==========================================================
+     09. FORM VALIDATION
+  ========================================================== */
 
-  function validateForm(keys, values) {
+  function isValidEmail(value) {
 
-    /* -------------------------------------
-       PERSONAL INFORMATION VALIDATION
-    ------------------------------------- */
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+      .test(value);
 
-    if (keys === PROFILE_KEYS) {
-
-      /* USERNAME */
-
-      if (!values.admin_username) {
-
-        throw new Error(
-          "Username is required."
-        );
-
-      }
+  }
 
 
-      /* EMAIL */
+  /* FACEBOOK PAGE VALIDATION */
 
-      if (!values.admin_email) {
+  function isValidFacebookURL(value) {
 
-        throw new Error(
-          "Email address is required."
-        );
-
-      }
-
-      const emailPattern =
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-      if (!emailPattern.test(values.admin_email)) {
-
-        throw new Error(
-          "Enter a valid email address."
-        );
-
-      }
+    if (!value) return true;
 
 
-      /* FULL NAME */
+    try {
 
-      if (values.admin_name.length > 120) {
+      const url = new URL(value);
 
-        throw new Error(
-          "Full name is too long."
-        );
+      const allowedHosts = [
 
-      }
+        "facebook.com",
+        "www.facebook.com",
+        "m.facebook.com",
+        "web.facebook.com",
+        "fb.com",
+        "www.fb.com",
+        "fb.me"
 
-    }
+      ];
 
 
-    /* -------------------------------------
-       ACCOUNT SECURITY VALIDATION
-    ------------------------------------- */
+      return (
 
-    if (keys === SECURITY_KEYS) {
+        url.protocol === "https:" &&
 
-      const timeout =
-        values.session_timeout;
+        allowedHosts.includes(
+          url.hostname.toLowerCase()
+        ) &&
 
-      if (
+        !url.username &&
 
-        !Number.isSafeInteger(timeout) ||
+        !url.password &&
 
-        timeout < 1
+        !url.port
 
-      ) {
+      );
 
-        throw new Error(
-          "Session timeout must be a positive whole number."
-        );
 
-      }
+    } catch {
+
+      return false;
 
     }
 
   }
 
 
-  /* =========================================
-     13. SAVE ADMIN SETTINGS
-  ========================================= */
+  /* VALIDATE FIELD LENGTH */
+
+  function validateFieldLengths(values) {
+
+    Object.entries(values)
+      .forEach(([key, value]) => {
+
+        const maxLength =
+          FIELD_LIMITS[key];
+
+        if (
+          maxLength &&
+          value.length > maxLength
+        ) {
+
+          const label = key
+            .replaceAll("_", " ");
+
+          throw new Error(
+            `${label} exceeds the maximum length of ${maxLength} characters.`
+          );
+
+        }
+
+      });
+
+  }
+
+
+  /* VALIDATE PERSONAL INFORMATION */
+
+  function validateProfile(values) {
+
+    if (!values.admin_username) {
+
+      throw new Error(
+        "Username is required."
+      );
+
+    }
+
+
+    if (!values.admin_email) {
+
+      throw new Error(
+        "Email address is required."
+      );
+
+    }
+
+
+    if (!isValidEmail(values.admin_email)) {
+
+      throw new Error(
+        "Enter a valid email address."
+      );
+
+    }
+
+  }
+
+
+  /* VALIDATE SHOP INFORMATION */
+
+  function validateShop(values) {
+
+    if (!values.shop_name) {
+
+      throw new Error(
+        "Shop name is required."
+      );
+
+    }
+
+
+    /* SHOP EMAIL */
+
+    if (
+      values.shop_email &&
+      !isValidEmail(values.shop_email)
+    ) {
+
+      throw new Error(
+        "Enter a valid shop email address."
+      );
+
+    }
+
+
+    /* SHOP CONTACT NUMBER */
+
+    if (values.shop_phone) {
+
+      const validPhone =
+        /^[+\d\s().-]+$/
+          .test(values.shop_phone);
+
+      const digits =
+        values.shop_phone.replace(/\D/g, "");
+
+
+      if (
+        !validPhone ||
+        digits.length < 7 ||
+        digits.length > 15
+      ) {
+
+        throw new Error(
+          "Enter a valid shop contact number."
+        );
+
+      }
+
+    }
+
+
+    /* FACEBOOK LINK */
+
+    if (
+      !isValidFacebookURL(
+        values.facebook_url
+      )
+    ) {
+
+      throw new Error(
+        "Enter a valid HTTPS Facebook page link."
+      );
+
+    }
+
+  }
+
+
+  function validateForm(keys, values) {
+
+    validateFieldLengths(values);
+
+
+    if (keys === PROFILE_KEYS) {
+
+      validateProfile(values);
+
+    }
+
+
+    if (keys === SHOP_KEYS) {
+
+      validateShop(values);
+
+    }
+
+  }
+
+
+  /* ==========================================================
+     10. SAVE ADMIN SETTINGS
+  ========================================================== */
 
   async function saveGroup(event, keys) {
 
     event.preventDefault();
 
+
     if (!canEdit()) return;
 
-    if (!event.currentTarget.reportValidity()) {
 
-      return;
-
-    }
-
-    hideMessage();
+    const form = event.currentTarget;
 
 
-    /* READ UPDATED VALUES */
-
-    const updatedValues =
-      readForm(keys);
+    if (!form.reportValidity()) return;
 
 
-    /* -------------------------------------
-       VALIDATE INPUTS
-    ------------------------------------- */
+    hideAllMessages();
+
+
+    let updatedValues;
+
+
+    /* VALIDATE INPUT VALUES */
 
     try {
+
+      updatedValues = readForm(keys);
 
       validateForm(
         keys,
         updatedValues
       );
 
+
     } catch (error) {
 
-      showMessage(
+      showCurrentMessage(
         error.message,
         "error"
       );
@@ -975,9 +1279,12 @@
     }
 
 
-    /* SAVE STATE */
+    const isShopSave =
+      keys === SHOP_KEYS;
+
 
     let writeAttempted = false;
+
 
     setBusy(true);
 
@@ -986,12 +1293,11 @@
 
     try {
 
-      /* -------------------------------------
-         GET LATEST SAVED SETTINGS
-      ------------------------------------- */
+      /* GET LATEST SETTINGS */
 
       const latest =
         await requestSettings();
+
 
       if (!isValidObject(latest.settings)) {
 
@@ -1002,21 +1308,38 @@
       }
 
 
-      /* -------------------------------------
-         PRESERVE EXISTING SYSTEM SETTINGS
-      ------------------------------------- */
+      /* CHECK FOR CONCURRENT CHANGES */
+
+      const conflict = keys.some(key => {
+
+        return (
+
+          normalizeText(latest.settings[key]) !==
+
+          normalizeText(savedSettings[key])
+
+        );
+
+      });
+
+
+      if (conflict) {
+
+        throw new Error(
+          "These settings were changed elsewhere. Reload your account before saving."
+        );
+
+      }
+
+
+      /* PRESERVE EXISTING CONFIGURATIONS */
 
       const payload = Object.fromEntries(
 
         ALLOWED_FIELDS
 
           .filter(key =>
-
-            Object.prototype.hasOwnProperty.call(
-              latest.settings,
-              key
-            )
-
+            hasOwn(latest.settings, key)
           )
 
           .map(key => [
@@ -1030,40 +1353,29 @@
       );
 
 
-      /* -------------------------------------
-         APPLY UPDATED ACCOUNT VALUES
-      ------------------------------------- */
+      /* APPLY NEW VALUES */
 
       Object.assign(
-
         payload,
-
         updatedValues
-
       );
 
 
-      /* -------------------------------------
-         SAVE TO BACKEND
-      ------------------------------------- */
+      /* SAVE TO BACKEND */
 
       writeAttempted = true;
 
       await requestSettings(
-
         "PUT",
-
         payload
-
       );
 
 
-      /* -------------------------------------
-         VERIFY SAVED SETTINGS
-      ------------------------------------- */
+      /* VERIFY SAVED SETTINGS */
 
       const verified =
         await requestSettings();
+
 
       if (!isValidObject(verified.settings)) {
 
@@ -1074,24 +1386,19 @@
       }
 
 
-      /* COMPARE SAVED VALUES */
+      /* VERIFY EVERY UPDATED FIELD */
 
       const matches = keys.every(key => {
 
         return (
 
-          Object.prototype.hasOwnProperty.call(
-            verified.settings,
-            key
-          ) &&
+          hasOwn(verified.settings, key) &&
 
-          normalizeValue(
-            key,
+          normalizeText(
             verified.settings[key]
           ) ===
 
-          normalizeValue(
-            key,
+          normalizeText(
             updatedValues[key]
           )
 
@@ -1099,21 +1406,23 @@
 
       });
 
+
       if (!matches) {
 
         throw new Error(
-          "The saved information does not match your changes."
+          "Saved information does not match your changes."
         );
 
       }
 
 
-      /* -------------------------------------
-         UPDATE APPLICATION STATE
-      ------------------------------------- */
+      /* UPDATE APPLICATION STATE */
 
-      savedSettings =
-        verified.settings;
+      savedSettings = {
+
+        ...verified.settings
+
+      };
 
       hasUnsavedChanges = false;
 
@@ -1122,60 +1431,246 @@
       fillForm();
 
 
-      /* SUCCESS STATUS */
-
       setStatus(
         "Settings saved",
         "success"
       );
 
-      showMessage(
 
-        "Your settings have been saved successfully.",
+      /* NOTIFY OTHER ADMIN COMPONENTS */
+
+      window.dispatchEvent(
+
+        new CustomEvent(
+          "jcn:settings-saved",
+          {
+
+            detail: Object.fromEntries(
+
+              keys.map(key => [
+
+                key,
+
+                savedSettings[key]
+
+              ])
+
+            )
+
+          }
+        )
+
+      );
+
+
+      /* SHOP INFORMATION SAVED */
+
+      if (isShopSave) {
+
+        await verifyPublicShopInformation(
+          updatedValues
+        );
+
+      }
+
+
+      /* PERSONAL INFORMATION SAVED */
+
+      else {
+
+        showCurrentMessage(
+          "Personal information saved successfully.",
+          "success"
+        );
+
+        showSuccessAlert(
+          "Settings Saved",
+          "Your personal information has been saved."
+        );
+
+      }
+
+
+    } catch (error) {
+
+      console.error(
+        "Save settings error:",
+        error
+      );
+
+
+      if (writeAttempted) {
+
+        saveUnconfirmed = true;
+
+        setStatus(
+          "Save not confirmed",
+          "error"
+        );
+
+        showCurrentMessage(
+
+          error.message +
+          " Reload your account before retrying.",
+
+          "error"
+
+        );
+
+
+      } else {
+
+        setStatus(
+          "Save failed",
+          "error"
+        );
+
+        showCurrentMessage(
+          error.message,
+          "error"
+        );
+
+      }
+
+
+    } finally {
+
+      setBusy(false);
+
+    }
+
+  }
+
+
+  /* ==========================================================
+     VERIFY PUBLIC LANDING PAGE CONNECTION
+  ========================================================== */
+
+  async function verifyPublicShopInformation(
+    updatedValues
+  ) {
+
+    try {
+
+      const result = await requestAPI(
+
+        PUBLIC_SHOP_API,
+
+        "GET",
+
+        undefined,
+
+        false
+
+      );
+
+
+      const publicInfo =
+        result.data ||
+        result.shop ||
+        result;
+
+
+      if (!isValidObject(publicInfo)) {
+
+        throw new Error(
+          "Invalid public shop information."
+        );
+
+      }
+
+
+      const matches = SHOP_KEYS.every(key => {
+
+        return (
+
+          hasOwn(publicInfo, key) &&
+
+          normalizeText(publicInfo[key]) ===
+
+          normalizeText(updatedValues[key])
+
+        );
+
+      });
+
+
+      if (!matches) {
+
+        throw new Error(
+          "Landing page information is not synchronized."
+        );
+
+      }
+
+
+      /* CONFIRMED PUBLIC INFORMATION */
+
+      showCurrentMessage(
+
+        "Shop information saved and published successfully.",
 
         "success"
 
       );
 
 
-      /* -------------------------------------
-         SETTINGS UPDATE EVENT
-      ------------------------------------- */
+      showSuccessAlert(
 
-      window.dispatchEvent(
+        "Shop Information Updated",
 
-        new CustomEvent("jcn:settings-saved", {
-
-          detail: {
-
-            ...savedSettings
-
-          }
-
-        })
+        "Your changes are now available on the public landing page."
 
       );
 
 
-      /* -------------------------------------
-         SWEETALERT SUCCESS MESSAGE
+      window.dispatchEvent(
 
-         Colors automatically follow the
-         active global theme CSS variables.
-      ------------------------------------- */
+        new CustomEvent(
+          "jcn:shop-info-saved",
+          {
+
+            detail: {
+
+              ...updatedValues
+
+            }
+
+          }
+        )
+
+      );
+
+
+    } catch (error) {
+
+      /*
+        Admin save is already verified.
+
+        Do not report the database save as failed
+        if only the public endpoint is unavailable.
+      */
+
+      showCurrentMessage(
+
+        "Shop information was saved, but the landing page connection could not be verified. " +
+        error.message,
+
+        "info"
+
+      );
+
 
       if (window.Swal) {
 
         Swal.fire({
 
-          icon: "success",
+          icon: "warning",
 
-          title: "Settings Saved",
+          title: "Shop Information Saved",
 
           text:
-            "Your changes have been saved successfully.",
-
-          confirmButtonText: "Okay",
+            "The settings were saved, but the public landing page API could not be verified.",
 
           confirmButtonColor: "#f4c542",
 
@@ -1187,124 +1682,1969 @@
 
       }
 
-    } catch (error) {
+    }
 
-      console.error(
-        "Save settings error:",
-        error
+  }
+
+
+  /* ==========================================================
+     11. STAFF LOGIN ACTIVITY
+  ========================================================== */
+
+  function normalizeRole(value) {
+
+    return normalizeText(value)
+
+      .toLowerCase()
+
+      .replace(/[\s-]+/g, "_");
+
+  }
+
+
+  function getRoleLabel(role) {
+
+    return ROLE_LABELS[role] ||
+
+      role
+        .replaceAll("_", " ")
+        .replace(/\b\w/g, char =>
+          char.toUpperCase()
+        ) ||
+
+      "Unknown Role";
+
+  }
+
+
+  /* NORMALIZE LOGIN RECORD */
+
+  function normalizeActivityRecord(record) {
+
+    if (!isValidObject(record)) {
+
+      throw new Error(
+        "Invalid login activity record."
       );
 
+    }
 
-      /* -------------------------------------
-         UNCONFIRMED SAVE
-      ------------------------------------- */
 
-      if (writeAttempted) {
+    const loginAt =
+      normalizeText(record.login_at);
 
-        saveUnconfirmed = true;
 
-        setStatus(
-          "Save not confirmed",
-          "error"
-        );
+    const loginDate = new Date(loginAt);
 
-        showMessage(
 
-          error.message +
+    if (
+      !loginAt ||
+      !Number.isFinite(loginDate.getTime())
+    ) {
 
-          " Return to account and reload before retrying.",
+      throw new Error(
+        "Invalid login timestamp received from server."
+      );
 
-          "error"
+    }
 
-        );
 
-      } else {
+    if (!record.id || !record.staff_id) {
 
-        setStatus(
-          "Save failed",
-          "error"
-        );
+      throw new Error(
+        "Login activity record is missing an ID."
+      );
 
-        showMessage(
-          error.message,
-          "error"
-        );
+    }
+
+
+    return {
+
+      id: String(record.id),
+
+      staff_id: String(record.staff_id),
+
+      staff_name:
+
+        normalizeText(record.staff_name) ||
+
+        "Unknown Staff",
+
+      role:
+
+        normalizeRole(record.role) ||
+
+        "unknown",
+
+      login_at: loginAt
+
+    };
+
+  }
+
+
+  /* LOGIN ACTIVITY LOADING STATE */
+
+  function setActivityLoading(value) {
+
+    activityLoading = value;
+
+
+    const refreshButton =
+      $("refreshActivity");
+
+
+    if (refreshButton) {
+
+      refreshButton.disabled = value;
+
+      const icon =
+        refreshButton.querySelector("i");
+
+      icon?.classList.toggle(
+        "fa-spin",
+        value
+      );
+
+    }
+
+
+    const filterIds = [
+
+      "activitySearch",
+
+      "activityRoleFilter",
+
+      "activityDateFilter"
+
+    ];
+
+
+    filterIds.forEach(id => {
+
+      const field = $(id);
+
+      if (field) {
+
+        field.disabled =
+          value || accessBlocked;
 
       }
 
+    });
+
+
+    $("panel-activity")?.setAttribute(
+
+      "aria-busy",
+
+      String(value)
+
+    );
+
+  }
+
+
+  /* LOAD LOGIN ACTIVITY FROM BACKEND */
+
+  async function loadLoginActivity() {
+
+    if (activityLoading) return;
+
+    if (!$("activityTableBody")) return;
+
+
+    if (accessBlocked) {
+
+      showMessage(
+
+        "Admin access is unavailable. Please log in again.",
+
+        "error",
+
+        "activityMessage"
+
+      );
+
+      return;
+
+    }
+
+
+    const requestId =
+      ++activityRequestId;
+
+
+    setActivityLoading(true);
+
+    activityLoaded = false;
+
+    activityError = "";
+
+    activityRecords = [];
+
+
+    hideMessage("activityMessage");
+
+
+    renderActivity();
+
+
+    try {
+
+      /*
+        Expected paginated API response:
+
+        {
+          success: true,
+          records: [...],
+          next_cursor: null
+        }
+
+        When next_cursor is present,
+        retrieve the next page.
+      */
+
+      const records = [];
+
+      const usedCursors = new Set();
+
+      let cursor = null;
+
+
+      do {
+
+        const url = new URL(
+
+          ACTIVITY_API,
+
+          location.href
+
+        );
+
+
+        url.searchParams.set(
+
+          "limit",
+
+          "500"
+
+        );
+
+
+        if (cursor) {
+
+          url.searchParams.set(
+
+            "cursor",
+
+            cursor
+
+          );
+
+        }
+
+
+        const response =
+          await requestAPI(url.href);
+
+
+        if (requestId !== activityRequestId) {
+
+          return;
+
+        }
+
+
+        if (!Array.isArray(response.records)) {
+
+          throw new Error(
+            "Invalid login activity response."
+          );
+
+        }
+
+
+        records.push(
+
+          ...response.records.map(
+
+            normalizeActivityRecord
+
+          )
+
+        );
+
+
+        cursor = response.next_cursor || null;
+
+
+        if (cursor) {
+
+          cursor = String(cursor);
+
+
+          if (usedCursors.has(cursor)) {
+
+            throw new Error(
+              "Invalid login activity pagination."
+            );
+
+          }
+
+          usedCursors.add(cursor);
+
+        }
+
+      } while (cursor);
+
+
+      /* REMOVE DUPLICATE RECORD IDS */
+
+      const uniqueRecords = new Map();
+
+
+      records.forEach(record => {
+
+        uniqueRecords.set(
+
+          record.id,
+
+          record
+
+        );
+
+      });
+
+
+      /* SORT NEWEST LOGIN FIRST */
+
+      activityRecords =
+
+        Array.from(uniqueRecords.values())
+
+          .sort((a, b) =>
+
+            new Date(b.login_at) -
+
+            new Date(a.login_at)
+
+          );
+
+
+      activityLoaded = true;
+
+      activityError = "";
+
+
+    } catch (error) {
+
+      if (requestId !== activityRequestId) {
+
+        return;
+
+      }
+
+
+      activityRecords = [];
+
+      activityLoaded = false;
+
+      activityError = error.message;
+
+
+      showMessage(
+
+        error.message,
+
+        "error",
+
+        "activityMessage"
+
+      );
+
+
+      console.error(
+
+        "Load login activity error:",
+
+        error
+
+      );
+
+
     } finally {
 
-      setBusy(false);
+      if (requestId === activityRequestId) {
+
+        setActivityLoading(false);
+
+        renderActivity();
+
+      }
 
     }
 
   }
 
 
-  /* =========================================
-     14. ADMIN LOGOUT MODAL
-  ========================================= */
+  /* ==========================================================
+     PHILIPPINE DATE AND TIME
+  ========================================================== */
+
+  function formatLoginTime(value) {
+
+    const date = new Date(value);
+
+    if (!Number.isFinite(date.getTime())) {
+
+      return "—";
+
+    }
+
+
+    return new Intl.DateTimeFormat(
+
+      "en-PH",
+
+      {
+
+        timeZone: TIME_ZONE,
+
+        hour: "2-digit",
+
+        minute: "2-digit",
+
+        second: "2-digit",
+
+        hour12: true
+
+      }
+
+    ).format(date);
+
+  }
+
+
+  function formatLoginDate(value) {
+
+    const date = new Date(value);
+
+    if (!Number.isFinite(date.getTime())) {
+
+      return "—";
+
+    }
+
+
+    return new Intl.DateTimeFormat(
+
+      "en-US",
+
+      {
+
+        timeZone: TIME_ZONE,
+
+        month: "short",
+
+        day: "2-digit",
+
+        year: "numeric"
+
+      }
+
+    ).format(date);
+
+  }
+
+
+  /* GET PHILIPPINE CALENDAR DATE */
+
+  function getManilaDateKey(value = new Date()) {
+
+    const parts = new Intl.DateTimeFormat(
+
+      "en-CA",
+
+      {
+
+        timeZone: TIME_ZONE,
+
+        year: "numeric",
+
+        month: "2-digit",
+
+        day: "2-digit"
+
+      }
+
+    ).formatToParts(new Date(value));
+
+
+    const dateParts = {};
+
+    parts.forEach(part => {
+
+      dateParts[part.type] =
+        part.value;
+
+    });
+
+
+    return (
+
+      `${dateParts.year}-` +
+
+      `${dateParts.month}-` +
+
+      `${dateParts.day}`
+
+    );
+
+  }
+
+
+  /* START OF CURRENT WEEK - MONDAY */
+
+  function getWeekStartKey() {
+
+    const today =
+      getManilaDateKey();
+
+
+    const date =
+      new Date(`${today}T00:00:00Z`);
+
+
+    const day = date.getUTCDay();
+
+
+    const daysFromMonday =
+      (day + 6) % 7;
+
+
+    date.setUTCDate(
+
+      date.getUTCDate() -
+
+      daysFromMonday
+
+    );
+
+
+    return date.toISOString()
+      .slice(0, 10);
+
+  }
+
+
+  /* ==========================================================
+     12. ACTIVITY SEARCH AND FILTERS
+  ========================================================== */
+
+  function matchesDateFilter(
+    record,
+    filter
+  ) {
+
+    if (filter === "all") return true;
+
+
+    const recordDate =
+      getManilaDateKey(record.login_at);
+
+
+    const today =
+      getManilaDateKey();
+
+
+    /* TODAY */
+
+    if (filter === "today") {
+
+      return recordDate === today;
+
+    }
+
+
+    /* THIS WEEK */
+
+    if (filter === "week") {
+
+      return (
+
+        recordDate >= getWeekStartKey() &&
+
+        recordDate <= today
+
+      );
+
+    }
+
+
+    /* THIS MONTH */
+
+    if (filter === "month") {
+
+      return (
+
+        recordDate.slice(0, 7) ===
+
+        today.slice(0, 7)
+
+      );
+
+    }
+
+
+    return true;
+
+  }
+
+
+  function getFilteredActivity() {
+
+    const search = normalizeText(
+
+      $("activitySearch")?.value
+
+    ).toLowerCase();
+
+
+    const roleFilter =
+
+      $("activityRoleFilter")?.value ||
+
+      "all";
+
+
+    const dateFilter =
+
+      $("activityDateFilter")?.value ||
+
+      "all";
+
+
+    return activityRecords.filter(record => {
+
+
+      /* SEARCH BY STAFF NAME */
+
+      const matchesSearch =
+
+        !search ||
+
+        record.staff_name
+
+          .toLowerCase()
+
+          .includes(search);
+
+
+      /* FILTER BY STAFF ROLE */
+
+      const matchesRole =
+
+        roleFilter === "all" ||
+
+        record.role === roleFilter;
+
+
+      /* FILTER BY DATE */
+
+      const matchesDate =
+
+        matchesDateFilter(
+
+          record,
+
+          dateFilter
+
+        );
+
+
+      return (
+
+        matchesSearch &&
+
+        matchesRole &&
+
+        matchesDate
+
+      );
+
+    });
+
+  }
+
+
+  /* ==========================================================
+     ACTIVITY SUMMARY CARDS
+  ========================================================== */
+
+  function updateActivitySummary() {
+
+    const todayLoginCount =
+      $("todayLoginCount");
+
+
+    const todayStaffCount =
+      $("todayStaffCount");
+
+
+    const totalLoginCount =
+      $("totalLoginCount");
+
+
+    /* SHOW UNAVAILABLE STATE */
+
+    if (
+      !activityLoaded ||
+      activityLoading ||
+      accessBlocked
+    ) {
+
+      [
+
+        todayLoginCount,
+
+        todayStaffCount,
+
+        totalLoginCount
+
+      ].forEach(element => {
+
+        if (element) {
+
+          element.textContent = "—";
+
+        }
+
+      });
+
+      return;
+
+    }
+
+
+    /* TODAY'S RECORDS */
+
+    const today =
+      getManilaDateKey();
+
+
+    const todayRecords =
+
+      activityRecords.filter(record =>
+
+        getManilaDateKey(record.login_at) ===
+
+        today
+
+      );
+
+
+    /* UNIQUE STAFF TODAY */
+
+    const uniqueStaff = new Set(
+
+      todayRecords.map(record =>
+
+        record.staff_id
+
+      )
+
+    );
+
+
+    if (todayLoginCount) {
+
+      todayLoginCount.textContent =
+
+        todayRecords.length.toLocaleString();
+
+    }
+
+
+    if (todayStaffCount) {
+
+      todayStaffCount.textContent =
+
+        uniqueStaff.size.toLocaleString();
+
+    }
+
+
+    if (totalLoginCount) {
+
+      totalLoginCount.textContent =
+
+        activityRecords.length.toLocaleString();
+
+    }
+
+  }
+
+
+  /* ==========================================================
+     BUILD STAFF AVATAR INITIALS
+  ========================================================== */
+
+  function getInitials(name) {
+
+    return normalizeText(name)
+
+      .split(/\s+/)
+
+      .filter(Boolean)
+
+      .slice(0, 2)
+
+      .map(word =>
+
+        word.charAt(0).toUpperCase()
+
+      )
+
+      .join("") || "?";
+
+  }
+
+
+  /* ==========================================================
+     ACTIVITY EMPTY STATE
+  ========================================================== */
+
+  function renderActivityState(
+    message,
+    iconClass
+  ) {
+
+    const tbody =
+      $("activityTableBody");
+
+    if (!tbody) return;
+
+
+    const row =
+      document.createElement("tr");
+
+
+    const cell =
+      document.createElement("td");
+
+
+    cell.colSpan = 4;
+
+    cell.className = "activity-empty";
+
+
+    const icon =
+      document.createElement("i");
+
+
+    icon.className = iconClass;
+
+    icon.setAttribute("aria-hidden", "true");
+
+
+    const text =
+      document.createElement("p");
+
+
+    text.textContent = message;
+
+
+    cell.append(
+
+      icon,
+
+      text
+
+    );
+
+
+    row.appendChild(cell);
+
+
+    tbody.replaceChildren(row);
+
+  }
+
+
+  /* ==========================================================
+     CREATE LOGIN ACTIVITY ROW
+  ========================================================== */
+
+  function createActivityRow(record) {
+
+    const row =
+      document.createElement("tr");
+
+
+    /* STAFF NAME CELL */
+
+    const nameCell =
+      document.createElement("td");
+
+
+    const staffWrapper =
+      document.createElement("div");
+
+
+    staffWrapper.className =
+      "activity-staff";
+
+
+    const avatar =
+      document.createElement("span");
+
+
+    avatar.className =
+      "activity-staff-avatar";
+
+
+    avatar.textContent =
+      getInitials(record.staff_name);
+
+
+    avatar.setAttribute(
+      "aria-hidden",
+      "true"
+    );
+
+
+    const staffName =
+      document.createElement("span");
+
+
+    staffName.className =
+      "activity-staff-name";
+
+
+    staffName.textContent =
+      record.staff_name;
+
+
+    staffWrapper.append(
+
+      avatar,
+
+      staffName
+
+    );
+
+
+    nameCell.appendChild(staffWrapper);
+
+
+    /* STAFF ROLE CELL */
+
+    const roleCell =
+      document.createElement("td");
+
+
+    const roleBadge =
+      document.createElement("span");
+
+
+    roleBadge.className =
+      "activity-role";
+
+
+    if (hasOwn(ROLE_LABELS, record.role)) {
+
+      roleBadge.classList.add(record.role);
+
+    }
+
+
+    roleBadge.textContent =
+      getRoleLabel(record.role);
+
+
+    roleCell.appendChild(roleBadge);
+
+
+    /* LOGIN TIME CELL */
+
+    const timeCell =
+      document.createElement("td");
+
+
+    timeCell.textContent =
+      formatLoginTime(record.login_at);
+
+
+    /* LOGIN DATE CELL */
+
+    const dateCell =
+      document.createElement("td");
+
+
+    dateCell.textContent =
+      formatLoginDate(record.login_at);
+
+
+    /* APPEND ROW CELLS */
+
+    row.append(
+
+      nameCell,
+
+      roleCell,
+
+      timeCell,
+
+      dateCell
+
+    );
+
+
+    return row;
+
+  }
+
+
+  /* ==========================================================
+     RENDER LOGIN ACTIVITY TABLE
+  ========================================================== */
+
+  function renderActivity() {
+
+    const tbody =
+      $("activityTableBody");
+
+
+    const recordCount =
+      $("activityRecordCount");
+
+
+    if (!tbody) return;
+
+
+    updateActivitySummary();
+
+
+    /* LOADING STATE */
+
+    if (activityLoading) {
+
+      renderActivityState(
+
+        "Loading staff login records...",
+
+        "fa-solid fa-spinner fa-spin"
+
+      );
+
+
+      if (recordCount) {
+
+        recordCount.textContent =
+          "Loading records...";
+
+      }
+
+      return;
+
+    }
+
+
+    /* ERROR STATE */
+
+    if (activityError || accessBlocked) {
+
+      renderActivityState(
+
+        activityError ||
+
+        "Admin access is unavailable.",
+
+        "fa-solid fa-triangle-exclamation"
+
+      );
+
+
+      if (recordCount) {
+
+        recordCount.textContent =
+          "Records unavailable";
+
+      }
+
+      return;
+
+    }
+
+
+    /* NOT YET LOADED */
+
+    if (!activityLoaded) {
+
+      renderActivityState(
+
+        "Login records have not been loaded.",
+
+        "fa-solid fa-clock-rotate-left"
+
+      );
+
+      return;
+
+    }
+
+
+    const records =
+      getFilteredActivity();
+
+
+    /* NO RECORDS */
+
+    if (!records.length) {
+
+      const message = activityRecords.length
+
+        ? "No login records match your filters."
+
+        : "No staff login records found.";
+
+
+      renderActivityState(
+
+        message,
+
+        "fa-solid fa-clock-rotate-left"
+
+      );
+
+
+      if (recordCount) {
+
+        recordCount.textContent =
+          `Showing 0 of ${activityRecords.length} records`;
+
+      }
+
+      return;
+
+    }
+
+
+    /* BUILD TABLE ROWS */
+
+    const fragment =
+      document.createDocumentFragment();
+
+
+    records.forEach(record => {
+
+      fragment.appendChild(
+
+        createActivityRow(record)
+
+      );
+
+    });
+
+
+    tbody.replaceChildren(fragment);
+
+
+    /* UPDATE RECORD COUNT */
+
+    if (recordCount) {
+
+      recordCount.textContent =
+
+        `Showing ${records.length.toLocaleString()} of ` +
+
+        `${activityRecords.length.toLocaleString()} records`;
+
+    }
+
+  }
+
+
+  /* ==========================================================
+     SETUP LOGIN ACTIVITY EVENTS
+  ========================================================== */
+
+  function setupActivityEvents() {
+
+    $("refreshActivity")?.addEventListener(
+
+      "click",
+
+      loadLoginActivity
+
+    );
+
+
+    $("activitySearch")?.addEventListener(
+
+      "input",
+
+      renderActivity
+
+    );
+
+
+    $("activityRoleFilter")?.addEventListener(
+
+      "change",
+
+      renderActivity
+
+    );
+
+
+    $("activityDateFilter")?.addEventListener(
+
+      "change",
+
+      renderActivity
+
+    );
+
+
+    /* REFRESH DATE FILTERS WHEN RETURNING TO TAB */
+
+    document.addEventListener(
+
+      "visibilitychange",
+
+      () => {
+
+        if (
+
+          !document.hidden &&
+
+          currentPanel === "activity" &&
+
+          activityLoaded
+
+        ) {
+
+          renderActivity();
+
+        }
+
+      }
+
+    );
+
+  }
+
+
+  /* ==========================================================
+     13. GLOBAL ADMIN THEME
+  ========================================================== */
+
+  function normalizeTheme(value) {
+
+    return (
+
+      value === "light" ||
+
+      value === "dark"
+
+    )
+
+      ? value
+
+      : DEFAULT_THEME;
+
+  }
+
+
+  function getSavedTheme() {
+
+    try {
+
+      return normalizeTheme(
+
+        localStorage.getItem(THEME_KEY)
+
+      );
+
+
+    } catch {
+
+      return DEFAULT_THEME;
+
+    }
+
+  }
+
+
+  /* UPDATE THEME BUTTONS */
+
+  function updateThemeButtons(value) {
+
+    const theme =
+      normalizeTheme(value);
+
+
+    document.querySelectorAll(
+
+      "#panel-preferences .theme-option[data-theme-value]"
+
+    ).forEach(button => {
+
+      const isActive =
+
+        button.dataset.themeValue ===
+
+        theme;
+
+
+      button.disabled = false;
+
+
+      button.removeAttribute(
+
+        "aria-disabled"
+
+      );
+
+
+      button.classList.toggle(
+
+        "active",
+
+        isActive
+
+      );
+
+
+      button.setAttribute(
+
+        "aria-pressed",
+
+        String(isActive)
+
+      );
+
+    });
+
+
+    /* UPDATE HIDDEN SELECT */
+
+    const select =
+      $("accountTheme");
+
+
+    if (select) {
+
+      select.disabled = false;
+
+      select.value = theme;
+
+    }
+
+
+    /* OPTIONAL THEME SWITCH */
+
+    document.querySelectorAll(
+
+      ".jcn-admin-theme-switch"
+
+    ).forEach(button => {
+
+      button.disabled = false;
+
+      button.setAttribute(
+
+        "role",
+
+        "switch"
+
+      );
+
+
+      button.setAttribute(
+
+        "aria-checked",
+
+        String(theme === "light")
+
+      );
+
+
+      button.setAttribute(
+
+        "aria-label",
+
+        theme === "light"
+
+          ? "Switch to Dark Mode"
+
+          : "Switch to Light Mode"
+
+      );
+
+    });
+
+
+    /* CURRENT THEME LABEL */
+
+    document.querySelectorAll(
+
+      "[data-jcn-admin-current-theme]"
+
+    ).forEach(element => {
+
+      element.textContent =
+
+        theme === "light"
+
+          ? "Light Mode"
+
+          : "Dark Mode";
+
+    });
+
+  }
+
+
+  /* APPLY THEME */
+
+  function applyTheme(value) {
+
+    const theme =
+      normalizeTheme(value);
+
+
+    const root =
+      document.documentElement;
+
+
+    root.setAttribute(
+
+      "data-theme",
+
+      theme
+
+    );
+
+
+    root.setAttribute(
+
+      "data-account-theme",
+
+      theme
+
+    );
+
+
+    root.setAttribute(
+
+      "data-bs-theme",
+
+      theme
+
+    );
+
+
+    root.style.colorScheme =
+      theme;
+
+
+    updateThemeButtons(theme);
+
+
+    return theme;
+
+  }
+
+
+  /* REFRESH SAVED THEME */
+
+  function refreshTheme() {
+
+    const theme =
+      getSavedTheme();
+
+
+    const controller =
+      window.JCNAdminTheme;
+
+
+    try {
+
+      if (
+        typeof controller?.applyTheme ===
+        "function"
+      ) {
+
+        controller.applyTheme(theme);
+
+      }
+
+
+    } catch (error) {
+
+      console.warn(
+
+        "[JCN Theme] Refresh failed:",
+
+        error
+
+      );
+
+    }
+
+
+    return applyTheme(theme);
+
+  }
+
+
+  /* CHANGE ADMIN THEME */
+
+  function changeTheme(value) {
+
+    if (!["dark", "light"].includes(value)) {
+
+      return;
+
+    }
+
+
+    const theme =
+      normalizeTheme(value);
+
+
+    try {
+
+      const controller =
+        window.JCNAdminTheme;
+
+
+      let usingGlobalController =
+        false;
+
+
+      /* USE GLOBAL ADMIN THEME CONTROLLER */
+
+      if (
+        typeof controller?.setTheme ===
+        "function"
+      ) {
+
+        controller.setTheme(theme);
+
+        usingGlobalController = true;
+
+      }
+
+
+      else if (
+        typeof controller?.set ===
+        "function"
+      ) {
+
+        controller.set(theme);
+
+        usingGlobalController = true;
+
+      }
+
+
+      /* SAVE THEME FALLBACK */
+
+      else {
+
+        localStorage.setItem(
+
+          THEME_KEY,
+
+          theme
+
+        );
+
+      }
+
+
+      /* APPLY THEME */
+
+      applyTheme(theme);
+
+
+      /* NOTIFY OTHER COMPONENTS */
+
+      if (!usingGlobalController) {
+
+        document.dispatchEvent(
+
+          new CustomEvent(
+
+            "jcn:admin-themechange",
+
+            {
+
+              detail: { theme }
+
+            }
+
+          )
+
+        );
+
+
+        window.dispatchEvent(
+
+          new CustomEvent(
+
+            "jcn:admin-theme-changed",
+
+            {
+
+              detail: { theme }
+
+            }
+
+          )
+
+        );
+
+      }
+
+
+      const themeName =
+
+        theme === "light"
+
+          ? "Light Mode"
+
+          : "Dark Mode";
+
+
+      showMessage(
+
+        `${themeName} activated.`,
+
+        "success"
+
+      );
+
+
+    } catch (error) {
+
+      refreshTheme();
+
+
+      showMessage(
+
+        "Unable to save theme preference.",
+
+        "error"
+
+      );
+
+
+      console.error(
+
+        "[JCN Theme] Save error:",
+
+        error
+
+      );
+
+    }
+
+  }
+
+
+  /* SETUP THEME EVENTS */
+
+  function setupTheme() {
+
+    if (themeInitialized) return;
+
+
+    const panel =
+      $("panel-preferences");
+
+
+    if (!panel) return;
+
+
+    themeInitialized = true;
+
+
+    /* DARK MODE AND LIGHT MODE BUTTONS */
+
+    panel.querySelectorAll(
+
+      ".theme-option[data-theme-value]"
+
+    ).forEach(button => {
+
+      button.disabled = false;
+
+
+      button.removeAttribute(
+
+        "aria-disabled"
+
+      );
+
+
+      button.addEventListener(
+
+        "click",
+
+        event => {
+
+          event.preventDefault();
+
+          event.stopPropagation();
+
+
+          changeTheme(
+
+            button.dataset.themeValue
+
+          );
+
+        }
+
+      );
+
+    });
+
+
+    /* HIDDEN THEME SELECT */
+
+    const themeSelect =
+      $("accountTheme");
+
+
+    if (themeSelect) {
+
+      themeSelect.disabled = false;
+
+
+      themeSelect.addEventListener(
+
+        "change",
+
+        event => {
+
+          event.stopPropagation();
+
+          changeTheme(themeSelect.value);
+
+        }
+
+      );
+
+    }
+
+
+    /* OPTIONAL THEME TOGGLE */
+
+    panel.querySelectorAll(
+
+      "[data-jcn-admin-theme-toggle]"
+
+    ).forEach(button => {
+
+      button.disabled = false;
+
+
+      button.addEventListener(
+
+        "click",
+
+        event => {
+
+          event.preventDefault();
+
+          event.stopPropagation();
+
+
+          changeTheme(
+
+            getSavedTheme() === "dark"
+
+              ? "light"
+
+              : "dark"
+
+          );
+
+        }
+
+      );
+
+    });
+
+
+    /* LOAD SAVED THEME */
+
+    refreshTheme();
+
+
+    /* SYNCHRONIZE BROWSER TABS */
+
+    window.addEventListener(
+
+      "storage",
+
+      event => {
+
+        if (
+
+          event.key === THEME_KEY ||
+
+          event.key === null
+
+        ) {
+
+          refreshTheme();
+
+        }
+
+      }
+
+    );
+
+
+    /* RESTORE THEME */
+
+    window.addEventListener(
+
+      "pageshow",
+
+      refreshTheme
+
+    );
+
+
+    /* GLOBAL THEME CHANGE EVENT */
+
+    window.addEventListener(
+
+      "jcn:admin-theme-changed",
+
+      event => {
+
+        const theme =
+          event.detail?.theme;
+
+
+        if (
+
+          ["dark", "light"].includes(theme)
+
+        ) {
+
+          applyTheme(theme);
+
+        }
+
+      }
+
+    );
+
+  }
+
+
+  /* ==========================================================
+     14. PREMIUM LOGOUT MODAL
+  ========================================================== */
 
   function setupLogout() {
 
     const overlay =
       $("adminLogoutModal");
 
+
     const openButton =
       $("adminLogoutBtn");
+
 
     const confirmButton =
       $("adminConfirmLogout");
 
+
     const cancelButton =
       $("adminCancelLogout");
 
+
     const page = document.querySelector(
+
       "body.dashboard-body > .container-fluid"
+
     );
+
+
+    if (
+
+      !overlay ||
+
+      !openButton ||
+
+      !confirmButton ||
+
+      !cancelButton
+
+    ) {
+
+      return;
+
+    }
+
 
     let previousOverflow = "";
 
     let previousInert = false;
 
 
-    /* -------------------------------------
-       OPEN LOGOUT MODAL
-    ------------------------------------- */
+    /* OPEN LOGOUT MODAL */
 
     function openModal() {
 
-      if (overlay.classList.contains("show")) {
+      if (
+
+        overlay.classList.contains("show")
+
+      ) {
 
         return;
 
       }
 
+
       previousOverflow =
+
         document.body.style.overflow;
 
-      previousInert = page
-        ? page.inert
-        : false;
 
+      previousInert =
 
-      /* SHOW MODAL */
+        page ? page.inert : false;
+
 
       overlay.classList.add("show");
 
+
       overlay.setAttribute(
+
         "aria-hidden",
+
         "false"
+
       );
 
 
-      /* PREVENT BACKGROUND SCROLL */
-
       document.body.style.overflow =
+
         "hidden";
 
-
-      /* DISABLE BACKGROUND INTERACTION */
 
       if (page) {
 
@@ -1312,14 +3652,13 @@
 
       }
 
+
       cancelButton.focus();
 
     }
 
 
-    /* -------------------------------------
-       CLOSE LOGOUT MODAL
-    ------------------------------------- */
+    /* CLOSE LOGOUT MODAL */
 
     function closeModal() {
 
@@ -1329,24 +3668,30 @@
 
       }
 
+
       document.body.style.overflow =
+
         previousOverflow;
+
+
+      openButton.focus();
+
 
       overlay.classList.remove("show");
 
-      overlay.setAttribute(
-        "aria-hidden",
-        "true"
-      );
 
-      openButton.focus();
+      overlay.setAttribute(
+
+        "aria-hidden",
+
+        "true"
+
+      );
 
     }
 
 
-    /* -------------------------------------
-       LOGOUT BUTTON EVENTS
-    ------------------------------------- */
+    /* LOGOUT MODAL BUTTONS */
 
     openButton.addEventListener(
 
@@ -1355,6 +3700,7 @@
       openModal
 
     );
+
 
     cancelButton.addEventListener(
 
@@ -1365,210 +3711,286 @@
     );
 
 
-    /* -------------------------------------
-       CLOSE MODAL ON OUTSIDE CLICK
-    ------------------------------------- */
+    /* CLICK OUTSIDE TO CLOSE */
 
-    overlay.addEventListener("click", event => {
+    overlay.addEventListener(
 
-      if (event.target === overlay) {
+      "click",
 
-        closeModal();
+      event => {
 
-      }
+        if (event.target === overlay) {
 
-    });
+          closeModal();
 
-
-    /* -------------------------------------
-       KEYBOARD ACCESSIBILITY
-    ------------------------------------- */
-
-    overlay.addEventListener("keydown", event => {
-
-      /* ESCAPE KEY */
-
-      if (event.key === "Escape") {
-
-        event.preventDefault();
-
-        closeModal();
-
-        return;
+        }
 
       }
 
+    );
 
-      /* KEYBOARD FOCUS TRAP */
 
-      if (event.key !== "Tab") return;
+    /* KEYBOARD ACCESSIBILITY */
 
-      if (
+    overlay.addEventListener(
 
-        event.shiftKey &&
+      "keydown",
 
-        document.activeElement === confirmButton
+      event => {
 
-      ) {
 
-        event.preventDefault();
+        /* ESCAPE KEY */
 
-        cancelButton.focus();
+        if (event.key === "Escape") {
 
-      } else if (
+          event.preventDefault();
 
-        !event.shiftKey &&
+          closeModal();
 
-        document.activeElement === cancelButton
+          return;
 
-      ) {
+        }
 
-        event.preventDefault();
 
-        confirmButton.focus();
+        /* FOCUS TRAP */
+
+        if (event.key !== "Tab") return;
+
+
+        if (
+
+          event.shiftKey &&
+
+          document.activeElement ===
+
+          confirmButton
+
+        ) {
+
+          event.preventDefault();
+
+          cancelButton.focus();
+
+        }
+
+
+        else if (
+
+          !event.shiftKey &&
+
+          document.activeElement ===
+
+          cancelButton
+
+        ) {
+
+          event.preventDefault();
+
+          confirmButton.focus();
+
+        }
 
       }
 
-    });
+    );
 
 
-    /* -------------------------------------
-       CONFIRM ADMIN LOGOUT
-    ------------------------------------- */
+    /* CONFIRM LOGOUT */
 
-    confirmButton.addEventListener("click", () => {
+    confirmButton.addEventListener(
 
-      if (isBusy) {
+      "click",
 
-        closeModal();
+      () => {
 
-        showMessage(
-          "Please finish the current operation before logging out."
+
+        if (isBusy) {
+
+          closeModal();
+
+
+          showCurrentMessage(
+
+            "Please finish the current operation before logging out.",
+
+            "info"
+
+          );
+
+          return;
+
+        }
+
+
+        /* CHECK UNSAVED CHANGES */
+
+        if (
+
+          (
+
+            hasUnsavedChanges ||
+
+            saveUnconfirmed
+
+          ) &&
+
+          !window.confirm(
+
+            "Log out and discard your current edits?"
+
+          )
+
+        ) {
+
+          return;
+
+        }
+
+
+        /* CLEAR ADMIN SESSION ONLY */
+
+        try {
+
+          localStorage.removeItem(
+
+            "adminToken"
+
+          );
+
+
+          localStorage.removeItem(
+
+            "adminUser"
+
+          );
+
+
+          /*
+            Do not clear all localStorage.
+
+            Preserve:
+            - Admin theme preferences
+            - Customer session
+            - Staff session
+            - Other application preferences
+          */
+
+
+        } catch (error) {
+
+          closeModal();
+
+
+          showCurrentMessage(
+
+            "Unable to clear your local session.",
+
+            "error"
+
+          );
+
+
+          console.error(error);
+
+          return;
+
+        }
+
+
+        /* INVALIDATE PENDING ACTIVITY RESPONSES */
+
+        activityRequestId++;
+
+
+        activityRecords = [];
+
+        activityLoaded = false;
+
+
+        /* RESET SETTINGS STATE */
+
+        savedSettings = null;
+
+        hasUnsavedChanges = false;
+
+        saveUnconfirmed = false;
+
+
+        /* REDIRECT TO ADMIN LOGIN */
+
+        window.location.replace(
+
+          LOGIN_URL
+
         );
 
-        return;
-
       }
 
-
-      /* CHECK UNSAVED SETTINGS */
-
-      if (
-
-        (
-
-          hasUnsavedChanges ||
-
-          saveUnconfirmed
-
-        ) &&
-
-        !window.confirm(
-          "Log out and discard your current edits?"
-        )
-
-      ) {
-
-        return;
-
-      }
-
-
-      /* -------------------------------------
-         CLEAR ADMIN SESSION ONLY
-
-         Never use localStorage.clear().
-         The global theme must remain saved.
-      ------------------------------------- */
-
-      try {
-
-        localStorage.removeItem("adminToken");
-
-        localStorage.removeItem("adminUser");
-
-      } catch {
-
-        closeModal();
-
-        showMessage(
-
-          "Unable to clear your local session.",
-
-          "error"
-
-        );
-
-        return;
-
-      }
-
-
-      /* RESET APPLICATION STATE */
-
-      hasUnsavedChanges = false;
-
-      saveUnconfirmed = false;
-
-
-      /* REDIRECT TO ADMIN LOGIN */
-
-      window.location.replace(
-        LOGIN_URL
-      );
-
-    });
+    );
 
   }
 
 
-  /* =========================================
+  /* ==========================================================
      15. ACCOUNT EVENT LISTENERS
-  ========================================= */
+  ========================================================== */
 
   function setupEvents() {
 
-    /* -------------------------------------
-       OPEN ACCOUNT SECTIONS
-    ------------------------------------- */
 
-    document.querySelectorAll("[data-open]")
+    /* OPEN ACCOUNT SECTIONS */
 
-      .forEach(button => {
+    document.querySelectorAll(
 
-        button.addEventListener("click", () => {
+      "[data-open]"
+
+    ).forEach(button => {
+
+      button.addEventListener(
+
+        "click",
+
+        () => {
 
           openPanel(
+
             button.dataset.open
+
           );
 
-        });
+        }
 
-      });
+      );
+
+    });
 
 
-    /* -------------------------------------
-       BACK TO ACCOUNT MENU
-    ------------------------------------- */
+    /* BACK TO ACCOUNT MENU */
 
-    document.querySelectorAll("[data-back]")
+    document.querySelectorAll(
 
-      .forEach(button => {
+      "[data-back]"
 
-        button.addEventListener("click", () => {
+    ).forEach(button => {
+
+      button.addEventListener(
+
+        "click",
+
+        () => {
 
           openPanel();
 
-        });
+        }
 
-      });
+      );
+
+    });
 
 
-    /* -------------------------------------
-       RELOAD ACCOUNT
-    ------------------------------------- */
+    /* RELOAD ACCOUNT */
 
-    $("reloadAccount").addEventListener(
+    $("reloadAccount")?.addEventListener(
 
       "click",
 
@@ -1577,57 +3999,64 @@
     );
 
 
-    /* -------------------------------------
-       PERSONAL INFORMATION FORM
-    ------------------------------------- */
+    /* PERSONAL INFORMATION FORM */
 
-    $("profileForm").addEventListener(
+    $("profileForm")?.addEventListener(
 
       "submit",
 
-      event => saveGroup(
+      event => {
 
-        event,
+        saveGroup(
 
-        PROFILE_KEYS
+          event,
 
-      )
+          PROFILE_KEYS
+
+        );
+
+      }
 
     );
 
 
-    /* -------------------------------------
-       ACCOUNT SECURITY FORM
-    ------------------------------------- */
+    /* SHOP INFORMATION FORM */
 
-    $("securityForm").addEventListener(
+    $("shopInfoForm")?.addEventListener(
 
       "submit",
 
-      event => saveGroup(
+      event => {
 
-        event,
+        saveGroup(
 
-        SECURITY_KEYS
+          event,
 
-      )
+          SHOP_KEYS
+
+        );
+
+      }
 
     );
 
 
-    /* -------------------------------------
-       DETECT UNSAVED CHANGES
-    ------------------------------------- */
+    /* DETECT UNSAVED CHANGES */
 
-    for (const id of [
+    [
 
       "profileForm",
 
-      "securityForm"
+      "shopInfoForm"
 
-    ]) {
+    ].forEach(id => {
 
-      $(id).addEventListener(
+      const form = $(id);
+
+      if (!form) return;
+
+
+      form.addEventListener(
 
         "input",
 
@@ -1635,7 +4064,8 @@
 
       );
 
-      $(id).addEventListener(
+
+      form.addEventListener(
 
         "change",
 
@@ -1643,24 +4073,31 @@
 
       );
 
-    }
+    });
 
 
-    /* -------------------------------------
-       PREVENT ACCIDENTAL PAGE EXIT
-    ------------------------------------- */
+    /* WARN ONLY IF THERE ARE UNSAVED CHANGES */
 
-    window.addEventListener("beforeunload", event => {
+    window.addEventListener(
 
-      if (
+      "beforeunload",
 
-        hasUnsavedChanges ||
+      event => {
 
-        isBusy ||
+        if (
 
-        saveUnconfirmed
+          !hasUnsavedChanges &&
 
-      ) {
+          !saveUnconfirmed &&
+
+          !isBusy
+
+        ) {
+
+          return;
+
+        }
+
 
         event.preventDefault();
 
@@ -1668,81 +4105,81 @@
 
       }
 
-    });
+    );
+
+
+    /* STAFF LOGIN ACTIVITY EVENTS */
+
+    setupActivityEvents();
 
   }
 
 
-  /* =========================================
-     16. INITIALIZE ADMIN ACCOUNT SETTINGS
-  ========================================= */
+  /* ==========================================================
+     16. INITIALIZE ADMIN SETTINGS
+  ========================================================== */
 
   function init() {
 
+
+    /* INITIALIZE GLOBAL ADMIN THEME */
+
+    setupTheme();
+
+
+    /* INITIALIZE LOGOUT MODAL */
+
+    setupLogout();
+
+
+    /* REQUIRED HTML ELEMENTS */
+
     const requiredIds = [
 
-      /* Account Home */
-
+      // Main Account
       "accountHome",
       "settingsMessage",
       "settingsStatus",
       "reloadAccount",
 
-
-      /* Account Sections */
-
+      // Account Panels
       "panel-profile",
+      "panel-shop",
       "panel-password",
-      "panel-security",
       "panel-activity",
       "panel-preferences",
 
-
-      /* Profile Form */
-
+      // Personal Information
       "profileForm",
       "profileFields",
       "profileSave",
 
+      // Shop Information
+      "shopInfoForm",
+      "shopInfoFields",
+      "shopInfoSave",
 
-      /* Security Form */
-
-      "securityForm",
-      "securityFields",
-      "securitySave",
-
-
-      /* Logout Modal */
-
-      "adminLogoutBtn",
-      "adminLogoutModal",
-      "adminConfirmLogout",
-      "adminCancelLogout",
-
-
-      /* Account Fields */
-
+      // Account Fields
       ...ACCOUNT_KEYS
 
     ];
 
 
-    /* -------------------------------------
-       VALIDATE REQUIRED HTML ELEMENTS
-    ------------------------------------- */
-
     const missing =
+
       requiredIds.filter(id => !$(id));
+
 
     if (missing.length > 0) {
 
       console.error(
 
-        "Missing settings HTML elements:",
+        "Missing Settings HTML elements:",
 
         missing
 
       );
+
 
       showMessage(
 
@@ -1754,49 +4191,99 @@
 
       );
 
+
       return;
 
     }
 
 
-    /* -------------------------------------
-       INITIALIZE ACCOUNT FUNCTIONALITY
-    ------------------------------------- */
+    /* CHECK LOGIN ACTIVITY ELEMENTS */
 
-    setupLogout();
+    const activityIds = [
+
+      "refreshActivity",
+
+      "todayLoginCount",
+
+      "todayStaffCount",
+
+      "totalLoginCount",
+
+      "activityMessage",
+
+      "activitySearch",
+
+      "activityRoleFilter",
+
+      "activityDateFilter",
+
+      "activityTableBody",
+
+      "activityRecordCount"
+
+    ];
+
+
+    const missingActivity =
+
+      activityIds.filter(id => !$(id));
+
+
+    if (missingActivity.length > 0) {
+
+      console.warn(
+
+        "Missing Login Activity HTML elements:",
+
+        missingActivity
+
+      );
+
+    }
+
+
+    /* CHECK ADMIN TOKEN */
+
+    if (!localStorage.getItem("adminToken")) {
+
+      window.location.replace(
+
+        LOGIN_URL
+
+      );
+
+      return;
+
+    }
+
+
+    /* INITIAL FORM STATE */
+
+    updateFormState();
+
+
+    /* INITIALIZE EVENT LISTENERS */
 
     setupEvents();
 
 
-    /* -------------------------------------
-       LOAD SAVED ACCOUNT INFORMATION
-    ------------------------------------- */
+    /* LOAD ADMIN SETTINGS */
 
     loadSettings();
 
 
-    /*
-      IMPORTANT:
+    console.log(
 
-      Dark Mode and Light Mode are initialized
-      independently inside admin-theme.js.
+      "[JCN Settings] Successfully initialized."
 
-      No setupTheme() function is required here.
-
-      No duplicate theme event listeners.
-
-      No duplicate theme storage key.
-
-      Preferences remains accessible through
-      the account section navigation.
-    */
+    );
 
   }
 
 
-  /* =========================================
-     17. DOM READY
-  ========================================= */
+  /* ==========================================================
+     DOM READY
+  ========================================================== */
 
   if (document.readyState === "loading") {
 
@@ -1817,3 +4304,7 @@
   }
 
 })();
+
+/* ==========================================================
+   END OF ADMIN SETTINGS JAVASCRIPT
+========================================================== */

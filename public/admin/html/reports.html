@@ -1,149 +1,427 @@
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
 
   <title>JCN | Reports</title>
 
+  <!-- BOOTSTRAP CSS -->
   <link
     href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     rel="stylesheet"
   >
+
+  <!-- FONT AWESOME -->
   <link
     rel="stylesheet"
     href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
   >
-  <link rel="stylesheet" href="../css/reports.css">
-  <!-- GLOBAL ADMIN THEME -->
-<link rel="stylesheet" href="../css/admin-theme.css">
 
-<script src="../js/admin-theme.js"></script>
+  <!-- REPORTS CSS -->
+ <link rel="stylesheet" href="../css/reports.css?v=18">
+
+  <!-- GLOBAL ADMIN THEME -->
+  <link
+    rel="stylesheet"
+    href="../css/admin-theme.css?v=13"
+  >
+
+  <script src="../js/admin-theme.js?v=13"></script>
+
 </head>
 
 <body class="dashboard-body">
+
   <div class="dashboard-wrapper">
 
-    <header class="dashboard-nav">
-      <a class="brand" href="admin-dashboard.html">
-        <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
-        <span>Admin Dashboard</span>
-      </a>
-
-      <nav class="top-menu" aria-label="Main navigation">
-        <a href="admin-dashboard.html">Overview</a>
-        <a href="manage-user.html">Customers</a>
-        <a href="manage-staff.html">Staff</a>
-        <a href="reports.html" class="active" aria-current="page">
-          Reports
-        </a>
-      </nav>
-
-      <button id="adminLogoutBtn" class="btn btn-gold" type="button">
-        <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
-        Logout
-      </button>
-    </header>
+    <!-- =============================================
+         PAGE HEADING
+    ============================================== -->
 
     <section class="page-heading dashboard-card">
+
       <div>
-        <p class="eyebrow">JCN APPAREL PRINTING SERVICES</p>
+
+        <p class="eyebrow">
+          JCN APPAREL PRINTING SERVICES
+        </p>
+
         <h1>Business Reports</h1>
+
         <p class="muted">
           Monitor sales, customer accounts, and order performance.
         </p>
+
       </div>
 
       <span class="admin-badge">
-        <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+
+        <i
+          class="fa-solid fa-circle-check"
+          aria-hidden="true"
+        ></i>
+
         Administrator
+
       </span>
+
     </section>
 
+    <!-- =============================================
+         DASHBOARD LAYOUT
+    ============================================== -->
+
     <div class="dashboard-layout">
+
+      <!-- =============================================
+           ADMIN SIDEBAR
+      ============================================== -->
+
       <aside class="dashboard-card sidebar">
+
         <h2>
-          <i class="fa-solid fa-bars" aria-hidden="true"></i>
+
+          <i
+            class="fa-solid fa-bars"
+            aria-hidden="true"
+          ></i>
+
           Admin Menu
+
         </h2>
 
-        <nav class="dashboard-menu" aria-label="Admin menu">
+        <nav
+          class="dashboard-menu"
+          aria-label="Admin menu"
+        >
+
+          <!-- OVERVIEW -->
+
           <a href="admin-dashboard.html">
-            <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
+
+            <i
+              class="fa-solid fa-chart-line"
+              aria-hidden="true"
+            ></i>
+
             Overview
+
           </a>
+
+          <!-- MANAGE CUSTOMERS -->
 
           <a href="manage-user.html">
-            <i class="fa-solid fa-users" aria-hidden="true"></i>
+
+            <i
+              class="fa-solid fa-users"
+              aria-hidden="true"
+            ></i>
+
             Manage Customers
+
           </a>
+
+          <!-- MANAGE STAFF -->
 
           <a href="manage-staff.html">
-            <i class="fa-solid fa-user-tie" aria-hidden="true"></i>
+
+            <i
+              class="fa-solid fa-user-tie"
+              aria-hidden="true"
+            ></i>
+
             Manage Staff
+
           </a>
+
+          <!-- ANNOUNCEMENTS -->
 
           <a href="announcement.html">
-            <i class="fa-solid fa-bullhorn" aria-hidden="true"></i>
+
+            <i
+              class="fa-solid fa-bullhorn"
+              aria-hidden="true"
+            ></i>
+
             Announcements
+
           </a>
 
-          <a href="reports.html" class="active-menu" aria-current="page">
-            <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
+          <!-- REPORTS -->
+
+          <a
+            href="reports.html"
+            class="active-menu"
+            aria-current="page"
+          >
+
+            <i
+              class="fa-solid fa-file-lines"
+              aria-hidden="true"
+            ></i>
+
             Reports
+
           </a>
+
+          <!-- SETTINGS -->
 
           <a href="settings.html">
-            <i class="fa-solid fa-gear" aria-hidden="true"></i>
+
+            <i
+              class="fa-solid fa-gear"
+              aria-hidden="true"
+            ></i>
+
             Settings
+
           </a>
+
+          <!-- LOGOUT -->
+
+          <button
+            id="adminLogoutBtn"
+            class="btn btn-gold"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="adminLogoutModal"
+          >
+
+            <i
+              class="fa-solid fa-right-from-bracket"
+              aria-hidden="true"
+            ></i>
+
+            Logout
+
+          </button>
+
         </nav>
+
       </aside>
 
+      <!-- =============================================
+           REPORTS MAIN CONTENT
+      ============================================== -->
+
       <main class="dashboard-card reports-panel">
+
+        <!-- PERFORMANCE OVERVIEW -->
+
         <div class="section-heading">
+
           <div>
+
             <h2>Performance Overview</h2>
+
             <p class="muted">
               Review business totals and recent report records.
             </p>
+
           </div>
 
-          <button id="exportReportBtn" class="btn btn-gold" type="button">
-            <i class="fa-solid fa-download" aria-hidden="true"></i>
-            Export Report
-          </button>
+          <!-- =============================================
+               EXPORT REPORT DROPDOWN
+          ============================================== -->
+
+          <div class="dropdown report-export-dropdown">
+
+            <!-- MAIN EXPORT BUTTON -->
+
+            <button
+              id="exportReportBtn"
+              class="btn btn-gold dropdown-toggle"
+              type="button"
+              data-bs-toggle="dropdown"
+              aria-expanded="false"
+              disabled
+            >
+
+              <i
+                class="fa-solid fa-download"
+                aria-hidden="true"
+              ></i>
+
+              Export Report
+
+            </button>
+
+            <!-- EXPORT OPTIONS -->
+
+            <ul
+              class="dropdown-menu dropdown-menu-end report-export-menu"
+              aria-labelledby="exportReportBtn"
+            >
+
+              <!-- PER DAY -->
+
+              <li>
+
+                <button
+                  id="exportPerDayBtn"
+                  class="dropdown-item"
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-controls="dailyReportModal"
+                  disabled
+                >
+
+                  <i
+                    class="fa-solid fa-calendar-day"
+                    aria-hidden="true"
+                  ></i>
+
+                  Per Day
+
+                </button>
+
+              </li>
+
+              <!-- THIS WEEK -->
+
+              <li>
+
+                <button
+                  id="exportWeekBtn"
+                  class="dropdown-item"
+                  type="button"
+                  data-export-range="week"
+                  disabled
+                >
+
+                  <i
+                    class="fa-solid fa-calendar-week"
+                    aria-hidden="true"
+                  ></i>
+
+                  This Week
+
+                </button>
+
+              </li>
+
+              <!-- THIS MONTH -->
+
+              <li>
+
+                <button
+                  id="exportMonthBtn"
+                  class="dropdown-item"
+                  type="button"
+                  data-export-range="month"
+                  disabled
+                >
+
+                  <i
+                    class="fa-solid fa-calendar-days"
+                    aria-hidden="true"
+                  ></i>
+
+                  This Month
+
+                </button>
+
+              </li>
+
+            </ul>
+
+          </div>
+
         </div>
+
+        <!-- =============================================
+             REPORT SUMMARY CARDS
+        ============================================== -->
 
         <div class="report-summary">
+
+          <!-- TOTAL SALES -->
+
           <article class="report-box">
-            <i class="fa-solid fa-peso-sign" aria-hidden="true"></i>
+
+            <i
+              class="fa-solid fa-peso-sign"
+              aria-hidden="true"
+            ></i>
+
             <p>Total Sales</p>
+
             <h4 id="reportTotalSales">—</h4>
+
           </article>
 
+          <!-- TOTAL ORDERS -->
+
           <article class="report-box">
-            <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
+
+            <i
+              class="fa-solid fa-cart-shopping"
+              aria-hidden="true"
+            ></i>
+
             <p>Total Orders</p>
+
             <h4 id="reportTotalOrders">—</h4>
+
           </article>
 
+          <!-- TOTAL CUSTOMERS -->
+
           <article class="report-box">
-            <i class="fa-solid fa-users" aria-hidden="true"></i>
+
+            <i
+              class="fa-solid fa-users"
+              aria-hidden="true"
+            ></i>
+
             <p>Total Customers</p>
+
             <h4 id="reportTotalUsers">—</h4>
+
           </article>
 
+          <!-- DELIVERED ORDERS -->
+
           <article class="report-box">
-            <i class="fa-solid fa-truck-fast" aria-hidden="true"></i>
+
+            <i
+              class="fa-solid fa-truck-fast"
+              aria-hidden="true"
+            ></i>
+
             <p>Delivered</p>
+
             <h4 id="reportDelivered">—</h4>
+
           </article>
+
         </div>
 
+        <!-- =============================================
+             REPORT DETAILS
+        ============================================== -->
+
         <div class="report-details">
-          <section class="inner-card" aria-labelledby="salesTitle">
-            <h3 id="salesTitle">Monthly Sales Overview</h3>
+
+          <!-- MONTHLY SALES OVERVIEW -->
+
+          <section
+            class="inner-card"
+            aria-labelledby="salesTitle"
+          >
+
+            <h3 id="salesTitle">
+              Monthly Sales Overview
+            </h3>
+
             <p class="muted small">
               Scroll horizontally to view all months.
             </p>
@@ -154,103 +432,674 @@
               role="region"
               aria-label="Monthly sales chart"
             >
-              <div class="sales-chart" id="monthlySalesChart"></div>
+
+              <div
+                class="sales-chart"
+                id="monthlySalesChart"
+              ></div>
+
             </div>
+
           </section>
 
-          <section class="inner-card" aria-labelledby="statusTitle">
-            <h3 id="statusTitle">Order Status</h3>
+          <!-- =============================================
+               ORDER STATUS
+          ============================================== -->
+
+          <section
+            class="inner-card"
+            aria-labelledby="statusTitle"
+          >
+
+            <h3 id="statusTitle">
+              Order Status
+            </h3>
+
+            <!-- PREPARING -->
 
             <div class="status-row">
+
               <span>Preparing</span>
-              <strong id="statusPreparing">—</strong>
+
+              <strong id="statusPreparing">
+                —
+              </strong>
+
             </div>
 
+            <!-- TO DELIVER -->
+
             <div class="status-row">
+
               <span>To Deliver</span>
-              <strong id="statusToDeliver">—</strong>
+
+              <strong id="statusToDeliver">
+                —
+              </strong>
+
             </div>
 
+            <!-- COMPLETED -->
+
             <div class="status-row">
+
               <span>Completed</span>
-              <strong id="statusCompleted">—</strong>
+
+              <strong id="statusCompleted">
+                —
+              </strong>
+
             </div>
 
+            <!-- CANCELLED -->
+
             <div class="status-row">
+
               <span>Cancelled</span>
-              <strong id="statusCancelled">—</strong>
+
+              <strong id="statusCancelled">
+                —
+              </strong>
+
             </div>
+
           </section>
+
         </div>
+
+        <!-- =============================================
+             RECENT REPORT SUMMARY
+        ============================================== -->
 
         <section
           class="inner-card report-history"
           aria-labelledby="summaryTitle"
         >
-          <h3 id="summaryTitle">Recent Report Summary</h3>
+
+          <!-- RECENT REPORT HEADER -->
+
+          <div class="report-history-heading">
+
+            <h3 id="summaryTitle">
+              Recent Report Summary
+            </h3>
+
+            <!-- VIEW ALL BUTTON -->
+
+            <button
+              id="viewAllReportsBtn"
+              class="btn btn-outline"
+              type="button"
+              data-bs-toggle="modal"
+              data-bs-target="#reportHistoryModal"
+              disabled
+            >
+
+              View All
+
+              <i
+                class="fa-solid fa-arrow-right"
+                aria-hidden="true"
+              ></i>
+
+            </button>
+
+          </div>
+
+          <!-- TODAY'S REPORTS -->
+
+          <div class="report-today-heading">
+
+            <span>
+
+              <i
+                class="fa-solid fa-calendar-day text-gold"
+                aria-hidden="true"
+              ></i>
+
+              Today's Reports
+
+            </span>
+
+            <span id="todayReportDate"></span>
+
+          </div>
+
+          <!-- TODAY'S REPORT TABLE -->
 
           <div class="table-responsive">
+
             <table class="table report-table align-middle">
+
               <thead>
+
                 <tr>
+
                   <th scope="col">Report ID</th>
+
                   <th scope="col">Type</th>
+
                   <th scope="col">Date</th>
+
                   <th scope="col">Amount</th>
+
                   <th scope="col">Status</th>
+
                 </tr>
+
               </thead>
 
+              <!-- DYNAMIC REPORT DATA -->
+
               <tbody id="reportTable">
+
                 <tr>
-                  <td colspan="5" class="empty">
-                    Loading report data…
+
+                  <td
+                    colspan="5"
+                    class="empty"
+                  >
+
+                    <i
+                      class="fa-solid fa-spinner fa-spin"
+                      aria-hidden="true"
+                    ></i>
+
+                    Loading report data...
+
                   </td>
+
                 </tr>
+
               </tbody>
+
             </table>
+
           </div>
+
+          <!-- TODAY'S REPORT COUNT -->
+
+          <p
+            id="todayReportCount"
+            class="muted report-today-count"
+            aria-live="polite"
+          ></p>
+
         </section>
+
       </main>
+
     </div>
+
   </div>
+
+  <!-- ==================================================
+       DAILY REPORT DATE SELECTION MODAL
+       NEW EXPORT PER DAY FUNCTIONALITY
+  =================================================== -->
 
   <div
-    id="adminLogoutModal"
-    class="hidden"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="logoutTitle"
-    aria-describedby="logoutDescription"
+    id="dailyReportModal"
+    class="modal fade daily-report-modal"
+    tabindex="-1"
+    aria-labelledby="dailyReportTitle"
+    aria-describedby="dailyReportDescription"
+    aria-hidden="true"
   >
-    <div class="logout-backdrop" aria-hidden="true"></div>
 
-    <div class="logout-box">
-      <h2 id="logoutTitle">Logout Confirmation</h2>
-      <p id="logoutDescription">
-        Are you sure you want to end your current session?
-      </p>
+    <div class="modal-dialog modal-dialog-centered">
 
-      <div class="logout-actions">
-        <button id="adminCancelLogout" type="button" class="btn btn-outline">
-          Cancel
-        </button>
+      <div class="modal-content">
 
-        <button id="adminConfirmLogout" type="button" class="btn btn-gold">
-          Yes, Logout
-        </button>
+        <!-- =============================================
+             DAILY REPORT MODAL HEADER
+        ============================================== -->
+
+        <div class="modal-header d-flex align-items-center justify-content-between">
+
+          <h2
+            id="dailyReportTitle"
+            class="me-auto mb-0"
+          >
+
+            <i
+              class="fa-solid fa-calendar-day text-gold"
+              aria-hidden="true"
+            ></i>
+
+            Daily Report
+
+          </h2>
+
+          <!-- CLOSE BUTTON -->
+
+          <button
+            type="button"
+            class="daily-report-close ms-auto"
+            data-bs-dismiss="modal"
+            aria-label="Close"
+          >
+
+            <i
+              class="fa-solid fa-xmark"
+              aria-hidden="true"
+            ></i>
+
+          </button>
+
+        </div>
+
+        <!-- =============================================
+             DAILY REPORT FORM
+        ============================================== -->
+
+        <form id="dailyReportForm">
+
+          <div class="modal-body">
+
+            <!-- DAILY REPORT DESCRIPTION -->
+
+            <p
+              id="dailyReportDescription"
+              class="muted daily-report-description"
+            >
+
+              Select a specific date to generate and export
+              the corresponding business report.
+
+            </p>
+
+            <!-- DATE FIELD -->
+
+            <div class="daily-report-field">
+
+              <label for="dailyReportDate">
+
+                <i
+                  class="fa-solid fa-calendar-days text-gold"
+                  aria-hidden="true"
+                ></i>
+
+                Select Report Date
+
+              </label>
+
+              <input
+                id="dailyReportDate"
+                name="reportDate"
+                class="form-control daily-report-date"
+                type="date"
+                aria-describedby="dailyReportDateHelp"
+                required
+              >
+
+              <small
+                id="dailyReportDateHelp"
+                class="muted daily-report-note"
+              >
+
+                Dates are based on Philippine Standard Time.
+
+              </small>
+
+            </div>
+
+            <!-- SELECTED DATE REPORT SUMMARY -->
+
+            <div
+              id="dailyReportSummary"
+              class="daily-report-summary"
+              aria-live="polite"
+              hidden
+            >
+
+              <!-- TOTAL ORDERS -->
+
+              <div class="daily-report-summary-row">
+
+                <span>Available Orders</span>
+
+                <strong id="dailyReportOrders">
+                  0
+                </strong>
+
+              </div>
+
+              <!-- TOTAL SALES -->
+
+              <div class="daily-report-summary-row">
+
+                <span>Completed Order Sales</span>
+
+                <strong id="dailyReportSales">
+                  ₱0.00
+                </strong>
+
+              </div>
+
+            </div>
+
+            <!-- DATE VALIDATION MESSAGE -->
+
+            <p
+              id="dailyReportMessage"
+              class="daily-report-message"
+              role="status"
+              aria-live="polite"
+              hidden
+            ></p>
+
+          </div>
+
+          <!-- =============================================
+               DAILY REPORT MODAL FOOTER
+          ============================================== -->
+
+          <div class="modal-footer daily-report-actions">
+
+            <!-- CANCEL -->
+
+            <button
+              id="cancelDailyReportBtn"
+              class="btn btn-outline daily-report-cancel"
+              type="button"
+              data-bs-dismiss="modal"
+            >
+
+              Cancel
+
+            </button>
+
+            <!-- CONFIRM EXPORT -->
+
+            <button
+              id="confirmDailyReportBtn"
+              class="btn btn-gold daily-report-export"
+              type="submit"
+              disabled
+            >
+
+              <i
+                class="fa-solid fa-file-pdf"
+                aria-hidden="true"
+              ></i>
+
+              Export PDF
+
+            </button>
+
+          </div>
+
+        </form>
+
       </div>
+
     </div>
+
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <!-- ==================================================
+       REPORT HISTORY MODAL
+  =================================================== -->
 
-  <!-- Existing report loading and PDF export -->
-  <script src="../js/reports.js"></script>
+  <div
+    id="reportHistoryModal"
+    class="modal fade"
+    tabindex="-1"
+    aria-labelledby="reportHistoryTitle"
+    aria-hidden="true"
+  >
+
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+
+      <div class="modal-content">
+
+        <!-- =============================================
+             REPORT HISTORY HEADER
+        ============================================== -->
+
+        <div class="modal-header d-flex align-items-center justify-content-between">
+
+          <h2
+            id="reportHistoryTitle"
+            class="me-auto mb-0"
+          >
+
+            <i
+              class="fa-solid fa-clock-rotate-left text-gold"
+              aria-hidden="true"
+            ></i>
+
+            Report History
+
+          </h2>
+
+          <!-- CLOSE BUTTON - RIGHT SIDE -->
+
+          <button
+            type="button"
+            class="report-history-close ms-auto"
+            data-bs-dismiss="modal"
+            aria-label="Close"
+          >
+
+            <i
+              class="fa-solid fa-xmark"
+              aria-hidden="true"
+            ></i>
+
+          </button>
+
+        </div>
+
+        <!-- =============================================
+             REPORT HISTORY FILTER
+        ============================================== -->
+
+        <div class="report-history-tools">
+
+          <label for="reportHistoryFilter">
+            Order status
+          </label>
+
+          <select id="reportHistoryFilter">
+
+            <option value="all">
+              All
+            </option>
+
+            <option value="preparing">
+              Preparing
+            </option>
+
+            <option value="pending payment">
+              Pending Payment
+            </option>
+
+            <option value="to deliver">
+              To Deliver
+            </option>
+
+            <option value="completed">
+              Completed
+            </option>
+
+            <option value="cancelled">
+              Cancelled
+            </option>
+
+            <option value="other">
+              Other statuses
+            </option>
+
+          </select>
+
+        </div>
+
+        <!-- =============================================
+             SCROLLABLE REPORT HISTORY TABLE
+        ============================================== -->
+
+        <div
+          class="modal-body"
+          tabindex="0"
+          role="region"
+          aria-label="Report history table"
+        >
+
+          <table class="table report-table align-middle">
+
+            <thead>
+
+              <tr>
+
+                <th scope="col">Report ID</th>
+
+                <th scope="col">Type</th>
+
+                <th scope="col">Date</th>
+
+                <th scope="col">Amount</th>
+
+                <th scope="col">Status</th>
+
+              </tr>
+
+            </thead>
+
+            <!-- ALL AVAILABLE REPORT RECORDS -->
+
+            <tbody id="allReportTable"></tbody>
+
+          </table>
+
+        </div>
+
+        <!-- =============================================
+             REPORT HISTORY FOOTER
+        ============================================== -->
+
+        <div class="modal-footer">
+
+          <small
+            id="reportHistoryCount"
+            class="muted me-auto"
+            aria-live="polite"
+          ></small>
+
+          <button
+            type="button"
+            class="btn btn-gold"
+            data-bs-dismiss="modal"
+          >
+
+            Close
+
+          </button>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- ==================================================
+       UNIFIED ADMIN LOGOUT MODAL
+  =================================================== -->
+
+  <dialog
+    id="adminLogoutModal"
+    class="jcn-unified-logout"
+    aria-labelledby="adminLogoutTitle"
+    aria-describedby="adminLogoutDescription"
+  >
+
+    <!-- LOGOUT ICON -->
+
+    <div class="logout-icon">
+
+      <i
+        class="fa-solid fa-right-from-bracket"
+        aria-hidden="true"
+      ></i>
+
+    </div>
+
+    <!-- LOGOUT TITLE -->
+
+    <h3 id="adminLogoutTitle">
+
+      Confirm Admin Logout
+
+    </h3>
+
+    <!-- LOGOUT DESCRIPTION -->
+
+    <p id="adminLogoutDescription">
+
+      Are you sure you want to log out?
+
+    </p>
+
+    <!-- LOGOUT BUTTONS -->
+
+    <div class="logout-actions">
+
+      <!-- CONFIRM LOGOUT -->
+
+      <button
+        id="adminConfirmLogout"
+        class="logout-confirm-btn"
+        type="button"
+      >
+
+        Yes, Logout
+
+      </button>
+
+      <!-- CANCEL LOGOUT -->
+
+      <button
+        id="adminCancelLogout"
+        class="logout-cancel-btn"
+        type="button"
+        autofocus
+      >
+
+        Cancel
+
+      </button>
+
+    </div>
+
+  </dialog>
+
+  <!-- ==================================================
+       JAVASCRIPT LIBRARIES
+  =================================================== -->
+
+  <!-- BOOTSTRAP JS -->
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
->
+
+  <!-- SWEETALERT2 -->
+
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- JSPDF -->
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <!-- JSPDF AUTOTABLE -->
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <!-- REPORTS JAVASCRIPT -->
+
+  <script src="../js/reports.js?v=18"></script>
+
 </body>
+
 </html>

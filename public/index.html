@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -7,12 +8,11 @@
 
   <title>JCN Apparel Printing Services</title>
 
-  <link
-    rel="stylesheet"
-    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
-  >
+  <link rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
-  <link rel="stylesheet" href="./admin/css/style.css">
+  <link rel="stylesheet" href="./landing.css">
+  <script defer src="./landing.js"></script>
 </head>
 
 <body>
@@ -21,82 +21,284 @@
   <header class="navbar">
     <div class="nav-container">
 
-      <div class="brand-left">
-        <img
-          src="./logo.png"
-          alt="JCN Logo"
-          class="logo-img"
-        >
-
-        <h1>JCN Apparel Printing Services</h1>
-      </div>
+      <a href="./index.html" class="brand-left">
+        <img src="./logo.png" alt="JCN Logo" class="logo-img">
+        <h1 data-shop-name>JCN Apparel Printing Services</h1>
+      </a>
 
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="./index.html">Home</a>
+
+        <a href="./index.html" class="active">
+          Home
+        </a>
 
         <a href="./customer/html/user-login.html">
           Shop
         </a>
 
-        <a
-          href="./customer/html/user-login.html"
+        <a href="#shopDetails">
+          About Us
+        </a>
+
+        <a href="./customer/html/user-login.html"
           id="openLoginBtn"
-          class="login-btn"
-        >
+          class="login-btn">
           Sign in
         </a>
+
       </nav>
 
     </div>
   </header>
 
-  <!-- HERO -->
-  <section class="hero-section">
-    <div class="hero-content">
+  <!-- HERO SECTION -->
+  <main>
+    <section class="hero-section">
 
-      <div class="hero-brand">
-        <img
-          src="./logo.png"
+      <div class="hero-content">
+
+        <img src="./logo.png"
+          alt="JCN Apparel Logo"
+          class="hero-logo">
+
+        <div class="hero-subtitle">
+          <span></span>
+          <p data-shop-name>
+            JCN Apparel Printing Services
+          </p>
+          <span></span>
+        </div>
+
+        <h2 class="welcome-text">WELCOME</h2>
+
+        <h3 class="hero-heading">
+          Your Style. Your Design.
+        </h3>
+
+        <p class="hero-description">
+          Create custom apparel designs, preview products,
+          upload artwork, and manage your orders through
+          one complete printing platform.
+        </p>
+
+        <a href="./user-register.html"
+          id="openPortalBtn"
+          class="portal-btn">
+
+          Get Started
+          <i class="fa-solid fa-arrow-right"></i>
+
+        </a>
+
+      </div>
+
+    </section>
+  </main>
+
+  <!-- SHOP INFORMATION FOOTER -->
+  <footer class="site-footer" id="shopDetails">
+
+    <div class="footer-container">
+
+      <!-- SHOP BRAND -->
+      <div class="footer-brand">
+
+        <img src="./logo.png"
           alt="JCN Logo"
-          class="hero-logo"
-        >
+          class="footer-logo">
 
-        <h2>JCN Apparel Printing Services</h2>
+        <h3 data-shop-name>
+          JCN Apparel Printing Services
+        </h3>
+
+        <p>
+          Bringing your ideas to life through personalized
+          apparel and quality printing services.
+        </p>
+
       </div>
 
-      <div class="hero-subtitle">
-        <span></span>
-        <p>JCN APPAREL PRINTING SERVICES</p>
-        <span></span>
+      <!-- SHOP DETAILS -->
+      <div class="footer-section">
+
+        <h3>Shop Details</h3>
+
+        <div class="footer-detail">
+          <i class="fa-solid fa-location-dot"></i>
+          <span id="shopAddress">Not yet provided</span>
+        </div>
+
+        <div class="footer-detail">
+          <i class="fa-solid fa-phone"></i>
+          <span id="shopPhone">Not yet provided</span>
+        </div>
+
+        <div class="footer-detail">
+          <i class="fa-solid fa-envelope"></i>
+          <span id="shopEmail">Not yet provided</span>
+        </div>
+
+        <div class="footer-detail">
+          <i class="fa-solid fa-clock"></i>
+          <span id="shopHours">Not yet provided</span>
+        </div>
+
       </div>
 
-      <h3 class="welcome-text">WELCOME</h3>
+      <!-- INFORMATION -->
+      <div class="footer-section">
 
-      <div class="hero-description">
-        Create custom apparel designs, preview products, upload artwork,
-        and manage your orders through one complete printing platform.
+        <h3>Information</h3>
+
+        <button type="button"
+          class="footer-link"
+          id="openTerms">
+
+          <i class="fa-solid fa-file-contract"></i>
+          Terms &amp; Conditions
+
+        </button>
+
+        <button type="button"
+          class="footer-link"
+          id="openPrivacy">
+
+          <i class="fa-solid fa-shield-halved"></i>
+          Privacy Policy
+
+        </button>
+
+        <a href="./customer/html/user-login.html"
+          class="footer-link">
+
+          <i class="fa-solid fa-bag-shopping"></i>
+          Visit Our Shop
+
+        </a>
+
       </div>
 
-      <a
-        href="./user-register.html"
-        id="openPortalBtn"
-        class="portal-btn"
-      >
-        Get Started
-      </a>
+      <!-- SOCIAL MEDIA -->
+      <div class="footer-section">
+
+        <h3>Connect With Us</h3>
+
+        <p>
+          Follow our Facebook page for updates,
+          announcements, and inquiries.
+        </p>
+
+        <a id="facebookLink"
+          class="facebook-btn"
+          target="_blank"
+          rel="noopener noreferrer"
+          hidden>
+
+          <i class="fa-brands fa-facebook"></i>
+          Visit Facebook Page
+
+        </a>
+
+        <p id="facebookPlaceholder">
+          Facebook page not yet provided.
+        </p>
+
+      </div>
 
     </div>
-  </section>
 
-  <!-- FEATURE CARDS -->
-  <section class="feature-section">
-    <div class="feature-grid">
-      <div class="feature-card">Manage Users</div>
-      <div class="feature-card">Track Orders</div>
-      <div class="feature-card">Post Announcements</div>
-      <div class="feature-card">System Settings</div>
+    <!-- COPYRIGHT -->
+    <div class="footer-bottom">
+
+      <p>
+        &copy; <span id="currentYear">2026</span>
+        <span data-shop-name>
+          JCN Apparel Printing Services
+        </span>.
+        All rights reserved.
+      </p>
+
     </div>
-  </section>
+
+  </footer>
+
+  <!-- TERMS AND CONDITIONS MODAL -->
+  <dialog class="legal-modal" id="termsModal">
+
+    <div class="modal-header">
+
+      <h2>
+        <i class="fa-solid fa-file-contract"></i>
+        Terms &amp; Conditions
+      </h2>
+
+      <button type="button"
+        class="modal-close"
+        data-close-modal="termsModal"
+        aria-label="Close terms">
+
+        <i class="fa-solid fa-xmark"></i>
+
+      </button>
+
+    </div>
+
+    <div class="modal-body" id="termsContent">
+      Terms and conditions have not yet been published.
+    </div>
+
+    <div class="modal-footer">
+
+      <button type="button"
+        class="modal-btn"
+        data-close-modal="termsModal">
+
+        Close
+
+      </button>
+
+    </div>
+
+  </dialog>
+
+  <!-- PRIVACY POLICY MODAL -->
+  <dialog class="legal-modal" id="privacyModal">
+
+    <div class="modal-header">
+
+      <h2>
+        <i class="fa-solid fa-shield-halved"></i>
+        Privacy Policy
+      </h2>
+
+      <button type="button"
+        class="modal-close"
+        data-close-modal="privacyModal"
+        aria-label="Close privacy policy">
+
+        <i class="fa-solid fa-xmark"></i>
+
+      </button>
+
+    </div>
+
+    <div class="modal-body" id="privacyContent">
+      Privacy policy has not yet been published.
+    </div>
+
+    <div class="modal-footer">
+
+      <button type="button"
+        class="modal-btn"
+        data-close-modal="privacyModal">
+
+        Close
+
+      </button>
+
+    </div>
+
+  </dialog>
 
 </body>
 
