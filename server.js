@@ -33,8 +33,10 @@ app.get("/", (req, res) => {
 });
 
 app.use(cors());
-app.use(express.json());
-app.use(express.json({ limit: "8mb" }));
+
+app.use(express.json({
+  limit: "8mb"
+}));
 
 const otpStore = {};
 const resetOtps = {};
@@ -1914,18 +1916,62 @@ app.post("/api/staff/login", async (req, res) => {
       { expiresIn: "8h" }
     );
 
-    const loginTime = new Date().toISOString();
+   
+// =========================================================
+// RECORD STAFF LOGIN ACTIVITY
+// =========================================================
 
-    const { error: updateError } = await supabase
-      .from("admin_users")
-      .update({
-        last_login_at: loginTime
-      })
-      .eq("id", staff.id);
+const loginTime = new Date().toISOString();
 
-    if (updateError) {
-      console.error("LAST LOGIN UPDATE ERROR:", updateError);
-    }
+// SAVE PERMANENT LOGIN HISTORY
+
+const { error: historyError } = await supabase
+  .from("staff_login_history")
+  .insert({
+    staff_id: staff.id,
+
+    staff_name:
+      String(staff.full_name || "").trim() ||
+      staff.username,
+
+    role: staff.role,
+
+    login_at: loginTime
+  });
+
+if (historyError) {
+
+  console.error(
+    "STAFF LOGIN HISTORY ERROR:",
+    historyError.message
+  );
+
+  return res.status(503).json({
+    success: false,
+    message:
+      "Unable to record your login. Please try again."
+  });
+
+}
+
+// UPDATE STAFF LAST LOGIN
+
+const { error: updateError } = await supabase
+  .from("admin_users")
+  .update({
+    last_login_at: loginTime
+  })
+  .eq("id", staff.id);
+
+if (updateError) {
+
+  console.error(
+    "LAST LOGIN UPDATE ERROR:",
+    updateError.message
+  );
+
+}
+
 
     return res.json({
       success: true,
@@ -1950,6 +1996,186 @@ app.post("/api/staff/login", async (req, res) => {
     });
   }
 });
+
+
+// =========================================================
+// ADMIN — STAFF LOGIN ACTIVITY
+// =========================================================
+
+app.get(
+  "/api/admin/login-activity",
+  async (req, res) => {
+
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      // ADMIN ACCESS ONLY
+      // Protected by the existing /api/admin middleware.
+
+      if (req.staff?.role !== "admin") {
+
+        return res.status(403).json({
+          success: false,
+          message: "Administrator access is required."
+        });
+
+      }
+
+      // VALIDATE PAGE LIMIT
+
+      const limit = Number(req.query.limit ?? 500);
+
+      if (
+        !Number.isSafeInteger(limit) ||
+        limit < 1 ||
+        limit > 500
+      ) {
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid record limit."
+        });
+
+      }
+
+      // VALIDATE PAGINATION CURSOR
+
+      let cursor = null;
+
+      if (req.query.cursor !== undefined) {
+
+        try {
+
+          if (
+            typeof req.query.cursor !== "string" ||
+            req.query.cursor.length > 500
+          ) {
+            throw new Error("Invalid cursor.");
+          }
+
+          cursor = JSON.parse(
+            Buffer.from(
+              req.query.cursor,
+              "base64url"
+            ).toString("utf8")
+          );
+
+          const validId =
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+          const validDate =
+            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+          if (
+            !cursor ||
+            typeof cursor.login_at !== "string" ||
+            !validDate.test(cursor.login_at) ||
+            !Number.isFinite(
+              Date.parse(cursor.login_at)
+            ) ||
+            typeof cursor.id !== "string" ||
+            !validId.test(cursor.id)
+          ) {
+
+            throw new Error("Invalid cursor.");
+
+          }
+
+        } catch {
+
+          return res.status(400).json({
+            success: false,
+            message: "Invalid pagination cursor."
+          });
+
+        }
+
+      }
+
+      // RETRIEVE STAFF LOGIN HISTORY
+
+      let query = supabase
+        .from("staff_login_history")
+        .select(`
+          id,
+          staff_id,
+          staff_name,
+          role,
+          login_at
+        `)
+        .order("login_at", {
+          ascending: false
+        })
+        .order("id", {
+          ascending: false
+        })
+        .limit(limit + 1);
+
+      // LOAD NEXT PAGE
+
+      if (cursor) {
+
+        query = query.or(
+          `login_at.lt.${cursor.login_at},` +
+          `and(login_at.eq.${cursor.login_at},id.lt.${cursor.id})`
+        );
+
+      }
+
+      const { data, error } = await query;
+
+      if (error) throw error;
+
+      const rows = data || [];
+
+      const hasMore = rows.length > limit;
+
+      const records = rows.slice(0, limit);
+
+      // GENERATE NEXT CURSOR
+
+      let nextCursor = null;
+
+      if (hasMore && records.length > 0) {
+
+        const lastRecord =
+          records[records.length - 1];
+
+        nextCursor = Buffer.from(
+          JSON.stringify({
+            login_at: lastRecord.login_at,
+            id: lastRecord.id
+          })
+        ).toString("base64url");
+
+      }
+
+      // RETURN LOGIN RECORDS
+
+      return res.json({
+        success: true,
+        records,
+        next_cursor: nextCursor
+      });
+
+    } catch (error) {
+
+      console.error(
+        "GET STAFF LOGIN ACTIVITY ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load staff login records."
+      });
+
+    }
+
+  }
+);
+
 
 // =========================================================
 // ADMIN DASHBOARD OVERVIEW
@@ -4293,91 +4519,642 @@ app.get("/api/admin/reports", async (req, res) => {
   }
 });
 
+
 // =========================================================
 // ADMIN SETTINGS
 // =========================================================
 
-app.get("/api/admin/settings", async (req, res) => {
+const JCN_PUBLIC_SHOP_FIELDS = [
+
+  "shop_name",
+  "shop_email",
+  "shop_phone",
+  "shop_address",
+  "business_hours",
+  "facebook_url",
+  "terms_conditions",
+  "privacy_policy"
+
+];
+
+
+// =========================================================
+// ALLOWED ADMIN SETTINGS FIELDS
+// =========================================================
+
+const JCN_ADMIN_SETTINGS_FIELDS = [
+
+  // SHOP INFORMATION
+
+  ...JCN_PUBLIC_SHOP_FIELDS,
+
+  // ADMIN ACCOUNT
+
+  "admin_name",
+  "admin_username",
+  "admin_email",
+
+  // DELIVERY
+
+  "delivery_fee",
+  "free_shipping_min",
+  "delivery_days",
+
+  // PAYMENT
+
+  "paypal_client_id",
+  "paypal_mode",
+
+  // EMAIL
+
+  "email_order_confirmation",
+  "email_tracking_updates",
+  "email_delivery_updates",
+
+  // AI
+
+  "ai_enabled",
+  "ai_style",
+  "ai_design_suggestions",
+
+  // ANNOUNCEMENTS
+
+  "announcement_title",
+  "announcement_message",
+  "announcement_enabled",
+
+  // EXISTING SECURITY SETTINGS
+
+  "session_timeout",
+  "strong_password_required"
+
+];
+
+
+// =========================================================
+// SETTINGS VALIDATION
+// =========================================================
+
+const JCN_SETTINGS_TEXT_LIMITS = {
+
+  shop_name: 150,
+  shop_address: 500,
+  shop_phone: 30,
+  shop_email: 254,
+  business_hours: 500,
+  facebook_url: 2048,
+  terms_conditions: 30000,
+  privacy_policy: 30000,
+
+  admin_name: 120,
+  admin_username: 120,
+  admin_email: 254
+
+};
+
+
+// =========================================================
+// FACEBOOK URL VALIDATION
+// =========================================================
+
+function isValidJCNFacebookURL(value) {
+
+  if (!value) return true;
+
   try {
-    const { data, error } = await supabase
-      .from("admin_settings")
-      .select("*")
-      .eq("id", 1)
-      .single();
 
-    if (error) throw error;
+    const url = new URL(value);
 
-    res.json({
-      success: true,
-      settings: data
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    const allowedHosts = [
+
+      "facebook.com",
+      "www.facebook.com",
+      "m.facebook.com",
+      "web.facebook.com",
+      "fb.com",
+      "www.fb.com",
+      "fb.me"
+
+    ];
+
+    return (
+
+      url.protocol === "https:" &&
+
+      allowedHosts.includes(
+        url.hostname.toLowerCase()
+      ) &&
+
+      !url.username &&
+
+      !url.password &&
+
+      !url.port
+
+    );
+
+  } catch {
+
+    return false;
+
   }
-});
 
-app.put("/api/admin/settings", async (req, res) => {
-  try {
-    const settings = req.body;
+}
 
-    const { data, error } = await supabase
-      .from("admin_settings")
-      .update({
-        shop_name: settings.shop_name,
-        shop_email: settings.shop_email,
-        shop_phone: settings.shop_phone,
-        shop_address: settings.shop_address,
-        business_hours: settings.business_hours,
 
-        admin_name: settings.admin_name,
-        admin_username: settings.admin_username,
-        admin_email: settings.admin_email,
+// =========================================================
+// EMAIL VALIDATION
+// =========================================================
 
-        delivery_fee: settings.delivery_fee,
-        free_shipping_min: settings.free_shipping_min,
-        delivery_days: settings.delivery_days,
+function isValidJCNSettingsEmail(value) {
 
-        paypal_client_id: settings.paypal_client_id,
-        paypal_mode: settings.paypal_mode,
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    .test(value);
 
-        email_order_confirmation: settings.email_order_confirmation,
-        email_tracking_updates: settings.email_tracking_updates,
-        email_delivery_updates: settings.email_delivery_updates,
+}
 
-        ai_enabled: settings.ai_enabled,
-        ai_style: settings.ai_style,
-        ai_design_suggestions: settings.ai_design_suggestions,
 
-        announcement_title: settings.announcement_title,
-        announcement_message: settings.announcement_message,
-        announcement_enabled: settings.announcement_enabled,
+// =========================================================
+// VALIDATE SHOP AND ACCOUNT INFORMATION
+// =========================================================
 
-        session_timeout: settings.session_timeout,
-        strong_password_required: settings.strong_password_required,
+function validateJCNSettings(payload) {
 
-        updated_at: new Date()
-      })
-      .eq("id", 1)
-      .select()
-      .single();
+  const owns = key =>
+    Object.prototype.hasOwnProperty.call(
+      payload,
+      key
+    );
 
-    if (error) throw error;
+  // VALIDATE TEXT FIELDS
 
-    res.json({
-      success: true,
-      message: "Settings updated successfully.",
-      settings: data
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+  for (const [key, maxLength] of
+    Object.entries(JCN_SETTINGS_TEXT_LIMITS)) {
+
+    if (!owns(key)) continue;
+
+    if (
+      payload[key] === null &&
+      ![
+        "shop_name",
+        "admin_username",
+        "admin_email"
+      ].includes(key)
+    ) {
+
+      payload[key] = "";
+
+    }
+
+    if (typeof payload[key] !== "string") {
+
+      throw new Error(
+        `${key} must be a text value.`
+      );
+
+    }
+
+    payload[key] = payload[key].trim();
+
+    if (payload[key].length > maxLength) {
+
+      throw new Error(
+        `${key} exceeds ${maxLength} characters.`
+      );
+
+    }
+
   }
-});
+
+
+  // SHOP NAME
+
+  if (
+    owns("shop_name") &&
+    !payload.shop_name
+  ) {
+
+    throw new Error(
+      "Shop name is required."
+    );
+
+  }
+
+
+  // ADMIN USERNAME
+
+  if (
+    owns("admin_username") &&
+    !payload.admin_username
+  ) {
+
+    throw new Error(
+      "Admin username is required."
+    );
+
+  }
+
+
+  // ADMIN EMAIL
+
+  if (
+    owns("admin_email") &&
+    !isValidJCNSettingsEmail(
+      payload.admin_email
+    )
+  ) {
+
+    throw new Error(
+      "Enter a valid administrator email."
+    );
+
+  }
+
+
+  // SHOP EMAIL
+
+  if (
+    payload.shop_email &&
+    !isValidJCNSettingsEmail(
+      payload.shop_email
+    )
+  ) {
+
+    throw new Error(
+      "Enter a valid shop email."
+    );
+
+  }
+
+
+  // SHOP CONTACT NUMBER
+
+  if (payload.shop_phone) {
+
+    const validCharacters =
+      /^[+\d\s().-]+$/;
+
+    const digits =
+      payload.shop_phone.replace(/\D/g, "");
+
+    if (
+
+      !validCharacters.test(
+        payload.shop_phone
+      ) ||
+
+      digits.length < 7 ||
+
+      digits.length > 15
+
+    ) {
+
+      throw new Error(
+        "Enter a valid shop contact number."
+      );
+
+    }
+
+  }
+
+
+  // FACEBOOK LINK
+
+  if (
+    owns("facebook_url") &&
+    !isValidJCNFacebookURL(
+      payload.facebook_url
+    )
+  ) {
+
+    throw new Error(
+      "Enter a valid HTTPS Facebook page link."
+    );
+
+  }
+
+}
+
+
+// =========================================================
+// GET ADMIN SETTINGS
+// =========================================================
+
+app.get(
+  "/api/admin/settings",
+  async (req, res) => {
+
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      if (req.staff?.role !== "admin") {
+
+        return res.status(403).json({
+          success: false,
+          message: "Administrator access is required."
+        });
+
+      }
+
+      const { data, error } = await supabase
+        .from("admin_settings")
+        .select(
+          JCN_ADMIN_SETTINGS_FIELDS.join(",")
+        )
+        .eq("id", 1)
+        .single();
+
+      if (error) throw error;
+
+      return res.json({
+
+        success: true,
+
+        settings: data
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "GET ADMIN SETTINGS ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load admin settings."
+      });
+
+    }
+
+  }
+);
+
+
+// =========================================================
+// UPDATE ADMIN SETTINGS
+// =========================================================
+
+app.put(
+  "/api/admin/settings",
+  async (req, res) => {
+
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      if (req.staff?.role !== "admin") {
+
+        return res.status(403).json({
+          success: false,
+          message: "Administrator access is required."
+        });
+
+      }
+
+      const settings = req.body;
+
+      // VALIDATE REQUEST BODY
+
+      if (
+
+        !settings ||
+
+        typeof settings !== "object" ||
+
+        Array.isArray(settings)
+
+      ) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message: "Invalid settings request."
+
+        });
+
+      }
+
+
+      // GET ONLY ALLOWED SETTINGS
+
+      const payload = {};
+
+      for (const key of JCN_ADMIN_SETTINGS_FIELDS) {
+
+        if (
+
+          Object.prototype.hasOwnProperty.call(
+            settings,
+            key
+          )
+
+        ) {
+
+          payload[key] = settings[key];
+
+        }
+
+      }
+
+
+      // NO SETTINGS PROVIDED
+
+      if (!Object.keys(payload).length) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message: "No settings were provided."
+
+        });
+
+      }
+
+
+      // VALIDATE SHOP AND ACCOUNT FIELDS
+
+      try {
+
+        validateJCNSettings(payload);
+
+      } catch (validationError) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message: validationError.message
+
+        });
+
+      }
+
+
+      // UPDATE SETTINGS TIMESTAMP
+
+      payload.updated_at =
+        new Date().toISOString();
+
+
+      // SAVE TO DATABASE
+
+      const { data, error } = await supabase
+        .from("admin_settings")
+        .update(payload)
+        .eq("id", 1)
+        .select(
+          JCN_ADMIN_SETTINGS_FIELDS.join(",")
+        )
+        .single();
+
+      if (error) throw error;
+
+
+      // RETURN UPDATED SETTINGS
+
+      return res.json({
+
+        success: true,
+
+        message: "Settings updated successfully.",
+
+        settings: data
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "UPDATE ADMIN SETTINGS ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+
+        success: false,
+
+        message: "Unable to update admin settings."
+
+      });
+
+    }
+
+  }
+);
+
+
+// =========================================================
+// PUBLIC — LANDING PAGE SHOP INFORMATION
+// =========================================================
+
+app.get(
+  "/api/public/shop-info",
+  async (req, res) => {
+
+    try {
+
+      // ALWAYS RETRIEVE UPDATED SHOP DETAILS
+
+      res.set(
+        "Cache-Control",
+        "no-store, max-age=0"
+      );
+
+
+      // RETRIEVE PUBLIC FIELDS ONLY
+
+      const { data, error } = await supabase
+        .from("admin_settings")
+        .select(
+          JCN_PUBLIC_SHOP_FIELDS.join(",")
+        )
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (error) throw error;
+
+
+      // CHECK SHOP INFORMATION
+
+      if (!data) {
+
+        return res.status(404).json({
+
+          success: false,
+
+          message: "Shop information was not found."
+
+        });
+
+      }
+
+
+      // RETURN PUBLIC SHOP INFORMATION
+
+      return res.json({
+
+        success: true,
+
+        data: {
+
+          shop_name:
+            data.shop_name ||
+            "JCN Apparel Printing Services",
+
+          shop_address:
+            data.shop_address || "",
+
+          shop_phone:
+            data.shop_phone || "",
+
+          shop_email:
+            data.shop_email || "",
+
+          business_hours:
+            data.business_hours || "",
+
+          facebook_url:
+            isValidJCNFacebookURL(
+              data.facebook_url
+            )
+              ? data.facebook_url || ""
+              : "",
+
+          terms_conditions:
+            data.terms_conditions || "",
+
+          privacy_policy:
+            data.privacy_policy || ""
+
+        }
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "PUBLIC SHOP INFORMATION ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+
+        success: false,
+
+        message: "Unable to load shop information."
+
+      });
+
+    }
+
+  }
+);
+
 
 // =========================================================
 // CUSTOMER PROFILE

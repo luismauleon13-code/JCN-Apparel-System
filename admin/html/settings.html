@@ -50,7 +50,8 @@
             </h1>
 
             <p class="text-light opacity-75 mb-0">
-              Manage your administrator account and preferences.
+              Manage your administrator account, shop information
+              and preferences.
             </p>
 
           </div>
@@ -80,7 +81,8 @@
               Admin Menu
             </h2>
 
-            <nav class="list-group dashboard-menu"
+            <nav
+              class="list-group dashboard-menu"
               aria-label="Admin menu">
 
               <!-- OVERVIEW -->
@@ -197,7 +199,8 @@
                   <h2>Admin Account</h2>
 
                   <p>
-                    Manage your profile and account security.
+                    Manage your profile, shop information
+                    and account preferences.
                   </p>
 
                   <span id="settingsStatus" role="status">
@@ -237,6 +240,33 @@
 
                 </button>
 
+                <!-- SHOP INFORMATION -->
+
+                <button
+                  type="button"
+                  class="account-row"
+                  data-open="shop">
+
+                  <span class="account-icon">
+
+                    <i class="fa-solid fa-store"></i>
+
+                  </span>
+
+                  <span class="account-copy">
+
+                    <strong>Shop Information</strong>
+
+                    <small>
+                      Manage shop details, Facebook and website policies.
+                    </small>
+
+                  </span>
+
+                  <i class="fa-solid fa-chevron-right account-arrow"></i>
+
+                </button>
+
                 <!-- CHANGE PASSWORD -->
 
                 <button
@@ -256,33 +286,6 @@
 
                     <small>
                       Manage your account password.
-                    </small>
-
-                  </span>
-
-                  <i class="fa-solid fa-chevron-right account-arrow"></i>
-
-                </button>
-
-                <!-- ACCOUNT SECURITY -->
-
-                <button
-                  type="button"
-                  class="account-row"
-                  data-open="security">
-
-                  <span class="account-icon">
-
-                    <i class="fa-solid fa-shield-halved"></i>
-
-                  </span>
-
-                  <span class="account-copy">
-
-                    <strong>Account Security</strong>
-
-                    <small>
-                      Manage session timeout and account protection.
                     </small>
 
                   </span>
@@ -336,7 +339,7 @@
                     <strong>Preferences</strong>
 
                     <small>
-                      Customize your theme and notifications.
+                      Customize your interface theme.
                     </small>
 
                   </span>
@@ -354,6 +357,7 @@
                 id="reloadAccount"
                 class="btn btn-outline-warning mt-3">
 
+                <i class="fa-solid fa-rotate me-2"></i>
                 Reload account
 
               </button>
@@ -481,6 +485,391 @@
             </section>
 
             <!-- =====================================
+                 SHOP INFORMATION
+            ====================================== -->
+
+            <section
+              class="account-section"
+              id="panel-shop"
+              hidden>
+
+              <!-- BACK BUTTON -->
+
+              <button
+                type="button"
+                class="account-back"
+                data-back>
+
+                <i class="fa-solid fa-arrow-left"></i>
+                Back to account
+
+              </button>
+
+              <!-- SHOP INFORMATION HEADER -->
+
+              <div class="shop-section-header">
+
+                <h2 tabindex="-1">
+                  Shop Information
+                </h2>
+
+                <p class="setting-help">
+                  Manage the information displayed on your
+                  public landing page.
+                </p>
+
+              </div>
+
+              <!-- SHOP MESSAGE -->
+
+              <div
+                id="shopInfoMessage"
+                class="settings-message d-none"
+                role="status"
+                aria-live="polite">
+              </div>
+
+              <!-- SHOP INFORMATION FORM -->
+
+              <form id="shopInfoForm">
+
+                <fieldset id="shopInfoFields" disabled>
+
+                  <!-- =====================================
+                       GENERAL INFORMATION
+                  ====================================== -->
+
+                  <div class="shop-settings-group">
+
+                    <div class="shop-group-heading">
+
+                      <h3 class="h6 text-gold fw-bold">
+
+                        <i class="fa-solid fa-store me-2"></i>
+                        General Information
+
+                      </h3>
+
+                      <p class="setting-help">
+                        Update the public details of your shop.
+                      </p>
+
+                    </div>
+
+                    <!-- SHOP NAME -->
+
+                    <div class="input-group-custom">
+
+                      <label for="shop_name">
+                        Shop Name
+                      </label>
+
+                      <input
+                        type="text"
+                        id="shop_name"
+                        name="shop_name"
+                        maxlength="150"
+                        placeholder="Enter shop name"
+                        value="JCN Apparel Printing Services"
+                        autocomplete="organization"
+                        required>
+
+                    </div>
+
+                    <!-- SHOP ADDRESS -->
+
+                    <div class="input-group-custom">
+
+                      <label for="shop_address">
+                        Shop Address
+                      </label>
+
+                      <textarea
+                        id="shop_address"
+                        name="shop_address"
+                        class="shop-textarea"
+                        maxlength="500"
+                        rows="3"
+                        autocomplete="street-address"
+                        placeholder="Enter complete shop address"></textarea>
+
+                    </div>
+
+                    <!-- CONTACT AND EMAIL -->
+
+                    <div class="row g-3">
+
+                      <!-- CONTACT NUMBER -->
+
+                      <div class="col-md-6">
+
+                        <div class="input-group-custom">
+
+                          <label for="shop_phone">
+                            Contact Number
+                          </label>
+
+                          <input
+                            type="tel"
+                            id="shop_phone"
+                            name="shop_phone"
+                            maxlength="30"
+                            autocomplete="tel"
+                            placeholder="09XXXXXXXXX">
+
+                        </div>
+
+                      </div>
+
+                      <!-- SHOP EMAIL -->
+
+                      <div class="col-md-6">
+
+                        <div class="input-group-custom">
+
+                          <label for="shop_email">
+                            Shop Email Address
+                          </label>
+
+                          <input
+                            type="email"
+                            id="shop_email"
+                            name="shop_email"
+                            maxlength="254"
+                            autocomplete="email"
+                            placeholder="Enter shop email address">
+
+                        </div>
+
+                      </div>
+
+                    </div>
+
+                    <!-- BUSINESS HOURS -->
+
+                    <div class="input-group-custom">
+
+                      <label for="business_hours">
+                        Business Hours
+                      </label>
+
+                      <textarea
+                        id="business_hours"
+                        name="business_hours"
+                        class="shop-textarea"
+                        maxlength="500"
+                        rows="4"
+                        placeholder="Example: Monday - Saturday, 8:00 AM - 5:00 PM"></textarea>
+
+                      <p class="setting-help mt-2">
+                        Include your operating days, opening hours
+                        and closing hours.
+                      </p>
+
+                    </div>
+
+                  </div>
+
+                  <hr class="my-4">
+
+                  <!-- =====================================
+                       SOCIAL MEDIA
+                  ====================================== -->
+
+                  <div class="shop-settings-group">
+
+                    <div class="shop-group-heading">
+
+                      <h3 class="h6 text-gold fw-bold">
+
+                        <i class="fa-solid fa-globe me-2"></i>
+                        Social Media
+
+                      </h3>
+
+                      <p class="setting-help">
+                        Connect customers to your official social media page.
+                      </p>
+
+                    </div>
+
+                    <!-- FACEBOOK PAGE LINK -->
+
+                    <div class="input-group-custom">
+
+                      <label for="facebook_url">
+
+                        <i class="fa-brands fa-facebook me-1"></i>
+                        Facebook Page Link
+
+                      </label>
+
+                      <input
+                        type="url"
+                        id="facebook_url"
+                        name="facebook_url"
+                        maxlength="2048"
+                        placeholder="https://www.facebook.com/yourpage">
+
+                      <p class="setting-help mt-2">
+                        Enter the complete HTTPS link of your official
+                        Facebook page. This link will be displayed
+                        on the landing page.
+                      </p>
+
+                    </div>
+
+                  </div>
+
+                  <hr class="my-4">
+
+                  <!-- =====================================
+                       WEBSITE POLICIES
+                  ====================================== -->
+
+                  <div class="shop-settings-group">
+
+                    <div class="shop-group-heading">
+
+                      <h3 class="h6 text-gold fw-bold">
+
+                        <i class="fa-solid fa-file-contract me-2"></i>
+                        Website Policies
+
+                      </h3>
+
+                      <p class="setting-help">
+                        Manage the policies available to your customers
+                        on the public landing page.
+                      </p>
+
+                    </div>
+
+                    <!-- TERMS AND CONDITIONS -->
+
+                    <div class="input-group-custom">
+
+                      <label for="terms_conditions">
+                        Terms &amp; Conditions
+                      </label>
+
+                      <textarea
+                        id="terms_conditions"
+                        name="terms_conditions"
+                        class="shop-textarea policy-textarea"
+                        maxlength="30000"
+                        rows="10"
+                        placeholder="Enter your shop terms and conditions..."></textarea>
+
+                      <p class="setting-help mt-2">
+                        Include your ordering, payment, customization,
+                        cancellation, return and delivery policies.
+                      </p>
+
+                    </div>
+
+                    <!-- PRIVACY POLICY -->
+
+                    <div class="input-group-custom">
+
+                      <label for="privacy_policy">
+                        Privacy Policy
+                      </label>
+
+                      <textarea
+                        id="privacy_policy"
+                        name="privacy_policy"
+                        class="shop-textarea policy-textarea"
+                        maxlength="30000"
+                        rows="10"
+                        placeholder="Enter your shop privacy policy..."></textarea>
+
+                      <p class="setting-help mt-2">
+                        Explain how customer information is collected,
+                        used, stored and protected.
+                      </p>
+
+                    </div>
+
+                  </div>
+
+                  <!-- =====================================
+                       LANDING PAGE CONNECTION NOTICE
+                  ====================================== -->
+
+                  <div class="account-notice shop-publish-notice mt-4">
+
+                    <i class="fa-solid fa-circle-info"></i>
+
+                    <div>
+
+                      <strong>
+                        Public Landing Page
+                      </strong>
+
+                      <p class="mb-0 mt-1">
+                        Once the API is connected, saved changes
+                        will be displayed on the public landing
+                        page automatically. No website redeployment
+                        is required when updating these details.
+                      </p>
+
+                    </div>
+
+                  </div>
+
+                  <!-- PREVIEW LANDING PAGE -->
+
+                  <div class="shop-preview-actions mt-3">
+
+                    <a
+                      href="../../index.html"
+                      class="btn btn-outline-warning"
+                      target="_blank"
+                      rel="noopener noreferrer">
+
+                      <i class="fa-solid fa-arrow-up-right-from-square me-2"></i>
+                      View Landing Page
+
+                    </a>
+
+                  </div>
+
+                </fieldset>
+
+                <!-- =====================================
+                     SHOP FORM ACTIONS
+                ====================================== -->
+
+                <div class="settings-actions">
+
+                  <button
+                    type="button"
+                    class="btn btn-outline-warning"
+                    data-back>
+
+                    Cancel
+
+                  </button>
+
+                  <button
+                    type="submit"
+                    class="btn btn-gold"
+                    id="shopInfoSave"
+                    disabled>
+
+                    <i class="fa-solid fa-floppy-disk me-2"></i>
+                    Save Changes
+
+                  </button>
+
+                </div>
+
+              </form>
+
+            </section>
+
+            <!-- =====================================
                  CHANGE PASSWORD
             ====================================== -->
 
@@ -488,6 +877,8 @@
               class="account-section"
               id="panel-password"
               hidden>
+
+              <!-- BACK BUTTON -->
 
               <button
                 type="button"
@@ -566,6 +957,8 @@
 
                 </div>
 
+                <!-- UPDATE PASSWORD BUTTON -->
+
                 <button
                   type="button"
                   class="btn btn-gold"
@@ -580,152 +973,251 @@
 
             </section>
 
-            <!-- =====================================
-                 ACCOUNT SECURITY
-            ====================================== -->
+            
+<!-- =====================================
+     STAFF LOGIN ACTIVITY
+====================================== -->
 
-            <section
-              class="account-section"
-              id="panel-security"
-              hidden>
+<section
+  class="account-section"
+  id="panel-activity"
+  hidden>
 
-              <button
-                type="button"
-                class="account-back"
-                data-back>
+  <!-- BACK BUTTON -->
 
-                <i class="fa-solid fa-arrow-left"></i>
-                Back to account
+  <button
+    type="button"
+    class="account-back"
+    data-back>
 
-              </button>
+    <i class="fa-solid fa-arrow-left"></i>
+    Back to account
 
-              <h2 tabindex="-1">
-                Account Security
-              </h2>
+  </button>
 
-              <p class="setting-help">
-                Manage session timeout and account protection.
-              </p>
+  <!-- HEADER -->
 
-              <form id="securityForm">
+  <div class="activity-header">
 
-                <fieldset id="securityFields" disabled>
+    <div>
 
-                  <!-- SESSION TIMEOUT -->
+      <h2 tabindex="-1">
+        Staff Login Activity
+      </h2>
 
-                  <div class="input-group-custom">
+      <p class="setting-help">
+        Monitor staff login history across all staff portals.
+      </p>
 
-                    <label for="session_timeout">
-                      Session Timeout (Minutes)
-                    </label>
+    </div>
 
-                    <input
-                      type="number"
-                      id="session_timeout"
-                      min="1"
-                      step="1"
-                      placeholder="30"
-                      required>
+    <button
+      type="button"
+      class="btn btn-outline-warning"
+      id="refreshActivity">
 
-                  </div>
+      <i class="fa-solid fa-rotate me-2"></i>
+      Refresh
 
-                  <!-- STRONG PASSWORD -->
+    </button>
 
-                  <div class="setting-toggle">
+  </div>
 
-                    <div>
+  <!-- SUMMARY CARDS -->
 
-                      <label for="strong_password_required">
-                        Require Strong Password
-                      </label>
+  <div class="activity-summary">
 
-                      <p>
-                        Existing security preference.
-                      </p>
+    <div class="activity-stat-card">
 
-                    </div>
+      <div class="activity-stat-icon">
+        <i class="fa-solid fa-right-to-bracket"></i>
+      </div>
 
-                    <input
-                      type="checkbox"
-                      id="strong_password_required">
+      <div>
+        <small>Today's Logins</small>
+        <strong id="todayLoginCount">—</strong>
+      </div>
 
-                  </div>
+    </div>
 
-                  <p class="setting-help">
-                    Security enforcement depends on the existing
-                    backend. OTP and session revocation are not
-                    connected yet.
-                  </p>
+    <div class="activity-stat-card">
 
-                </fieldset>
+      <div class="activity-stat-icon">
+        <i class="fa-solid fa-users"></i>
+      </div>
 
-                <!-- SECURITY ACTIONS -->
+      <div>
+        <small>Staff Today</small>
+        <strong id="todayStaffCount">—</strong>
+      </div>
 
-                <div class="settings-actions">
+    </div>
 
-                  <button
-                    type="button"
-                    class="btn btn-outline-warning"
-                    data-back>
+    <div class="activity-stat-card">
 
-                    Cancel
+      <div class="activity-stat-icon">
+        <i class="fa-solid fa-clock-rotate-left"></i>
+      </div>
 
-                  </button>
+      <div>
+        <small>Total Records</small>
+        <strong id="totalLoginCount">—</strong>
+      </div>
 
-                  <button
-                    type="submit"
-                    class="btn btn-gold"
-                    id="securitySave"
-                    disabled>
+    </div>
 
-                    <i class="fa-solid fa-floppy-disk me-2"></i>
-                    Save Changes
+  </div>
 
-                  </button>
+  <!-- ACTIVITY MESSAGE -->
 
-                </div>
+  <div
+    id="activityMessage"
+    class="settings-message d-none"
+    role="status"
+    aria-live="polite">
+  </div>
 
-              </form>
+  <!-- SEARCH AND FILTER -->
 
-            </section>
+  <div class="activity-toolbar">
 
-            <!-- =====================================
-                 LOGIN ACTIVITY
-            ====================================== -->
+    <!-- SEARCH STAFF -->
 
-            <section
-              class="account-section"
-              id="panel-activity"
-              hidden>
+    <div class="activity-search">
 
-              <button
-                type="button"
-                class="account-back"
-                data-back>
+      <i class="fa-solid fa-magnifying-glass"></i>
 
-                <i class="fa-solid fa-arrow-left"></i>
-                Back to account
+      <input
+        type="search"
+        id="activitySearch"
+        placeholder="Search staff name..."
+        aria-label="Search staff name"
+        autocomplete="off">
 
-              </button>
+    </div>
 
-              <h2 tabindex="-1">
-                Login Activity
-              </h2>
+    <!-- ROLE FILTER -->
 
-              <p class="setting-help">
-                View recent account login history.
-              </p>
+    <select
+      id="activityRoleFilter"
+      class="activity-select"
+      aria-label="Filter staff role">
 
-              <div class="account-notice">
+      <option value="all">
+        All Roles
+      </option>
 
-                <i class="fa-solid fa-clock-rotate-left"></i>
+      <option value="inventory_staff">
+        Inventory Staff
+      </option>
 
-                Login history is not connected yet.
-                No verified login records are available.
+      <option value="cashier">
+        Cashier
+      </option>
 
-              </div>
+      <option value="graphic_designer">
+        Graphic Designer
+      </option>
 
-            </section>
+    </select>
+
+    <!-- DATE FILTER -->
+
+    <select
+      id="activityDateFilter"
+      class="activity-select"
+      aria-label="Filter login date">
+
+      <option value="all">
+        All Records
+      </option>
+
+      <option value="today">
+        Today
+      </option>
+
+      <option value="week">
+        This Week
+      </option>
+
+      <option value="month">
+        This Month
+      </option>
+
+    </select>
+
+  </div>
+
+  <!-- LOGIN RECORDS TABLE -->
+
+  <div class="activity-table-container">
+
+    <table class="activity-table">
+
+      <thead>
+
+        <tr>
+
+          <th scope="col">
+            Staff Name
+          </th>
+
+          <th scope="col">
+            Role
+          </th>
+
+          <th scope="col">
+            Time
+          </th>
+
+          <th scope="col">
+            Date
+          </th>
+
+        </tr>
+
+      </thead>
+
+      <tbody id="activityTableBody">
+
+        <tr>
+
+          <td colspan="4" class="activity-empty">
+
+            <i class="fa-solid fa-clock-rotate-left"></i>
+
+            <p>Login records are not connected yet.</p>
+
+          </td>
+
+        </tr>
+
+      </tbody>
+
+    </table>
+
+  </div>
+
+  <!-- TABLE FOOTER -->
+
+  <div class="activity-table-footer">
+
+    <span id="activityRecordCount">
+      Records unavailable
+    </span>
+
+    <span class="activity-timezone">
+
+      <i class="fa-solid fa-clock me-1"></i>
+
+      Philippine Standard Time (UTC+8)
+
+    </span>
+
+  </div>
+
+</section>
+
 
             <!-- =====================================
                  PREFERENCES
@@ -871,7 +1363,7 @@
 
                 </select>
 
-                <!-- SAVE INFORMATION -->
+                <!-- THEME INFORMATION -->
 
                 <div class="theme-save-info">
 
