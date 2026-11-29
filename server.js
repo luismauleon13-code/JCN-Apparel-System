@@ -697,6 +697,7 @@ app.post("/api/auth/resend-otp", async (req, res) => {
 // CUSTOMER — REGISTER AFTER OTP
 // =========================================================
 
+
 app.post("/api/auth/register", async (req, res) => {
   try {
     const {
@@ -707,17 +708,52 @@ app.post("/api/auth/register", async (req, res) => {
       email,
       username,
       password,
-      otp
+      otp,
+
+      // DELIVERY ADDRESS
+      region,
+      province,
+      city,
+      barangay,
+      house_street,
+
+      // TERMS AND PRIVACY
+      acceptTerms,
+      acceptPrivacy
+
     } = req.body || {};
+
+
+    /* ================================================
+       CLEAN PERSONAL INFORMATION
+    ================================================ */
 
     const cleanFirstName = String(firstName || "").trim();
     const cleanMiddleName = String(middleName || "").trim();
     const cleanLastName = String(lastName || "").trim();
+
     const cleanPhone = String(phone || "").trim();
     const cleanEmail = normalizeRegistrationEmail(email);
     const cleanUsername = String(username || "").trim();
+
     const cleanPassword = String(password || "");
     const cleanOtp = String(otp || "").trim();
+
+
+    /* ================================================
+       CLEAN DELIVERY ADDRESS
+    ================================================ */
+
+    const cleanRegion = String(region || "").trim();
+    const cleanProvince = String(province || "").trim();
+    const cleanCity = String(city || "").trim();
+    const cleanBarangay = String(barangay || "").trim();
+    const cleanHouseStreet = String(house_street || "").trim();
+
+
+    /* ================================================
+       REQUIRED PERSONAL INFORMATION
+    ================================================ */
 
     if (
       !cleanFirstName ||
@@ -733,38 +769,182 @@ app.post("/api/auth/register", async (req, res) => {
       });
     }
 
-    // Validate customer names before processing registration.
+
+    /* ================================================
+       NAME VALIDATION
+    ================================================ */
+
     const validName = /^\p{L}[\p{L}\p{M} '’\-]*$/u;
 
     if (
       typeof firstName !== "string" ||
       !validName.test(cleanFirstName) ||
-      (middleName != null && typeof middleName !== "string") ||
-      (cleanMiddleName && !validName.test(cleanMiddleName)) ||
+
+      (
+        middleName != null &&
+        typeof middleName !== "string"
+      ) ||
+
+      (
+        cleanMiddleName &&
+        !validName.test(cleanMiddleName)
+      ) ||
+
       typeof lastName !== "string" ||
       !validName.test(cleanLastName)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Names must contain letters, spaces, hyphens or apostrophes only. Numbers are not allowed."
+        message:
+          "Names must contain letters, spaces, " +
+          "hyphens or apostrophes only."
       });
     }
 
-    // Password must follow the same rules as the registration form.
+
+    /* ================================================
+       PHONE NUMBER VALIDATION
+    ================================================ */
+
+    if (!/^09[0-9]{9}$/.test(cleanPhone)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Enter a valid 11-digit phone number starting with 09."
+      });
+    }
+
+
+    /* ================================================
+       EMAIL VALIDATION
+    ================================================ */
+
+    if (
+      cleanEmail.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address."
+      });
+    }
+
+
+    /* ================================================
+       PASSWORD VALIDATION
+       REMOVED 16-CHARACTER LIMIT
+    ================================================ */
+
     const strongPassword =
-      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,16}$/;
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/;
 
     if (
       typeof password !== "string" ||
       cleanPassword.length < 8 ||
-      cleanPassword.length > 16 ||
       !strongPassword.test(cleanPassword)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Password must be 8 to 16 characters with uppercase, lowercase, number and special character."
+        message:
+          "Password must contain at least 8 characters, " +
+          "uppercase, lowercase, number and special character."
       });
     }
+
+
+    /* ================================================
+       BCRYPT PASSWORD SAFETY
+    ================================================ */
+
+    if (Buffer.byteLength(cleanPassword, "utf8") > 72) {
+      return res.status(400).json({
+        success: false,
+        message: "Password exceeds the supported secure length."
+      });
+    }
+
+
+    /* ================================================
+       DELIVERY ADDRESS VALIDATION
+    ================================================ */
+
+    const addressFields = [
+      region,
+      province,
+      city,
+      barangay,
+      house_street
+    ];
+
+    if (
+      addressFields.some(
+        value => typeof value !== "string" || !value.trim()
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please complete your delivery address."
+      });
+    }
+
+    if (
+      cleanRegion.length > 150 ||
+      cleanProvince.length > 150 ||
+      cleanCity.length > 150 ||
+      cleanBarangay.length > 150 ||
+      cleanHouseStreet.length > 250
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "One or more address fields are too long."
+      });
+    }
+
+
+    /* ================================================
+       COMPLETE DELIVERY ADDRESS
+    ================================================ */
+
+    const independentArea =
+      cleanProvince === "Independent City / No Province" ||
+      cleanProvince === cleanRegion;
+
+    const savedProvince = independentArea
+      ? cleanRegion
+      : cleanProvince;
+
+    const fullAddress = [
+      cleanHouseStreet,
+      cleanBarangay,
+      cleanCity,
+      independentArea ? "" : cleanProvince,
+      cleanRegion,
+      "Philippines"
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+
+    /* ================================================
+       TERMS AND PRIVACY VALIDATION
+    ================================================ */
+
+    if (
+      acceptTerms !== true ||
+      acceptPrivacy !== true
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "You must accept the Terms and Conditions " +
+          "and acknowledge the Privacy Policy."
+      });
+    }
+
+
+    /* ================================================
+       EMAIL OTP VERIFICATION
+    ================================================ */
 
     const storedOtp = otpStore[cleanEmail];
 
@@ -776,35 +956,40 @@ app.post("/api/auth/register", async (req, res) => {
     }
 
     if (Date.now() > Number(storedOtp.expiresAt)) {
+
       delete otpStore[cleanEmail];
 
       return res.status(400).json({
         success: false,
-        message: "Verification code expired. Please request a new one."
+        message:
+          "Verification code expired. Please request a new one."
+      });
+
+    }
+
+
+    /* ================================================
+       VALIDATE SIX-DIGIT OTP
+    ================================================ */
+
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid six-digit verification code."
       });
     }
 
-    // Supports both flows:
-    // 1) /verify-otp was called first, then /register.
-    // 2) /register receives the OTP directly.
-    if (storedOtp.verified !== true) {
-      if (!cleanOtp) {
-        return res.status(400).json({
-          success: false,
-          message: "Please verify your email first."
-        });
-      }
-
-      if (String(storedOtp.otp) !== cleanOtp) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid verification code."
-        });
-      }
-
-      storedOtp.verified = true;
-      storedOtp.verifiedAt = Date.now();
+    if (String(storedOtp.otp) !== cleanOtp) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid verification code."
+      });
     }
+
+
+    /* ================================================
+       CHECK VERIFIED REGISTRATION DETAILS
+    ================================================ */
 
     if (
       storedOtp.username &&
@@ -812,7 +997,8 @@ app.post("/api/auth/register", async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Username does not match the verified registration request."
+        message:
+          "Username does not match the verified registration request."
       });
     }
 
@@ -822,25 +1008,56 @@ app.post("/api/auth/register", async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Phone number does not match the verified registration request."
+        message:
+          "Phone number does not match the verified registration request."
       });
     }
 
-    const { data: existingUsers, error: existingError } = await supabase
-      .from("customer_users")
-      .select("id, email, username, phone")
-      .or(
-        `email.eq.${cleanEmail},username.eq.${cleanUsername},phone.eq.${cleanPhone}`
-      );
 
-    if (existingError) throw existingError;
+    /* ================================================
+       CHECK EXISTING CUSTOMER ACCOUNT
+    ================================================ */
 
-    if (Array.isArray(existingUsers) && existingUsers.length > 0) {
-      return res.status(409).json({
-        success: false,
-        message: "Email, username, or phone number is already registered."
-      });
+    const duplicateChecks = await Promise.all([
+
+      supabase
+        .from("customer_users")
+        .select("id")
+        .eq("email", cleanEmail)
+        .limit(1),
+
+      supabase
+        .from("customer_users")
+        .select("id")
+        .eq("username", cleanUsername)
+        .limit(1),
+
+      supabase
+        .from("customer_users")
+        .select("id")
+        .eq("phone", cleanPhone)
+        .limit(1)
+
+    ]);
+
+    for (const result of duplicateChecks) {
+
+      if (result.error) throw result.error;
+
+      if (result.data?.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "Email, username, or phone number is already registered."
+        });
+      }
+
     }
+
+
+    /* ================================================
+       GENERATE FULL NAME
+    ================================================ */
 
     const fullName = [
       cleanFirstName,
@@ -850,48 +1067,143 @@ app.post("/api/auth/register", async (req, res) => {
       .filter(Boolean)
       .join(" ");
 
-    const hashedPassword = await bcrypt.hash(cleanPassword, 10);
 
-    const { data: newUser, error: insertError } = await supabase
-      .from("customer_users")
-      .insert([
-        {
-          full_name: fullName,
-          first_name: cleanFirstName,
-          middle_name: cleanMiddleName,
-          last_name: cleanLastName,
-          phone: cleanPhone,
-          email: cleanEmail,
-          username: cleanUsername,
-          password: hashedPassword,
-          status: "active"
-        }
-      ])
-      .select("id, full_name, email, username, phone, status")
-      .single();
+    /* ================================================
+       HASH PASSWORD
+    ================================================ */
+
+    const hashedPassword = await bcrypt.hash(
+      cleanPassword,
+      10
+    );
+
+
+    /* ================================================
+       REGISTRATION TIMESTAMP
+    ================================================ */
+
+    const registeredAt = new Date().toISOString();
+
+
+    /* ================================================
+       SAVE VERIFIED CUSTOMER TO SUPABASE
+    ================================================ */
+
+    const { data: newUser, error: insertError } =
+      await supabase
+        .from("customer_users")
+        .insert([
+          {
+
+            // PERSONAL INFORMATION
+            full_name: fullName,
+            first_name: cleanFirstName,
+            middle_name: cleanMiddleName,
+            last_name: cleanLastName,
+
+            phone: cleanPhone,
+            email: cleanEmail,
+            username: cleanUsername,
+
+            // SECURE PASSWORD
+            password: hashedPassword,
+
+            // DELIVERY ADDRESS
+            region: cleanRegion,
+            province: savedProvince,
+            city: cleanCity,
+            barangay: cleanBarangay,
+            house_street: cleanHouseStreet,
+            address: fullAddress,
+
+            // POLICY ACCEPTANCE
+            terms_accepted: true,
+            privacy_accepted: true,
+
+            terms_accepted_at: registeredAt,
+            privacy_accepted_at: registeredAt,
+
+            // EMAIL VERIFICATION
+            email_verified_at: registeredAt,
+
+            // ACCOUNT STATUS
+            status: "active"
+
+          }
+        ])
+        .select(`
+          id,
+          full_name,
+          email,
+          username,
+          phone,
+          region,
+          province,
+          city,
+          barangay,
+          house_street,
+          address,
+          status
+        `)
+        .single();
+
+
+    /* ================================================
+       HANDLE DATABASE ERRORS
+    ================================================ */
 
     if (insertError) {
-      return res.status(400).json({
+
+      console.error(
+        "CUSTOMER INSERT ERROR:",
+        insertError
+      );
+
+      if (insertError.code === "23505") {
+        return res.status(409).json({
+          success: false,
+          message:
+            "Email, username, or phone number is already registered."
+        });
+      }
+
+      return res.status(500).json({
         success: false,
-        message: insertError.message
+        message: "Unable to save customer account."
       });
+
     }
 
+
+    /* ================================================
+       REMOVE USED OTP
+    ================================================ */
+
     delete otpStore[cleanEmail];
+
+
+    /* ================================================
+       REGISTRATION SUCCESS
+    ================================================ */
 
     return res.status(201).json({
       success: true,
       message: "Registration successful.",
       user: newUser
     });
+
+
   } catch (error) {
+
     console.error("REGISTER ERROR:", error);
 
     return res.status(500).json({
       success: false,
-      message: error.message || "Unable to complete registration."
+      message: "Unable to complete registration."
     });
+
   }
+
 });
 
 // =========================================================

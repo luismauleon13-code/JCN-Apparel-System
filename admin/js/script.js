@@ -2,7 +2,13 @@
   if (window.__JCN_SHARED_SCRIPT_READY__) return;
   window.__JCN_SHARED_SCRIPT_READY__ = true;
 
-  const API_ROOT = "/api";
+  const isLocal = ["localhost", "127.0.0.1"]
+  .includes(window.location.hostname);
+
+const API_ROOT = isLocal && window.location.port === "5500"
+  ? "http://localhost:5000/api"
+  : "/api";
+
   const PENDING_KEY = "pendingRegistration";
   const VERIFY_EMAIL_KEY = "verifyEmail";
 
@@ -587,29 +593,23 @@
       });
 
     });
-
     // =====================================================
-    // PASSWORD LENGTH VALIDATION
-    // MINIMUM 8 / MAXIMUM 16 CHARACTERS
-    // =====================================================
+// PASSWORD LENGTH VALIDATION
+// MINIMUM 8 CHARACTERS
+// =====================================================
 
-    [
-      fields.password,
-      fields.confirmPassword
-    ].filter(Boolean).forEach(input => {
+[
+  fields.password,
+  fields.confirmPassword
+].filter(Boolean).forEach(input => {
 
-      input.minLength = 8;
-      input.maxLength = 16;
+  input.minLength = 8;
 
-      input.addEventListener("input", () => {
+  input.removeAttribute("maxlength");
 
-        if (input.value.length > 16) {
-          input.value = input.value.slice(0, 16);
-        }
+});
 
-      });
-
-    });
+  
 
     // =====================================================
     // OTP IS ENTERED ON EMAIL VERIFICATION PAGE
@@ -682,6 +682,45 @@
         return;
       }
 
+      const selectedName = id => {
+  const select = document.getElementById(id);
+
+  if (!select?.value) return "";
+
+  return select.options[select.selectedIndex]
+    ?.textContent.trim() || "";
+};
+
+const addressDetails = {
+  region: selectedName("registerRegion"),
+  province: selectedName("registerProvince"),
+  city: selectedName("registerCity"),
+  barangay: selectedName("registerBarangay"),
+  house_street: $("registerHouseStreet")?.value.trim() || ""
+};
+
+const acceptTerms = $("registerAcceptTerms")?.checked === true;
+const acceptPrivacy = $("registerAcceptPrivacy")?.checked === true;
+
+if (
+  !addressDetails.region ||
+  !addressDetails.province ||
+  !addressDetails.city ||
+  !addressDetails.barangay ||
+  !addressDetails.house_street
+) {
+  showMessage(messageElement, "Please complete your delivery address.");
+  return;
+}
+
+if (!acceptTerms || !acceptPrivacy) {
+  showMessage(
+    messageElement,
+    "Please review and accept the Terms and Privacy Policy."
+  );
+  return;
+}
+
       const registration = {
 
         firstName:
@@ -705,7 +744,19 @@
         password:
           fields.password.value,
 
-        otp_method: "email"
+        otp_method: "email",
+
+...addressDetails,
+
+address: [
+  addressDetails.house_street,
+  addressDetails.barangay,
+  addressDetails.city,
+  addressDetails.province
+].filter(Boolean).join(", "),
+
+acceptTerms,
+acceptPrivacy
       };
 
       // =====================================================
@@ -833,20 +884,33 @@ if (fields.phone) {
       // PASSWORD LENGTH VALIDATION
       // =====================================================
 
-      if (
-        registration.password.length < 8 ||
-        registration.password.length > 16
-      ) {
+   if (registration.password.length < 8) {
 
-        showMessage(
-          messageElement,
-          "Password must contain 8 to 16 characters only."
-        );
+  showMessage(
+    messageElement,
+    "Password must contain at least 8 characters."
+  );
 
-        fields.password.focus();
+  fields.password.focus();
 
-        return;
-      }
+  return;
+}
+
+if (
+  new TextEncoder()
+    .encode(registration.password)
+    .length > 72
+) {
+
+  showMessage(
+    messageElement,
+    "Password exceeds the supported secure length."
+  );
+
+  fields.password.focus();
+
+  return;
+}
 
       // =====================================================
       // PASSWORD COMPLEXITY VALIDATION
@@ -857,16 +921,16 @@ if (fields.phone) {
 
       if (!strongPassword.test(registration.password)) {
 
-        showMessage(
-          messageElement,
-          "Use 8 to 16 characters with uppercase, lowercase, " +
-          "a number, and a special character."
-        );
+  showMessage(
+    messageElement,
+    "Use at least 8 characters with uppercase, lowercase, " +
+    "a number, and a special character."
+  );
 
-        fields.password.focus();
+  fields.password.focus();
 
-        return;
-      }
+  return;
+}
 
       // =====================================================
       // CONFIRM PASSWORD VALIDATION

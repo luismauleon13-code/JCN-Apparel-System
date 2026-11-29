@@ -39,6 +39,8 @@ const files = [
 
   // CUSTOMER REGISTRATION
   "user-register.html",
+   "register.css",
+  "register.js",
 
   // EMAIL VERIFICATION
   "email-verification.html",
