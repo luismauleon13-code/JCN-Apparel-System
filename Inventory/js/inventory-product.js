@@ -1423,7 +1423,8 @@ async function saveProduct(event) {
 }
 
 
-// 18. EDIT PRODUCT
+// ======================================================
+// EDIT PRODUCT - WIDE MODAL
 // ======================================================
 
 async function editInventoryProduct(id) {
@@ -1432,6 +1433,8 @@ async function editInventoryProduct(id) {
   );
 
   if (!product) return;
+
+  // PRODUCT CATEGORIES
 
   const categories = [
     "T-Shirt",
@@ -1446,6 +1449,8 @@ async function editInventoryProduct(id) {
   ) {
     categories.push(product.category);
   }
+
+  // PRODUCT COLORS
 
   let colors = product.colors;
 
@@ -1468,18 +1473,25 @@ async function editInventoryProduct(id) {
     ])
   ];
 
+  // PRODUCT WEIGHT
+
   const weight =
     Number(product.weight_grams) > 0
       ? (Number(product.weight_grams) / 1000).toFixed(3)
       : "";
 
+  // CATEGORY OPTIONS
+
   const categoryOptions = categories.map(category => `
     <option
+      value="${escapeHTML(category)}"
       ${category === product.category ? "selected" : ""}
     >
       ${escapeHTML(category)}
     </option>
   `).join("");
+
+  // COLOR OPTIONS
 
   const colorOptions = options.map(color => `
     <label>
@@ -1490,17 +1502,31 @@ async function editInventoryProduct(id) {
         ${colors.includes(color) ? "checked" : ""}
       >
 
-      ${escapeHTML(color)}
+      <span>${escapeHTML(color)}</span>
     </label>
   `).join("");
+
+  // EDIT PRODUCT MODAL
 
   const result = await Swal.fire({
     ...ALERT_THEME,
 
     title: "Edit Product",
+
+    width: 850,
+
+    customClass: {
+      popup: "jcn-edit-product-popup"
+    },
+
     showCancelButton: true,
-    confirmButtonText: "Save changes",
+
+    confirmButtonText: "Save Changes",
+    cancelButtonText: "Cancel",
+
     showLoaderOnConfirm: true,
+
+    reverseButtons: true,
 
     allowOutsideClick: () => !Swal.isLoading(),
     allowEscapeKey: () => !Swal.isLoading(),
@@ -1508,95 +1534,148 @@ async function editInventoryProduct(id) {
     html: `
       <div class="inventory-edit-fields">
 
-        <label for="jcnEditTitle">
-          Product Title
-        </label>
+        <!-- PRODUCT TITLE -->
 
-        <input
-          id="jcnEditTitle"
-          class="form-control custom-input"
-          value="${escapeHTML(product.title)}"
-          maxlength="200"
-        >
+        <div class="edit-field full-width">
 
-        <label for="jcnEditPrice">
-          Price (PHP)
-        </label>
+          <label for="jcnEditTitle">
+            Product Title
+          </label>
 
-        <input
-          id="jcnEditPrice"
-          class="form-control custom-input"
-          type="number"
-          min="0.01"
-          step="0.01"
-          value="${escapeHTML(product.price)}"
-        >
+          <input
+            id="jcnEditTitle"
+            class="form-control custom-input"
+            value="${escapeHTML(product.title)}"
+            maxlength="200"
+          >
 
-        <label for="jcnEditCategory">
-          Category
-        </label>
-
-        <select
-          id="jcnEditCategory"
-          class="form-select custom-input"
-        >
-          ${categoryOptions}
-        </select>
-
-        <label for="jcnEditDescription">
-          Description
-        </label>
-
-        <textarea
-          id="jcnEditDescription"
-          class="form-control custom-input"
-          rows="3"
-        >${escapeHTML(product.description)}</textarea>
-
-        <label for="jcnEditWeight">
-          Weight per piece (kg)
-        </label>
-
-        <input
-          id="jcnEditWeight"
-          class="form-control custom-input"
-          type="number"
-          min="0.001"
-          max="33"
-          step="0.001"
-          value="${weight}"
-        >
-
-        <label>Available Colors</label>
-
-        <div class="inventory-edit-colors">
-          ${colorOptions}
         </div>
 
-        <label for="jcnEditImage">
-          Replace Image (Optional)
-        </label>
+        <!-- PRODUCT PRICE -->
 
-        <input
-          type="file"
-          id="jcnEditImage"
-          class="form-control custom-input"
-          accept="image/png,image/jpeg,image/webp"
-        >
+        <div class="edit-field">
 
-        <small>
+          <label for="jcnEditPrice">
+            Price (PHP)
+          </label>
+
+          <input
+            id="jcnEditPrice"
+            class="form-control custom-input"
+            type="number"
+            min="0.01"
+            step="0.01"
+            value="${escapeHTML(product.price)}"
+          >
+
+        </div>
+
+        <!-- PRODUCT CATEGORY -->
+
+        <div class="edit-field">
+
+          <label for="jcnEditCategory">
+            Category
+          </label>
+
+          <select
+            id="jcnEditCategory"
+            class="form-select custom-input"
+          >
+            ${categoryOptions}
+          </select>
+
+        </div>
+
+        <!-- PRODUCT WEIGHT -->
+
+        <div class="edit-field">
+
+          <label for="jcnEditWeight">
+            Weight per piece (kg)
+          </label>
+
+          <input
+            id="jcnEditWeight"
+            class="form-control custom-input"
+            type="number"
+            min="0.001"
+            max="33"
+            step="0.001"
+            placeholder="Example: 0.250"
+            value="${weight}"
+          >
+
+        </div>
+
+        <!-- PRODUCT IMAGE -->
+
+        <div class="edit-field">
+
+          <label for="jcnEditImage">
+            Replace Image (Optional)
+          </label>
+
+          <input
+            type="file"
+            id="jcnEditImage"
+            class="form-control custom-input"
+            accept="image/png,image/jpeg,image/webp"
+          >
+
+        </div>
+
+        <!-- PRODUCT DESCRIPTION -->
+
+        <div class="edit-field full-width">
+
+          <label for="jcnEditDescription">
+            Description
+          </label>
+
+          <textarea
+            id="jcnEditDescription"
+            class="form-control custom-input"
+            rows="3"
+          >${escapeHTML(product.description)}</textarea>
+
+        </div>
+
+        <!-- AVAILABLE COLORS -->
+
+        <div class="edit-field full-width">
+
+          <label>
+            Available Colors
+          </label>
+
+          <div class="inventory-edit-colors">
+            ${colorOptions}
+          </div>
+
+        </div>
+
+        <!-- STOCK ADJUSTMENT NOTE -->
+
+        <div class="edit-note">
+
+          <i class="fa-solid fa-circle-info"></i>
+
           Use Adjust Stock to change quantities without
           overwriting stock history.
-        </small>
+
+        </div>
 
       </div>
     `,
+
+    // VALIDATE AND SAVE PRODUCT
 
     preConfirm: async () => {
       const popup = Swal.getPopup();
 
       const getElement = id =>
-        popup.querySelector(`#${id}`);
+        popup.querySelector("#" + id);
 
       const title =
         getElement("jcnEditTitle").value.trim();
@@ -1623,6 +1702,8 @@ async function editInventoryProduct(id) {
         )
       ].map(color => color.value);
 
+      // VALIDATE PRODUCT INFORMATION
+
       if (
         !title ||
         !category ||
@@ -1639,6 +1720,8 @@ async function editInventoryProduct(id) {
         );
       }
 
+      // VALIDATE PRODUCT IMAGE
+
       const image =
         getElement("jcnEditImage").files[0];
 
@@ -1651,6 +1734,8 @@ async function editInventoryProduct(id) {
           );
         }
       }
+
+      // PREPARE FORM DATA
 
       const body = new FormData();
 
@@ -1671,6 +1756,8 @@ async function editInventoryProduct(id) {
         body.append("product_image", image);
       }
 
+      // UPDATE PRODUCT
+
       try {
         return await inventoryWrite(
           `${PRODUCTS_API}/${encodeURIComponent(id)}`,
@@ -1686,13 +1773,16 @@ async function editInventoryProduct(id) {
     }
   });
 
+  // SUCCESSFUL UPDATE
+
   if (result.isConfirmed && result.value?.success) {
     await loadProducts();
 
     await Swal.fire({
       ...ALERT_THEME,
       icon: "success",
-      title: "Product updated"
+      title: "Product Updated",
+      text: "Product information saved successfully."
     });
   }
 }
