@@ -1,272 +1,1242 @@
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
   <title>JCN | Customer Home</title>
 
-  <link rel="stylesheet" href="../css/customer-home.css" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
-  <link rel="stylesheet" href="../css/chatbot.css"/>
+  <!-- FONT AWESOME -->
+
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+  >
+
+  <!-- CUSTOMER THEME -->
+
   <script src="../js/customer-theme.js"></script>
-  <link rel="stylesheet"href="../css/customer-theme.css">
+
+  <!-- DASHBOARD CSS -->
+
+  <link rel="stylesheet" href="../css/customer-home.css">
+  <link rel="stylesheet" href="../css/customer-theme.css">
+
+  <!-- CHATBOT CSS -->
+
+  <link rel="stylesheet" href="../css/chatbot.css">
+
 </head>
 
 <body>
 
-<aside class="sidebar">
-  <div class="brand">
-    <div class="logo">J</div>
-    <div>
-      <h2>JCN</h2>
-      <p>Apparel Printing</p>
-    </div>
-  </div>
+  <!-- =================================================
+       MOBILE SIDEBAR OVERLAY
+  ================================================== -->
 
-  <nav class="menu">
-    <a href="dashboard.html" class="active">
-      <i class="fa-solid fa-house"></i> Home
-    </a>
+  <div
+    id="sidebarOverlay"
+    class="sidebar-overlay hidden"
+  ></div>
 
-    <a href="customer-shop.html">
-      <i class="fa-solid fa-shirt"></i> Shop Products
-    </a>
 
-    <a href="customer-customize.html">
-      <i class="fa-solid fa-palette"></i> Customization
-    </a>
+  <!-- =================================================
+       CUSTOMER SIDEBAR
+  ================================================== -->
 
-    <a href="customer-notifications.html">
-      <i class="fa-solid fa-bullhorn"></i> Notifications
-    </a>
+  <aside class="sidebar" id="customerSidebar">
 
-    <a href="customer-cart.html">
-      <i class="fa-solid fa-cart-shopping"></i> Cart
-    </a>
+    <!-- BRAND -->
 
-    <a href="customer-orders.html">
-      <i class="fa-solid fa-box"></i> Orders
-    </a>
+    <div class="brand">
 
-    <a href="customer-profile.html">
-      <i class="fa-solid fa-user"></i> Profile
-    </a>
-  </nav>
+      <div class="logo">J</div>
 
-  <button id="customerLogoutBtn" class="logout-btn">
-    <i class="fas fa-sign-out-alt"></i>
-    Logout
-  </button>
-</aside>
-
-<main class="main-content">
-
-  <header class="topbar">
-    <div>
-      <p class="portal-label">JCN USER PORTAL</p>
-      <h1>Welcome back, <span id="customerName">User</span></h1>
-    </div>
-
-    <button class="primary-btn" onclick="window.location.href='customer-customize.html'">
-      <i class="fa-solid fa-plus"></i> New Design
-    </button>
-  </header>
-
-  <section class="hero">
-    <div class="hero-text">
-      <p class="section-label">CUSTOM APPAREL DESIGN</p>
-      <h2>Design your product with a premium experience.</h2>
-      <p>
-        Shop products, view promotions, customize apparel, and track your orders
-        in one customer dashboard.
-      </p>
-
-      <div class="hero-actions">
-        <a href="customer-shop.html" class="primary-btn">Shop Products</a>
-        <a href="customer-orders.html" class="outline-btn">View Orders</a>
-      </div>
-    </div>
-
-    <div class="preview-box">
-      <i class="fa-solid fa-shirt"></i>
-      <p>3D Preview Area</p>
-    </div>
-  </section>
-
-  <section class="stats-grid">
-    <div class="stat-card">
-      <i class="fa-solid fa-shirt"></i>
       <div>
-        <h3 id="totalProducts">0</h3>
-        <p>Products</p>
+
+        <h2>JCN</h2>
+        <p>Apparel Printing</p>
+
       </div>
-    </div>
-
-    <div class="stat-card">
-      <i class="fa-solid fa-bell"></i>
-      <div>
-        <h3 id="totalPromos">0</h3>
-        <p>Announcements</p>
-      </div>
-    </div>
-
-    <div class="stat-card">
-      <i class="fa-solid fa-cart-shopping"></i>
-      <div>
-        <h3 id="cartCount">0</h3>
-        <p>Cart Items</p>
-      </div>
-    </div>
-
-    <div class="stat-card">
-      <i class="fa-solid fa-box"></i>
-      <div>
-        <h3 id="orderCount">0</h3>
-        <p>Orders</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="content-grid">
-    <div class="panel large-panel full-products-panel" id="products">
-      <div class="panel-header">
-        <h2>Featured Products</h2>
-
-        <div class="search-box">
-          <i class="fa-solid fa-magnifying-glass"></i>
-          <input
-            type="text"
-            id="searchProduct"
-            placeholder="Search product..."
-          />
-        </div>
-      </div>
-
-      <div class="product-grid" id="productList">
-        <div class="empty-state">Loading products...</div>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel notifications-panel">
-    <div class="panel-header">
-      <h2>Notifications</h2>
 
       <button
-        class="outline-btn small-btn"
-        onclick="window.location.href='customer-notifications.html'"
+        type="button"
+        id="closeSidebarBtn"
+        class="sidebar-close-btn"
+        aria-label="Close navigation"
       >
-        View Notifications
+
+        <i class="fa-solid fa-xmark"></i>
+
       </button>
+
     </div>
 
-    <div class="notification-list" id="notificationList">
-      <div class="notification-item">
-        <i class="fa-solid fa-circle-info"></i>
-        <div>
-          <h4>Welcome to JCN Apparel Printing</h4>
-          <p>Start shopping or create your custom apparel design.</p>
-        </div>
-      </div>
-    </div>
-  </section>
 
-</main>
+    <!-- NAVIGATION -->
 
-<!-- BUY NOW / ADD CART MODAL -->
-<div id="buyNowModal" class="buy-modal hidden">
-  <div class="buy-modal-overlay" onclick="closeBuyModal()"></div>
+    <nav class="menu" aria-label="Customer navigation">
 
-  <div class="buy-modal-box">
-    <button type="button" class="buy-close" onclick="closeBuyModal()">
-      &times;
+      <a
+        href="dashboard.html"
+        class="active"
+        aria-current="page"
+      >
+
+        <i class="fa-solid fa-house"></i>
+
+        <span class="menu-text">Home</span>
+
+      </a>
+
+
+      <a href="customer-shop.html">
+
+        <i class="fa-solid fa-shirt"></i>
+
+        <span class="menu-text">Shop Products</span>
+
+      </a>
+
+
+      <a href="customer-customize.html">
+
+        <i class="fa-solid fa-palette"></i>
+
+        <span class="menu-text">Customization</span>
+
+      </a>
+
+
+      <!-- NOTIFICATIONS WITH COUNT -->
+
+      <a href="customer-notifications.html">
+
+        <i class="fa-solid fa-bullhorn"></i>
+
+        <span class="menu-text">Notifications</span>
+
+        <span
+          id="totalPromos"
+          class="sidebar-count notification-count"
+          hidden
+        >0</span>
+
+      </a>
+
+
+      <!-- CART WITH COUNT -->
+
+      <a href="customer-cart.html">
+
+        <i class="fa-solid fa-cart-shopping"></i>
+
+        <span class="menu-text">Cart</span>
+
+        <span
+          id="cartCount"
+          class="sidebar-count cart-count"
+          hidden
+        >0</span>
+
+      </a>
+
+
+      <!-- ACTIVE ORDERS WITH COUNT -->
+
+      <a href="customer-orders.html">
+
+        <i class="fa-solid fa-box"></i>
+
+        <span class="menu-text">Orders</span>
+
+        <span
+          id="orderCount"
+          class="sidebar-count order-count"
+          hidden
+        >0</span>
+
+      </a>
+
+
+      <a href="customer-profile.html">
+
+        <i class="fa-solid fa-user"></i>
+
+        <span class="menu-text">Profile</span>
+
+      </a>
+
+    </nav>
+
+
+    <!-- LOGOUT -->
+
+    <button
+      type="button"
+      id="customerLogoutBtn"
+      class="logout-btn"
+    >
+
+      <i class="fa-solid fa-right-from-bracket"></i>
+
+      <span>Logout</span>
+
     </button>
 
-    <div class="buy-modal-image-box">
-      <img id="buyModalImage" src="" alt="Product Image">
-    </div>
+  </aside>
 
-    <div class="buy-modal-info">
-      <p id="buyModalCategory" class="buy-category"></p>
-      <h3 id="buyModalTitle"></h3>
-      <p id="buyModalDescription"></p>
-      <h2 id="buyModalPrice"></h2>
 
-      <div class="buy-field">
-        <label for="buyModalSize">Available Size</label>
-        <select id="buyModalSize"></select>
+  <!-- =================================================
+       MAIN CONTENT
+  ================================================== -->
+
+  <main class="main-content">
+
+
+    <!-- ===============================================
+         TOPBAR
+    ================================================ -->
+
+    <header class="topbar">
+
+      <div class="topbar-heading">
+
+        <button
+          type="button"
+          id="mobileMenuBtn"
+          class="mobile-menu-btn"
+          aria-label="Open navigation"
+          aria-controls="customerSidebar"
+          aria-expanded="false"
+        >
+
+          <i class="fa-solid fa-bars"></i>
+
+        </button>
+
+        <div>
+
+          <p class="portal-label">
+            JCN CUSTOMER PORTAL
+          </p>
+
+          <h1>
+
+            Welcome back,
+            <span id="customerName">Customer</span>!
+
+          </h1>
+
+          <p class="welcome-subtitle">
+
+            Discover, customize, and create your own style.
+
+          </p>
+
+        </div>
+
       </div>
 
-      <div class="buy-field">
-        <label for="buyModalColor">Available Color</label>
-        <select id="buyModalColor"></select>
+
+      <a
+        href="customer-customize.html"
+        class="primary-btn new-design-btn"
+      >
+
+        <i class="fa-solid fa-plus"></i>
+
+        <span>New Design</span>
+
+      </a>
+
+    </header>
+
+
+    <!-- ===============================================
+         CUSTOM APPAREL HERO
+    ================================================ -->
+
+    <section class="hero">
+
+      <!-- HERO TEXT -->
+
+      <div class="hero-text">
+
+        <p class="section-label">
+
+          <span class="hero-label-line"></span>
+
+          CUSTOM APPAREL DESIGN
+
+        </p>
+
+        <h2>
+
+          Your Style.<br>
+
+          <span class="hero-highlight">
+            Your Design.
+          </span>
+
+        </h2>
+
+        <p class="hero-description">
+
+          Bring your ideas to life with personalized apparel.
+          Explore our collection, customize your designs,
+          and create something uniquely yours.
+
+        </p>
+
+
+        <!-- HERO ACTIONS -->
+
+        <div class="hero-actions">
+
+          <a
+            href="customer-shop.html"
+            class="primary-btn"
+          >
+
+            <i class="fa-solid fa-bag-shopping"></i>
+
+            Shop Products
+
+          </a>
+
+          <a
+            href="customer-customize.html"
+            class="outline-btn"
+          >
+
+            <i class="fa-solid fa-palette"></i>
+
+            Customize Now
+
+          </a>
+
+        </div>
+
+
+        <!-- HERO FEATURES -->
+
+        <div class="hero-features">
+
+          <span>
+
+            <i class="fa-solid fa-circle-check"></i>
+
+            Custom Printing
+
+          </span>
+
+          <span>
+
+            <i class="fa-solid fa-circle-check"></i>
+
+            3D Customization
+
+          </span>
+
+          <span>
+
+            <i class="fa-solid fa-circle-check"></i>
+
+            Quality Apparel
+
+          </span>
+
+        </div>
+
       </div>
 
-      <div class="buy-field">
-        <label for="buyModalQty">Quantity</label>
-        <input type="number" id="buyModalQty" min="1" value="1">
-        <small id="buyStockText"></small>
-      </div>
 
-      <button type="button" class="buy-confirm-btn" onclick="confirmBuyNow()">
-        Continue Checkout
-      </button>
-    </div>
+      <!-- =============================================
+           SHOP MEDIA SHOWCASE
+      ============================================== -->
+
+      <div
+        class="shop-media-showcase"
+        id="shopMediaShowcase"
+        aria-label="JCN shop media"
+      >
+
+        <div class="media-slides" id="shopMediaSlides">
+
+          <div class="media-slide" data-media-type="video" hidden>
+
+  <video
+    class="showcase-video"
+    muted
+    loop
+    playsinline
+    preload="metadata"
+  >
+    <source
+      src="../../assets/dashboard/printing-process.mp4"
+      type="video/mp4"
+    >
+  </video>
+
+  <div class="media-gradient"></div>
+
+  <div class="media-caption">
+
+    <span class="media-tag">
+      BEHIND THE SCENES
+    </span>
+
+    <h3>Our Printing Process</h3>
+
+    <p>Discover how your apparel comes to life.</p>
+
   </div>
+
 </div>
 
-<!-- LOGOUT MODAL -->
-<div id="customerLogoutModal" class="customer-logout-modal hidden">
-  <div class="modal-overlay"></div>
 
-  <div class="modal-box">
-    <h4>Confirm Logout</h4>
-    <p>Are you sure you want to log out?</p>
+          <!-- DEFAULT CLIENT IMAGE -->
 
-    <div class="logout-modal-actions">
-      <button id="customerConfirmLogout" class="modal-confirm-btn">
-        Yes, Logout
-      </button>
+          <div
+            class="media-slide active"
+            data-media-type="image"
+          >
 
-      <button id="customerCancelLogout" class="modal-cancel-btn">
-        Cancel
-      </button>
+            <img
+              src="../../showroom.jpg"
+              alt="JCN Apparel Printing showroom"
+              class="showcase-image"
+              fetchpriority="high"
+            >
+
+            <div class="media-gradient"></div>
+
+            <div class="media-caption">
+
+              <span class="media-tag">
+
+                <i class="fa-solid fa-shirt"></i>
+
+                JCN APPAREL
+
+              </span>
+
+              <h3>Made for your style.</h3>
+
+              <p>
+
+                Explore our custom apparel collection.
+
+              </p>
+
+            </div>
+
+          </div>
+
+
+          <!--
+            ADDITIONAL CLIENT IMAGE EXAMPLE
+
+            <div
+              class="media-slide"
+              data-media-type="image"
+              hidden
+            >
+              <img
+                src="../../assets/dashboard/showcase-02.jpg"
+                alt="JCN finished products"
+                class="showcase-image"
+                loading="lazy"
+              >
+              <div class="media-gradient"></div>
+              <div class="media-caption">
+                <span class="media-tag">OUR COLLECTION</span>
+                <h3>Premium Custom Apparel</h3>
+              </div>
+            </div>
+          -->
+
+
+          <!--
+            CLIENT VIDEO EXAMPLE
+
+            <div
+              class="media-slide"
+              data-media-type="video"
+              hidden
+            >
+              <video
+                class="showcase-video"
+                muted
+                loop
+                playsinline
+                preload="metadata"
+              >
+                <source
+                  src="../../assets/dashboard/printing-process.mp4"
+                  type="video/mp4"
+                >
+              </video>
+              <div class="media-gradient"></div>
+              <div class="media-caption">
+                <span class="media-tag">BEHIND THE SCENES</span>
+                <h3>Our Printing Process</h3>
+              </div>
+            </div>
+          -->
+
+        </div>
+
+
+        <!-- MEDIA NAVIGATION -->
+
+        <button
+          type="button"
+          id="previousMediaBtn"
+          class="media-control media-prev"
+          aria-label="Previous media"
+          hidden
+        >
+
+          <i class="fa-solid fa-chevron-left"></i>
+
+        </button>
+
+        <button
+          type="button"
+          id="nextMediaBtn"
+          class="media-control media-next"
+          aria-label="Next media"
+          hidden
+        >
+
+          <i class="fa-solid fa-chevron-right"></i>
+
+        </button>
+
+
+        <!-- CAROUSEL INDICATORS -->
+
+        <div
+          class="media-indicators"
+          id="mediaIndicators"
+          hidden
+        ></div>
+
+      </div>
+
+    </section>
+
+
+    <!-- ===============================================
+         LEGACY PRODUCT COUNT
+
+         Hidden to maintain compatibility with
+         existing customer-home.js until updated.
+    ================================================ -->
+
+    <span id="totalProducts" hidden>0</span>
+
+
+    <!-- ===============================================
+         FEATURED PRODUCTS
+    ================================================ -->
+
+    <section class="content-grid">
+
+      <div
+        class="panel large-panel full-products-panel"
+        id="products"
+      >
+
+
+        <!-- FEATURED PRODUCTS HEADER -->
+
+        <div class="panel-header featured-header">
+
+          <div class="featured-heading">
+
+            <p class="panel-eyebrow">
+              DISCOVER OUR COLLECTION
+            </p>
+
+            <h2>Featured Products</h2>
+
+            <p class="panel-description">
+
+              Find the perfect apparel for your everyday style.
+
+            </p>
+
+          </div>
+
+          <a
+            href="customer-shop.html"
+            class="view-all-link"
+          >
+
+            View All Products
+
+            <i class="fa-solid fa-arrow-right"></i>
+
+          </a>
+
+        </div>
+
+
+        <!-- PRODUCT TOOLBAR -->
+
+        <div class="product-toolbar">
+
+
+          <!-- CATEGORY FILTERS -->
+
+          <div
+            class="category-filters"
+            id="productCategoryFilters"
+            aria-label="Filter products by category"
+          >
+
+            <button
+              type="button"
+              class="category-btn active"
+              data-category="all"
+              aria-pressed="true"
+            >
+
+              All Products
+
+            </button>
+
+            <button
+              type="button"
+              class="category-btn"
+              data-category="T-Shirt"
+              aria-pressed="false"
+            >
+
+              T-Shirts
+
+            </button>
+
+            <button
+              type="button"
+              class="category-btn"
+              data-category="Polo Shirt"
+              aria-pressed="false"
+            >
+
+              Polo Shirts
+
+            </button>
+
+            <button
+              type="button"
+              class="category-btn"
+              data-category="Hoodie"
+              aria-pressed="false"
+            >
+
+              Hoodies
+
+            </button>
+
+            <button
+              type="button"
+              class="category-btn"
+              data-category="Sweatshirt"
+              aria-pressed="false"
+            >
+
+              Sweatshirts
+
+            </button>
+
+          </div>
+
+
+          <!-- PRODUCT SEARCH -->
+
+          <div class="search-box">
+
+            <i class="fa-solid fa-magnifying-glass"></i>
+
+            <input
+              type="search"
+              id="searchProduct"
+              placeholder="Search products..."
+              autocomplete="off"
+              aria-label="Search featured products"
+            >
+
+          </div>
+
+        </div>
+
+
+        <!-- PRODUCT GRID -->
+
+        <div
+          class="product-grid"
+          id="productList"
+          aria-live="polite"
+        >
+
+          <div class="empty-state">
+
+            <i class="fa-solid fa-spinner fa-spin"></i>
+
+            <p>Loading products...</p>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- ===============================================
+         LATEST ANNOUNCEMENTS
+    ================================================ -->
+
+    <section
+      class="panel notifications-panel"
+      id="announcements"
+    >
+
+      <div class="panel-header announcement-header">
+
+        <div>
+
+          <p class="panel-eyebrow">
+            STAY UPDATED
+          </p>
+
+          <h2>Latest Announcements</h2>
+
+          <p class="panel-description">
+
+            Discover our latest promotions and shop updates.
+
+          </p>
+
+        </div>
+
+        <a
+          href="customer-notifications.html"
+          class="view-all-link"
+        >
+
+          View All
+
+          <i class="fa-solid fa-arrow-right"></i>
+
+        </a>
+
+      </div>
+
+
+      <div
+        class="notification-list"
+        id="notificationList"
+        aria-live="polite"
+      >
+
+        <div class="notification-item">
+
+          <i class="fa-solid fa-circle-info"></i>
+
+          <div>
+
+            <h4>Welcome to JCN Apparel Printing</h4>
+
+            <p>
+
+              Start shopping or create your own
+              custom apparel design.
+
+            </p>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- ===============================================
+         DASHBOARD FOOTER
+    ================================================ -->
+
+    <footer class="dashboard-footer">
+
+      <p>
+
+        &copy; JCN Apparel Printing Services.
+        All rights reserved.
+
+      </p>
+
+    </footer>
+
+  </main>
+
+
+  <!-- =================================================
+       PRODUCT QUICK VIEW MODAL
+  ================================================== -->
+
+  <div
+    id="buyNowModal"
+    class="buy-modal hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="buyModalTitle"
+    aria-hidden="true"
+  >
+
+
+    <!-- BACKDROP -->
+
+    <div
+      class="buy-modal-overlay"
+      onclick="closeBuyModal()"
+    ></div>
+
+
+    <!-- MODAL PANEL -->
+
+    <div class="buy-modal-box">
+
+
+      <!-- =============================================
+           FIXED MODAL HEADER
+      ============================================== -->
+
+      <div class="buy-modal-header">
+
+        <div class="buy-modal-heading">
+
+          <div class="buy-header-icon">
+
+            <i class="fa-solid fa-shirt"></i>
+
+          </div>
+
+          <div>
+
+            <h2>Product Details</h2>
+
+            <p>Choose your preferred size and color.</p>
+
+          </div>
+
+        </div>
+
+        <button
+          type="button"
+          class="buy-close"
+          onclick="closeBuyModal()"
+          aria-label="Close product details"
+        >
+
+          <i class="fa-solid fa-xmark"></i>
+
+        </button>
+
+      </div>
+
+
+      <!-- =============================================
+           SCROLLABLE MODAL BODY
+      ============================================== -->
+
+      <div class="buy-modal-body">
+
+
+        <!-- PRODUCT IMAGE -->
+
+        <div class="buy-modal-image-box">
+
+          <img
+            id="buyModalImage"
+            alt="Selected product"
+          >
+
+          <span
+            class="buy-image-label"
+            id="buyImageLabel"
+          >
+
+            JCN APPAREL
+
+          </span>
+
+        </div>
+
+
+        <!-- PRODUCT INFORMATION -->
+
+        <div class="buy-modal-info">
+
+          <p
+            id="buyModalCategory"
+            class="buy-category"
+          ></p>
+
+          <h3 id="buyModalTitle">
+
+            Product Name
+
+          </h3>
+
+
+          <!-- PRICE -->
+
+          <div class="buy-price-row">
+
+            <h2 id="buyModalPrice">
+
+              &#8369;0.00
+
+            </h2>
+
+            <span
+              id="buyModalAvailability"
+              class="buy-availability"
+              hidden
+            ></span>
+
+          </div>
+
+
+          <!-- DESCRIPTION -->
+
+          <div class="buy-description-section">
+
+            <h4>Product Description</h4>
+
+            <p id="buyModalDescription">
+
+              Product description will appear here.
+
+            </p>
+
+          </div>
+
+
+          <div class="buy-divider"></div>
+
+
+          <!-- SIZE SELECTION -->
+
+          <div class="buy-field">
+
+            <label for="buyModalSize">
+
+              Available Size
+
+            </label>
+
+            <select id="buyModalSize" required>
+
+              <option value="">
+
+                Select size
+
+              </option>
+
+            </select>
+
+          </div>
+
+
+          <!-- COLOR SELECTION -->
+
+          <div class="buy-field">
+
+            <label for="buyModalColor">
+
+              Available Color
+
+            </label>
+
+            <select id="buyModalColor" required>
+
+              <option value="">
+
+                Select color
+
+              </option>
+
+            </select>
+
+          </div>
+
+
+          <!-- QUANTITY -->
+
+          <div class="buy-field">
+
+            <label for="buyModalQty">
+
+              Quantity
+
+            </label>
+
+            <div class="buy-quantity-control">
+
+              <button
+                type="button"
+                id="decreaseBuyQty"
+                class="quantity-btn"
+                aria-label="Decrease quantity"
+              >
+
+                <i class="fa-solid fa-minus"></i>
+
+              </button>
+
+              <input
+                type="number"
+                id="buyModalQty"
+                min="1"
+                step="1"
+                value="1"
+                aria-label="Product quantity"
+              >
+
+              <button
+                type="button"
+                id="increaseBuyQty"
+                class="quantity-btn"
+                aria-label="Increase quantity"
+              >
+
+                <i class="fa-solid fa-plus"></i>
+
+              </button>
+
+            </div>
+
+            <small
+              id="buyStockText"
+              class="buy-stock-text"
+              aria-live="polite"
+            ></small>
+
+          </div>
+
+
+          <!-- SELECTED ORDER SUMMARY -->
+
+          <div class="buy-order-summary">
+
+            <div>
+
+              <span>Estimated Total</span>
+
+              <small>
+
+                Excluding applicable delivery fees.
+
+              </small>
+
+            </div>
+
+            <strong id="buyModalTotal">
+
+              &#8369;0.00
+
+            </strong>
+
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <!-- =============================================
+           FIXED MODAL FOOTER
+      ============================================== -->
+
+      <div class="buy-modal-footer">
+
+        <button
+          type="button"
+          id="quickViewAddCartBtn"
+          class="buy-add-cart-btn"
+          disabled
+        >
+
+          <i class="fa-solid fa-cart-plus"></i>
+
+          Add to Cart
+
+        </button>
+
+        <button
+          type="button"
+          id="quickViewBuyNowBtn"
+          class="buy-confirm-btn"
+          disabled
+        >
+
+          <i class="fa-solid fa-bag-shopping"></i>
+
+          Buy Now
+
+        </button>
+
+      </div>
+
     </div>
+
   </div>
-</div>
 
-<script src="../js/customer-home.js"></script>
-<script src="../js/chatbot.js"></script>
 
-<script>
-document.addEventListener("DOMContentLoaded", () => {
-  const logoutBtn = document.getElementById("customerLogoutBtn");
-  const logoutModal = document.getElementById("customerLogoutModal");
-  const confirmBtn = document.getElementById("customerConfirmLogout");
-  const cancelBtn = document.getElementById("customerCancelLogout");
+  <!-- =================================================
+       CUSTOMER LOGOUT MODAL
+  ================================================== -->
 
-  if (logoutBtn && logoutModal) {
-    logoutBtn.addEventListener("click", function (e) {
-      e.preventDefault();
-      logoutModal.classList.remove("hidden");
+  <div
+    id="customerLogoutModal"
+    class="customer-logout-modal hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="logoutModalTitle"
+  >
+
+    <div class="modal-overlay"></div>
+
+    <div class="modal-box">
+
+      <div class="logout-modal-icon">
+
+        <i class="fa-solid fa-right-from-bracket"></i>
+
+      </div>
+
+      <h4 id="logoutModalTitle">
+
+        Confirm Logout
+
+      </h4>
+
+      <p>
+
+        Are you sure you want to log out?
+
+      </p>
+
+      <div class="logout-modal-actions">
+
+        <button
+          type="button"
+          id="customerConfirmLogout"
+          class="modal-confirm-btn"
+        >
+
+          Yes, Logout
+
+        </button>
+
+        <button
+          type="button"
+          id="customerCancelLogout"
+          class="modal-cancel-btn"
+        >
+
+          Cancel
+
+        </button>
+
+      </div>
+
+    </div>
+
+  </div>
+
+
+  <!-- =================================================
+       JAVASCRIPT
+  ================================================== -->
+
+  <script src="../js/customer-home.js"></script>
+
+  <script src="../js/chatbot.js"></script>
+
+
+  <!-- EXISTING LOGOUT FUNCTION -->
+
+  <script>
+
+    document.addEventListener("DOMContentLoaded", () => {
+
+      const logoutBtn =
+        document.getElementById("customerLogoutBtn");
+
+      const logoutModal =
+        document.getElementById("customerLogoutModal");
+
+      const confirmBtn =
+        document.getElementById("customerConfirmLogout");
+
+      const cancelBtn =
+        document.getElementById("customerCancelLogout");
+
+
+      if (logoutBtn && logoutModal) {
+
+        logoutBtn.addEventListener("click", event => {
+
+          event.preventDefault();
+
+          logoutModal.classList.remove("hidden");
+
+        });
+
+      }
+
+
+      if (cancelBtn && logoutModal) {
+
+        cancelBtn.addEventListener("click", () => {
+
+          logoutModal.classList.add("hidden");
+
+        });
+
+      }
+
+
+      if (confirmBtn) {
+
+        confirmBtn.addEventListener("click", () => {
+
+          localStorage.removeItem("customerToken");
+
+          localStorage.removeItem("customerUser");
+
+          window.location.href = "../../index.html";
+
+        });
+
+      }
+
     });
-  }
 
-  if (cancelBtn && logoutModal) {
-    cancelBtn.addEventListener("click", function () {
-      logoutModal.classList.add("hidden");
-    });
-  }
-
-  if (confirmBtn) {
-    confirmBtn.addEventListener("click", function () {
-      localStorage.removeItem("customerToken");
-      localStorage.removeItem("customerUser");
-      window.location.href = "../../index.html";
-    });
-  }
-});
-</script>
+  </script>
 
 </body>
+
 </html>

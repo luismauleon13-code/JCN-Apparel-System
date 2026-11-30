@@ -17,6 +17,7 @@ const output = path.join(root, "public");
 
 const folders = [
   "admin",
+  "assets",
   "assets_models",
   "Cashier",
   "customer",
