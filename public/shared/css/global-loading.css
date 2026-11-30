@@ -1,0 +1,219 @@
+
+/* =====================================================
+   JCN APPAREL PRINTING SERVICES
+   GLOBAL LOADING SYSTEM
+===================================================== */
+
+:root {
+  --jcn-loader-color: #f4c542;
+  --jcn-loader-backdrop: rgba(0, 0, 0, 0.32);
+}
+
+
+/* =====================================================
+   GLOBAL LOADING OVERLAY
+===================================================== */
+
+#jcnGlobalLoader {
+  position: fixed;
+  inset: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: var(--jcn-loader-backdrop);
+
+  z-index: 2147483000;
+
+  opacity: 0;
+  visibility: hidden;
+
+  pointer-events: none;
+
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s ease;
+}
+
+#jcnGlobalLoader.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+
+/* =====================================================
+   SIMPLE DOT SPINNER
+===================================================== */
+
+.jcn-global-spinner {
+  position: relative;
+
+  width: 44px;
+  height: 44px;
+
+  color: var(--jcn-loader-color);
+}
+
+.jcn-global-spinner span {
+  position: absolute;
+
+  top: 50%;
+  left: 50%;
+
+  width: 7px;
+  height: 7px;
+
+  margin-top: -3.5px;
+  margin-left: -3.5px;
+
+  background: currentColor;
+
+  border-radius: 50%;
+
+  transform:
+    rotate(calc(var(--i) * 45deg))
+    translateY(-18px);
+
+  opacity: 0.15;
+
+  animation: jcn-global-dot-fade
+    1s linear infinite;
+
+  animation-delay:
+    calc(var(--i) * -0.125s);
+}
+
+@keyframes jcn-global-dot-fade {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.15;
+  }
+}
+
+
+/* =====================================================
+   INLINE LOADING
+===================================================== */
+
+.jcn-inline-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
+  min-height: 140px;
+
+  padding: 20px;
+
+  grid-column: 1 / -1;
+}
+
+
+/* =====================================================
+   BUTTON LOADING
+===================================================== */
+
+.jcn-button-loading {
+  position: relative;
+
+  cursor: wait !important;
+}
+
+.jcn-button-loading > * {
+  visibility: hidden;
+}
+
+.jcn-button-spinner {
+  position: absolute;
+
+  top: 50%;
+  left: 50%;
+
+  width: 21px;
+  height: 21px;
+
+  margin-top: -10.5px;
+  margin-left: -10.5px;
+
+  color: inherit;
+
+  visibility: visible !important;
+}
+
+.jcn-button-spinner span {
+  position: absolute;
+
+  top: 50%;
+  left: 50%;
+
+  width: 3px;
+  height: 3px;
+
+  margin-top: -1.5px;
+  margin-left: -1.5px;
+
+  background: currentColor;
+
+  border-radius: 50%;
+
+  transform:
+    rotate(calc(var(--i) * 45deg))
+    translateY(-9px);
+
+  animation: jcn-global-dot-fade
+    1s linear infinite;
+
+  animation-delay:
+    calc(var(--i) * -0.125s);
+}
+
+
+/* =====================================================
+   LIGHT MODE
+===================================================== */
+
+:root[data-theme="light"],
+body[data-theme="light"],
+body.light-mode {
+  --jcn-loader-color: #555555;
+  --jcn-loader-backdrop: rgba(255, 255, 255, 0.45);
+}
+
+
+/* =====================================================
+   MOBILE DEVICES
+===================================================== */
+
+@media (max-width: 800px) {
+
+  .jcn-inline-loader {
+    min-height: 120px;
+  }
+
+}
+
+
+/* =====================================================
+   REDUCED MOTION
+===================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+  #jcnGlobalLoader {
+    transition: none;
+  }
+
+  .jcn-global-spinner span,
+  .jcn-button-spinner span {
+    animation: none;
+
+    opacity:
+      calc(0.2 + var(--i) * 0.1);
+  }
+
+}
