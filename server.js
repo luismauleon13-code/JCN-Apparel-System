@@ -2579,23 +2579,38 @@ app.get("/api/admin/overview", async (req, res) => {
 
     if (announcementError) throw announcementError;
 
+    // Return explicit UTC timestamps for Recent Activity and Activity History.
+    const normalizedOrders = (recentOrders || []).map(order => ({
+      ...order,
+      created_at: normalizeUTCTimestamp(order.created_at)
+    }));
+
+    const normalizedAnnouncements = (recentAnnouncements || []).map(announcement => ({
+      ...announcement,
+      created_at: normalizeUTCTimestamp(announcement.created_at)
+    }));
+
     const recentActivity = [
-      ...(recentOrders || []).map(order => ({
+      ...normalizedOrders.map(order => ({
         type: "order",
         id: order.id,
         order_number: order.order_number || null,
+        title: `Order #${order.order_number || String(order.id).slice(0, 8)}`,
+        payment_status: order.payment_status || null,
+        date: order.created_at,
         customer_name: order.customer_name || "Customer",
         total_amount: Number(order.total_amount || 0),
         status: order.status || "Order",
         created_at: order.created_at,
         message: `${order.customer_name || "Customer"} placed ${order.order_number || "an order"}`
       })),
-      ...(recentAnnouncements || []).map(announcement => ({
+      ...normalizedAnnouncements.map(announcement => ({
         type: "announcement",
         id: announcement.id,
         title: announcement.title || "Announcement",
         message: announcement.message || "",
-        created_at: announcement.created_at
+        created_at: announcement.created_at,
+        date: announcement.created_at
       }))
     ]
       .filter(item => item.created_at)
@@ -2606,14 +2621,16 @@ app.get("/api/admin/overview", async (req, res) => {
       )
       .slice(0, 10);
 
+    res.set("Cache-Control", "no-store");
+
     return res.json({
       success: true,
       totalUsers: totalUsers || 0,
       pendingOrders: pendingOrders || 0,
       completedOrders: completedOrders || 0,
       revenue: todayRevenue,
-      recentOrders: recentOrders || [],
-      recentAnnouncements: recentAnnouncements || [],
+      recentOrders: normalizedOrders,
+      recentAnnouncements: normalizedAnnouncements,
       recentActivity,
       activities: recentActivity
     });
@@ -4070,6 +4087,61 @@ function cashierActionHandler(action) {
         throw new Error("Cashier transaction returned no order.");
       }
 
+      // Notify only after the cashier transaction has succeeded.
+      // Notification errors must not turn a committed order into a failed action.
+      if (action === "verify-order") {
+        try {
+          const { data: verifiedOrder, error: notificationOrderError } = await supabase
+            .from("orders")
+            .select("id, user_id, cashier_verified_at")
+            .eq("id", row.id)
+            .maybeSingle();
+
+          if (notificationOrderError) throw notificationOrderError;
+
+          if (verifiedOrder?.user_id && verifiedOrder.cashier_verified_at) {
+            const notificationResult = await notificationService.notifyCustomer(
+              verifiedOrder.user_id,
+              {
+                category: "order",
+                eventType: "order_verified",
+                title: "Your Order Has Been Verified",
+                message: "Your order has been verified by our cashier. Our team will now prepare your order.",
+                referenceId: verifiedOrder.id,
+                referenceType: "order",
+                version: String(verifiedOrder.cashier_verified_at),
+                actionUrl: "/customer/html/customer-orders.html",
+                actionLabel: "View My Orders",
+                status: "success",
+                sendEmail: true
+              }
+            );
+
+            // Process this notification's email, not an unrelated queued email.
+            if (notificationResult?.notification?.id) {
+              const { data: queued, error: queueError } = await supabase
+                .from("jcn_email_queue")
+                .select("id, status")
+                .eq("notification_id", notificationResult.notification.id)
+                .maybeSingle();
+
+              if (queueError) throw queueError;
+
+              if (queued?.status === "pending") {
+                const delivery = await notificationService.processEmail(queued.id);
+                console.log("ORDER VERIFICATION EMAIL:", verifiedOrder.id, delivery?.sent === true);
+              }
+            } else {
+              console.warn("ORDER VERIFICATION NOTIFICATION NOT CONFIRMED:", row.id);
+            }
+          } else {
+            console.warn("ORDER VERIFICATION NOTIFICATION: No verified customer order found:", row.id);
+          }
+        } catch (notificationError) {
+          console.error("ORDER VERIFICATION NOTIFICATION ERROR:", row.id, notificationError.message);
+        }
+      }
+
       return res.json({
         success: true,
         message:
@@ -4925,7 +4997,7 @@ const notificationResult =
         .broadcastAnnouncement(
           announcement,
           {
-            sendEmail: true
+            sendEmail: false
           }
         );
 
@@ -4999,21 +5071,6 @@ const notificationResult =
             !Array.isArray(notificationResult)
         }
       );
-
-      /* ================================================
-   AUTOMATIC EMAIL DELIVERY
-================================================ */
-
-const emailDelivery =
-  await notificationService.safely(
-    () => notificationService.processEmailQueue(3)
-  );
-
-console.log(
-  "ANNOUNCEMENT EMAIL DELIVERY:",
-  emailDelivery
-);
-
 
       /* SUCCESS RESPONSE */
 
