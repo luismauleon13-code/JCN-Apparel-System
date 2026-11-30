@@ -4213,82 +4213,469 @@ app.get("/api/admin/users", async (req, res) => {
   }
 });
 
-app.patch("/api/admin/users/:id/restrict", async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { days, reason } = req.body;
-    const restrictionDays = Number(days);
+// =========================================================
+// ACCOUNT NOTIFICATION AND EMAIL HELPER
+// =========================================================
 
-    if (!restrictionDays || restrictionDays <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide valid restriction days."
-      });
-    }
+async function sendAccountStatusNotification(customerId, options) {
 
-    const restrictionUntil = new Date();
+  return notificationService.safely(async () => {
 
-    restrictionUntil.setDate(
-      restrictionUntil.getDate() + restrictionDays
+    const result = await notificationService.notifyCustomer(
+      customerId,
+      options
     );
 
-    const { error } = await supabase
-      .from("customer_users")
-      .update({
-        status: "restricted",
-        restriction_until: restrictionUntil.toISOString(),
-        restriction_reason: reason || "Violation"
-      })
-      .eq("id", id);
-
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: error.message
-      });
+    if (!result?.notification?.id) {
+      throw new Error("Account notification was not created.");
     }
 
-    res.json({
-      success: true,
-      message: `User restricted for ${restrictionDays} day(s).`
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-  }
-});
+    const { data: queued, error } = await supabase
+      .from("jcn_email_queue")
+      .select("id, status")
+      .eq("notification_id", result.notification.id)
+      .maybeSingle();
 
-app.patch("/api/admin/users/:id/unrestrict", async (req, res) => {
-  try {
-    const { id } = req.params;
+    if (error) throw error;
 
-    const { error } = await supabase
-      .from("customer_users")
-      .update({ status: "active" })
-      .eq("id", id);
+    if (!queued) {
 
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: error.message
-      });
+      console.warn(
+        "ACCOUNT EMAIL NOT QUEUED:",
+        result.notification.id
+      );
+
+      return {
+        notificationCreated: true,
+        emailSent: false
+      };
+
     }
 
-    res.json({
-      success: true,
-      message: "User unrestricted successfully"
-    });
-  } catch (error) {
-    console.error("UNRESTRICT USER ERROR:", error);
+    if (queued.status === "sent") {
 
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+      return {
+        notificationCreated: true,
+        emailSent: true
+      };
+
+    }
+
+    const delivery =
+      await notificationService.processEmail(queued.id);
+
+    console.log("ACCOUNT EMAIL DELIVERY:", delivery);
+
+    return {
+      notificationCreated: true,
+      emailSent: delivery.sent === true
+    };
+
+  });
+
+}
+
+
+// =========================================================
+// ADMIN - RESTRICT CUSTOMER ACCOUNT
+// =========================================================
+
+app.patch(
+  "/api/admin/users/:id/restrict",
+  verifyStaffToken,
+  allowRoles("admin"),
+  async (req, res) => {
+
+    try {
+
+      const { id } = req.params;
+
+      const { days, reason } = req.body || {};
+
+      const restrictionDays = Number(days);
+
+      const restrictionReason =
+        String(reason || "Violation").trim() || "Violation";
+
+
+      /* VALIDATE RESTRICTION DAYS */
+
+      if (
+        !Number.isSafeInteger(restrictionDays) ||
+        restrictionDays <= 0
+      ) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message: "Please provide valid restriction days."
+
+        });
+
+      }
+
+
+      /* CALCULATE RESTRICTION EXPIRATION */
+
+      const restrictionUntil = new Date();
+
+      restrictionUntil.setUTCDate(
+        restrictionUntil.getUTCDate() + restrictionDays
+      );
+
+      const restrictionUntilISO =
+        restrictionUntil.toISOString();
+
+
+      /* UPDATE CUSTOMER ACCOUNT */
+
+      const { data: customer, error } = await supabase
+        .from("customer_users")
+        .update({
+
+          status: "restricted",
+
+          restriction_until: restrictionUntilISO,
+
+          restriction_reason: restrictionReason
+
+        })
+        .eq("id", id)
+        .select(`
+          id,
+          username,
+          status,
+          restriction_until,
+          restriction_reason
+        `)
+        .maybeSingle();
+
+
+      if (error) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message: error.message
+
+        });
+
+      }
+
+      if (!customer) {
+
+        return res.status(404).json({
+
+          success: false,
+
+          message: "Customer account not found."
+
+        });
+
+      }
+
+
+      /* FORMAT PHILIPPINE DATE AND TIME */
+
+      const expirationDate = new Intl.DateTimeFormat(
+        "en-PH",
+        {
+
+          timeZone: "Asia/Manila",
+
+          year: "numeric",
+
+          month: "long",
+
+          day: "numeric",
+
+          hour: "numeric",
+
+          minute: "2-digit",
+
+          hour12: true
+
+        }
+      ).format(restrictionUntil);
+
+
+      /* AUTOMATIC ACCOUNT NOTIFICATION AND EMAIL */
+
+      const notificationResult =
+        await sendAccountStatusNotification(
+          customer.id,
+          {
+
+            category: "account",
+
+            eventType: "account_restricted",
+
+            title: "Account Restriction Notice",
+
+            message:
+
+              "Your JCN Apparel account has been temporarily " +
+              "restricted by our administrator.\n\n" +
+
+              `Reason: ${restrictionReason}\n` +
+
+              `Duration: ${restrictionDays} day(s)\n` +
+
+              `Restriction ends: ${expirationDate} (PHT)\n\n` +
+
+              "Please contact our administration team if " +
+              "you need further assistance.",
+
+            referenceId: customer.id,
+
+            referenceType: "customer_account",
+
+            version: restrictionUntilISO,
+
+            status: "warning",
+
+            sendEmail: true
+
+          }
+        );
+
+
+      console.log(
+        "ACCOUNT RESTRICTION NOTIFICATION:",
+        notificationResult
+      );
+
+
+      /* SUCCESS RESPONSE */
+
+      return res.json({
+
+        success: true,
+
+        message:
+          `User restricted for ${restrictionDays} day(s).`,
+
+        notification_sent:
+          notificationResult?.notificationCreated === true,
+
+        email_sent:
+          notificationResult?.emailSent === true
+
+      });
+
+    } catch (error) {
+
+      console.error("RESTRICT USER ERROR:", error);
+
+      return res.status(500).json({
+
+        success: false,
+
+        message: "Unable to restrict customer account."
+
+      });
+
+    }
+
   }
-});
+);
+
+
+// =========================================================
+// ADMIN - UNRESTRICT CUSTOMER ACCOUNT
+// =========================================================
+
+app.patch(
+  "/api/admin/users/:id/unrestrict",
+  verifyStaffToken,
+  allowRoles("admin"),
+  async (req, res) => {
+
+    try {
+
+      const { id } = req.params;
+
+
+      /* CHECK CURRENT CUSTOMER ACCOUNT */
+
+      const { data: existingCustomer, error: checkError } =
+        await supabase
+          .from("customer_users")
+          .select("id, status, restriction_until")
+          .eq("id", id)
+          .maybeSingle();
+
+      if (checkError) throw checkError;
+
+      if (!existingCustomer) {
+
+        return res.status(404).json({
+
+          success: false,
+
+          message: "Customer account not found."
+
+        });
+
+      }
+
+
+      /* PREVENT DUPLICATE RESTORATION */
+
+      if (existingCustomer.status === "active") {
+
+        return res.json({
+
+          success: true,
+
+          message: "Customer account is already active."
+
+        });
+
+      }
+
+      if (existingCustomer.status !== "restricted") {
+
+        return res.status(409).json({
+
+          success: false,
+
+          message: "This customer account is not restricted."
+
+        });
+
+      }
+
+
+      /* RESTORE CUSTOMER ACCOUNT */
+
+      const { data: customer, error } = await supabase
+        .from("customer_users")
+        .update({
+
+          status: "active",
+
+          restriction_until: null,
+
+          restriction_reason: null
+
+        })
+        .eq("id", id)
+        .eq("status", "restricted")
+        .select("id, username, status")
+        .maybeSingle();
+
+
+      if (error) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message: error.message
+
+        });
+
+      }
+
+      if (!customer) {
+
+        return res.status(409).json({
+
+          success: false,
+
+          message: "Customer status has already changed."
+
+        });
+
+      }
+
+
+      /* AUTOMATIC ACCOUNT RESTORATION EMAIL */
+
+      const notificationResult =
+        await sendAccountStatusNotification(
+          customer.id,
+          {
+
+            category: "account",
+
+            eventType: "account_unrestricted",
+
+            title: "Your Account Has Been Restored",
+
+            message:
+
+              "Good news! Your JCN Apparel account " +
+              "has been successfully restored by our " +
+              "administrator.\n\n" +
+
+              "You can now log in, browse products, " +
+              "customize apparel and place orders again.\n\n" +
+
+              "Thank you for your patience and cooperation.",
+
+            referenceId: customer.id,
+
+            referenceType: "customer_account",
+
+            version:
+              existingCustomer.restriction_until ||
+              new Date().toISOString(),
+
+            actionUrl:
+              "/customer/html/user-login.html",
+
+            actionLabel: "Sign In",
+
+            status: "success",
+
+            sendEmail: true
+
+          }
+        );
+
+
+      console.log(
+        "ACCOUNT RESTORATION NOTIFICATION:",
+        notificationResult
+      );
+
+
+      /* SUCCESS RESPONSE */
+
+      return res.json({
+
+        success: true,
+
+        message: "User unrestricted successfully.",
+
+        notification_sent:
+          notificationResult?.notificationCreated === true,
+
+        email_sent:
+          notificationResult?.emailSent === true
+
+      });
+
+    } catch (error) {
+
+      console.error("UNRESTRICT USER ERROR:", error);
+
+      return res.status(500).json({
+
+        success: false,
+
+        message: "Unable to restore customer account."
+
+      });
+
+    }
+
+  }
+);
 
 app.delete("/api/admin/users/:id", async (req, res) => {
   try {

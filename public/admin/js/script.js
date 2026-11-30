@@ -120,19 +120,46 @@ const API_ROOT = isLocal && window.location.port === "5500"
     }).format(Number.isFinite(amount) ? amount : 0);
   }
 
-  function formatDate(value) {
-    const date = new Date(value);
+  // =====================================================
+// GLOBAL PHILIPPINE DATE AND TIME
+// =====================================================
 
-    if (!value || Number.isNaN(date.getTime())) {
-      return "—";
-    }
+function formatDate(value) {
 
-    return new Intl.DateTimeFormat("en-PH", {
-      timeZone: "Asia/Manila",
-      dateStyle: "medium",
-      timeStyle: "short"
-    }).format(date);
+  if (!value) return "—";
+
+  if (window.JCNTime) {
+    return window.JCNTime.dateTime(value);
   }
+
+  let timestamp = String(value)
+    .trim()
+    .replace(" ", "T");
+
+  const hasTimezone =
+    /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp);
+
+  if (!hasTimezone && timestamp.includes("T")) {
+    timestamp += "Z";
+  }
+
+  const date = new Date(timestamp);
+
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+
+  return new Intl.DateTimeFormat("en-PH", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true
+  }).format(date);
+
+}
 
   function clearAdminSession() {
     ["adminToken", "adminUser", "admin"].forEach(key => {
@@ -1783,10 +1810,34 @@ if (
         }))
       ];
 
-      activities.sort((a, b) =>
-        (Date.parse(b.date) || 0) -
-        (Date.parse(a.date) || 0)
-      );
+      activities.sort((a, b) => {
+
+  function getTimestamp(value) {
+
+    if (!value) return 0;
+
+    if (window.JCNTime) {
+      return window.JCNTime.parse(value)?.getTime() || 0;
+    }
+
+    let timestamp = String(value)
+      .trim()
+      .replace(" ", "T");
+
+    const hasTimezone =
+      /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp);
+
+    if (!hasTimezone && timestamp.includes("T")) {
+      timestamp += "Z";
+    }
+
+    return Date.parse(timestamp) || 0;
+  }
+
+  return getTimestamp(b.date) -
+    getTimestamp(a.date);
+
+});
 
       activityElement.innerHTML = activities.length
 

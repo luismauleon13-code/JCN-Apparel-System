@@ -1,7 +1,7 @@
-
 /* ==========================================================
    JCN APPAREL PRINTING SERVICES
    CUSTOMER NOTIFICATION CENTER
+   CENTRALIZED DATABASE INTEGRATION
 ========================================================== */
 
 (() => {
@@ -19,7 +19,6 @@
   const PAGE_SIZE = 15;
 
   let notifications = [];
-  let readNotifications = [];
 
   let selectedNotificationId = null;
   let currentFilter = "all";
@@ -29,21 +28,27 @@
   let hasLoaded = false;
   let hasError = false;
 
+  let readMutationBusy = false;
+  let readRevision = 0;
+
   let badgeLoading = false;
   let previousFocusedElement = null;
 
 
-/* ==========================================================
-   CUSTOMER SESSION
-========================================================== */
+  /* =====================================================
+     CUSTOMER SESSION
+  ===================================================== */
 
   function getCustomer() {
+
     try {
+
       return JSON.parse(
         localStorage.getItem("customerUser") || "{}"
       ) || {};
 
     } catch {
+
       return {};
     }
   }
@@ -65,68 +70,55 @@
     return true;
   }
 
+  function sameSession(id, token) {
 
-/* ==========================================================
-   CUSTOMER-SPECIFIC NOTIFICATION STORAGE
-========================================================== */
+    return String(getCustomer().id) === id &&
+      localStorage.getItem("customerToken") === token;
 
-  function notificationReadKey() {
-
-    const customer = getCustomer();
-
-    return customer.id
-      ? `readAnnouncements_${customer.id}`
-      : null;
   }
 
-  function loadReadNotifications() {
 
-    const key = notificationReadKey();
-
-    if (!key) {
-      readNotifications = [];
-      return;
-    }
-
-    try {
-
-      const stored = JSON.parse(
-        localStorage.getItem(key) || "[]"
-      );
-
-      readNotifications = Array.isArray(stored)
-        ? stored.map(String)
-        : [];
-
-    } catch {
-
-      readNotifications = [];
-    }
-  }
-
-  function saveReadNotifications() {
-
-    const key = notificationReadKey();
-
-    if (!key) return;
-
-    localStorage.setItem(
-      key,
-      JSON.stringify(readNotifications)
-    );
-  }
+  /* =====================================================
+     NOTIFICATION DATABASE STATE
+  ===================================================== */
 
   function isNotificationRead(id) {
 
-    return readNotifications.includes(
-      String(id)
+    return notifications.find(
+      item => item.id === String(id)
+    )?.is_read === true;
+
+  }
+
+  function notificationRequest(path = "", options = {}) {
+
+    const token =
+      localStorage.getItem("customerToken");
+
+    if (!token) {
+
+      throw new Error("Please sign in again.");
+
+    }
+
+    return requestAPI(
+      `/api/customer/notifications${path}`,
+      {
+        ...options,
+
+        headers: {
+          ...options.headers,
+
+          Authorization: `Bearer ${token}`
+        }
+      }
     );
   }
 
 
-/* ==========================================================
-   CUSTOMER-SPECIFIC CART STORAGE
-========================================================== */
+  /* =====================================================
+     CUSTOMER CART STORAGE
+  ===================================================== */
 
   function getCartKey() {
 
@@ -160,9 +152,9 @@
   }
 
 
-/* ==========================================================
-   NOTIFICATION CATEGORY CONFIGURATION
-========================================================== */
+  /* =====================================================
+     NOTIFICATION CATEGORY CONFIGURATION
+  ===================================================== */
 
   const CATEGORY_CONFIG = {
 
@@ -194,69 +186,163 @@
     account: {
       label: "Account",
       icon: "fa-solid fa-shield-halved"
+    },
+
+    inventory: {
+      label: "Inventory",
+      icon: "fa-solid fa-boxes-stacked"
+    },
+
+    system: {
+      label: "System",
+      icon: "fa-solid fa-circle-info"
     }
+
   };
 
 
-/* ==========================================================
-   GENERAL HELPERS
-========================================================== */
+  /* =====================================================
+     GENERAL HELPERS
+  ===================================================== */
 
   function escapeHTML(value) {
 
     return String(value ?? "").replace(
+
       /[&<>"']/g,
+
       character => ({
+
         "&": "&amp;",
         "<": "&lt;",
         ">": "&gt;",
         '"': "&quot;",
         "'": "&#39;"
+
       })[character]
+
     );
   }
 
-  function formatDate(value) {
 
-    if (!value) return "Date unavailable";
+  /* =====================================================
+     PHILIPPINE TIMEZONE SYSTEM
+  ===================================================== */
 
-    const date = new Date(value);
+  function parseNotificationDate(value) {
 
-    if (Number.isNaN(date.getTime())) {
-      return "Date unavailable";
+    if (!value) return null;
+
+    if (value instanceof Date) {
+
+      return Number.isNaN(value.getTime())
+        ? null
+        : value;
     }
 
-    return date.toLocaleString("en-PH", {
+    let timestamp = String(value)
+      .trim()
+      .replace(" ", "T");
+
+    // Handle timezone offsets such as +00.
+
+    if (
+      timestamp.includes("T") &&
+      /[+-]\d{2}$/.test(timestamp)
+    ) {
+
+      timestamp += ":00";
+
+    }
+
+    const hasTimezone =
+      /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp);
+
+    // Legacy timestamps without timezone are UTC.
+
+    if (!hasTimezone && timestamp.includes("T")) {
+
+      timestamp += "Z";
+
+    }
+
+    if (window.JCNTime?.parse) {
+
+      return window.JCNTime.parse(timestamp);
+
+    }
+
+    const date = new Date(timestamp);
+
+    return Number.isNaN(date.getTime())
+      ? null
+      : date;
+
+  }
+
+
+  /* =====================================================
+     FORMAT PHILIPPINE DATE
+  ===================================================== */
+
+  function formatDate(value) {
+
+    const date = parseNotificationDate(value);
+
+    if (!date) return "Date unavailable";
+
+    return new Intl.DateTimeFormat("en-PH", {
 
       timeZone: "Asia/Manila",
 
-      dateStyle: "medium",
+      year: "numeric",
 
-      timeStyle: "short"
-    });
+      month: "short",
+
+      day: "numeric",
+
+      hour: "numeric",
+
+      minute: "2-digit",
+
+      hour12: true
+
+    }).format(date);
+
   }
+
+
+  /* =====================================================
+     RELATIVE NOTIFICATION TIME
+  ===================================================== */
 
   function formatRelativeTime(value) {
 
-    if (!value) return "Date unavailable";
+    const date = parseNotificationDate(value);
 
-    const date = new Date(value);
+    if (!date) return "Date unavailable";
 
-    if (Number.isNaN(date.getTime())) {
-      return "Date unavailable";
+    const difference =
+      Date.now() - date.getTime();
+
+    if (difference < -60000) {
+
+      return formatDate(date);
+
     }
 
     const seconds = Math.max(
 
       0,
 
-      Math.floor(
-        (Date.now() - date.getTime()) / 1000
-      )
+      Math.floor(difference / 1000)
+
     );
 
     if (seconds < 60) {
+
       return "Just now";
+
     }
 
     const minutes = Math.floor(seconds / 60);
@@ -266,6 +352,7 @@
       return `${minutes} ${
         minutes === 1 ? "minute" : "minutes"
       } ago`;
+
     }
 
     const hours = Math.floor(minutes / 60);
@@ -275,6 +362,7 @@
       return `${hours} ${
         hours === 1 ? "hour" : "hours"
       } ago`;
+
     }
 
     const days = Math.floor(hours / 24);
@@ -284,23 +372,19 @@
       return `${days} ${
         days === 1 ? "day" : "days"
       } ago`;
+
     }
 
-    return formatDate(value);
+    return formatDate(date);
+
   }
 
 
-/* ==========================================================
-   API REQUEST HELPER
-   TIMEOUT AND CONNECTION ERROR HANDLING
-========================================================== */
+  /* =====================================================
+     API REQUEST HELPER
+  ===================================================== */
 
-  async function requestAPI(
-
-    endpoint,
-
-    options = {}
-  ) {
+  async function requestAPI(endpoint, options = {}) {
 
     const controller = new AbortController();
 
@@ -309,6 +393,7 @@
       () => controller.abort(),
 
       30000
+
     );
 
     try {
@@ -318,16 +403,33 @@
         `${API_URL}${endpoint}`,
 
         {
+
           ...options,
 
           cache: "no-store",
 
           signal: controller.signal
+
         }
+
       );
 
       const data = await response.json()
         .catch(() => null);
+
+      if (response.status === 401) {
+
+        localStorage.removeItem("customerToken");
+
+        localStorage.removeItem("customerUser");
+
+        window.location.replace("user-login.html");
+
+        throw new Error(
+          "Your session has expired. Please sign in again."
+        );
+
+      }
 
       if (
 
@@ -344,7 +446,9 @@
           data?.message ||
 
           `Request failed (${response.status}).`
+
         );
+
       }
 
       return data;
@@ -354,8 +458,21 @@
       if (error.name === "AbortError") {
 
         throw new Error(
+
           "The connection is taking too long. Please try again."
+
         );
+
+      }
+
+      if (navigator.onLine === false) {
+
+        throw new Error(
+
+          "You are offline. Check your internet connection."
+
+        );
+
       }
 
       throw error;
@@ -363,13 +480,14 @@
     } finally {
 
       clearTimeout(timeout);
+
     }
   }
 
 
-/* ==========================================================
-   SIMPLE DOT LOADING CONTROLLER
-========================================================== */
+  /* =====================================================
+     SIMPLE DOT LOADING SYSTEM
+  ===================================================== */
 
   function setLoading(active, silent = false) {
 
@@ -388,35 +506,49 @@
     if (loader) {
 
       loader.classList.toggle(
+
         "hidden",
+
         !active || silent
+
       );
+
     }
 
     if (list) {
 
       list.setAttribute(
+
         "aria-busy",
+
         String(active)
+
       );
 
       if (!silent) {
 
         list.classList.toggle(
+
           "hidden",
+
           active
+
         );
+
       }
+
     }
 
     if (refreshButton) {
 
       refreshButton.disabled = active;
+
     }
 
     if (retryButton) {
 
       retryButton.disabled = active;
+
     }
 
     if (active && !silent) {
@@ -429,50 +561,79 @@
 
       $("notificationPagination")
         ?.classList.add("hidden");
+
     }
 
     updateNotificationCounts();
+
   }
 
 
-/* ==========================================================
-   NORMALIZE EXISTING ANNOUNCEMENT DATA
+  /* =====================================================
+     NORMALIZE DATABASE NOTIFICATION
+  ===================================================== */
 
-   Existing API is used temporarily.
-   No fake transaction notifications.
-========================================================== */
+  function normalizeNotification(item) {
 
-  function normalizeAnnouncement(item) {
+    const category = Object.prototype.hasOwnProperty.call(
+
+      CATEGORY_CONFIG,
+
+      item.category
+
+    )
+
+      ? item.category
+
+      : "system";
 
     return {
 
       id: String(item.id),
 
-      category: "announcement",
+      category,
+
+      event_type:
+        item.event_type || null,
 
       title:
-        item.title || "Shop Announcement",
+        String(item.title || "JCN Notification"),
 
       message:
-        item.message || "",
+        String(item.message || ""),
 
       created_at:
         item.created_at || null,
 
-      reference_id: null,
+      reference_id:
+        item.reference_id || null,
 
-      status: null,
+      reference_type:
+        item.reference_type || null,
 
-      action_url: null,
+      status:
+        item.status || "info",
 
-      action_label: null
+      action_url:
+        item.action_url || null,
+
+      action_label:
+        item.action_label || null,
+
+      is_read:
+        item.is_read === true,
+
+      read_at:
+        item.read_at || null
+
     };
+
   }
 
 
-/* ==========================================================
-   LOAD NOTIFICATIONS
-========================================================== */
+  /* =====================================================
+     LOAD CENTRALIZED NOTIFICATIONS
+  ===================================================== */
 
   async function loadNotifications({
 
@@ -480,59 +641,131 @@
 
   } = {}) {
 
-    if (isLoading) return;
+    if (
 
-    if (!checkLogin()) return;
+      isLoading ||
+
+      readMutationBusy ||
+
+      !checkLogin()
+
+    ) {
+
+      return;
+
+    }
 
     const accountId =
       String(getCustomer().id);
+
+    const token =
+      localStorage.getItem("customerToken");
+
+    const revision = readRevision;
 
     setLoading(true, silent);
 
     try {
 
-      const data = await requestAPI(
-        "/api/announcements"
-      );
+      const records = new Map();
+
+      const limit = 100;
+
+      let offset = 0;
+
+      /* LOAD DATABASE NOTIFICATION PAGES */
+
+      while (true) {
+
+        const data = await notificationRequest(
+
+          `?limit=${limit}&offset=${offset}`
+
+        );
+
+        if (!sameSession(accountId, token)) {
+
+          return;
+
+        }
+
+        if (!Array.isArray(data.notifications)) {
+
+          throw new Error(
+
+            "Invalid notification response."
+
+          );
+
+        }
+
+        const page = data.notifications;
+
+        page.forEach(item => {
+
+          if (item && item.id != null) {
+
+            records.set(
+
+              String(item.id),
+
+              normalizeNotification(item)
+
+            );
+
+          }
+
+        });
+
+        offset += page.length;
+
+        if (
+
+          page.length < limit ||
+
+          offset >= Number(data.total)
+
+        ) {
+
+          break;
+
+        }
+
+      }
+
+      /* AVOID OVERWRITING UPDATED READ STATUS */
 
       if (
 
-        accountId !== String(getCustomer().id) ||
+        !sameSession(accountId, token) ||
 
-        !localStorage.getItem("customerToken")
+        revision !== readRevision
 
       ) {
 
         return;
+
       }
 
-      const records = Array.isArray(
-        data.announcements
-      )
-
-        ? data.announcements
-
-        : [];
-
-      notifications = records
-
-        .filter(item =>
-          item && item.id != null
-        )
-
-        .map(normalizeAnnouncement)
+      notifications = Array.from(records.values())
 
         .sort((a, b) => {
 
+          const dateA =
+            parseNotificationDate(a.created_at);
+
+          const dateB =
+            parseNotificationDate(b.created_at);
+
           return (
 
-            (Date.parse(b.created_at) || 0) -
+            (dateB?.getTime() || 0) -
 
-            (Date.parse(a.created_at) || 0)
+            (dateA?.getTime() || 0)
+
           );
-        });
 
-      loadReadNotifications();
+        });
 
       hasLoaded = true;
 
@@ -552,6 +785,7 @@
         "JCN NOTIFICATIONS ERROR:",
 
         error.message
+
       );
 
       if (!silent || !hasLoaded) {
@@ -559,6 +793,7 @@
         hasError = true;
 
         showNotificationError(error.message);
+
       }
 
     } finally {
@@ -568,14 +803,16 @@
       if (!hasError) {
 
         renderNotifications();
+
       }
+
     }
   }
 
 
-/* ==========================================================
-   SHOW CONNECTION ERROR
-========================================================== */
+  /* =====================================================
+     CONNECTION ERROR
+  ===================================================== */
 
   function showNotificationError(message) {
 
@@ -605,17 +842,17 @@
           : message ||
 
             "Unable to connect to the server.";
+
     }
 
-    errorPanel?.classList.remove(
-      "hidden"
-    );
+    errorPanel?.classList.remove("hidden");
+
   }
 
 
-/* ==========================================================
-   SIDEBAR COUNT BADGES
-========================================================== */
+  /* =====================================================
+     SIDEBAR COUNT BADGES
+  ===================================================== */
 
   function setSidebarCount(id, value) {
 
@@ -628,6 +865,7 @@
       0,
 
       Math.floor(Number(value) || 0)
+
     );
 
     badge.textContent =
@@ -641,18 +879,20 @@
     badge.hidden = count === 0;
 
     badge.title = String(count);
+
   }
 
 
-/* ==========================================================
-   UPDATE NOTIFICATION COUNTS
-========================================================== */
+  /* =====================================================
+     UPDATE NOTIFICATION COUNTS
+  ===================================================== */
 
   function updateNotificationCounts() {
 
     const unread = notifications.filter(
 
-      item => !isNotificationRead(item.id)
+      item => item.is_read !== true
+
     ).length;
 
     setSidebarCount(
@@ -660,6 +900,7 @@
       "totalPromos",
 
       unread
+
     );
 
     setSidebarCount(
@@ -667,6 +908,7 @@
       "unreadFilterCount",
 
       unread
+
     );
 
     const markAllButton =
@@ -678,14 +920,28 @@
 
         unread === 0 ||
 
-        isLoading;
+        isLoading ||
+
+        readMutationBusy;
+
     }
+
+    const readButton =
+      $("markNotificationUnreadBtn");
+
+    if (readButton) {
+
+      readButton.disabled =
+        readMutationBusy || isLoading;
+
+    }
+
   }
 
 
-/* ==========================================================
-   UPDATE CART COUNT
-========================================================== */
+  /* =====================================================
+     UPDATE CART COUNT
+  ===================================================== */
 
   function updateCartCount() {
 
@@ -707,22 +963,29 @@
             ? Math.floor(quantity)
 
             : 0
+
         );
+
       },
 
       0
+
     );
 
     setSidebarCount(
+
       "cartCount",
+
       count
+
     );
+
   }
 
 
-/* ==========================================================
-   ACTIVE ORDER COUNT
-========================================================== */
+  /* =====================================================
+     ACTIVE ORDER COUNT
+  ===================================================== */
 
   async function loadOrderCount() {
 
@@ -750,24 +1013,30 @@
 
             Authorization:
               `Bearer ${token}`
+
           }
+
         }
+
       );
 
       if (
 
-        String(customer.id) !==
+        !sameSession(
 
-        String(getCustomer().id)
+          String(customer.id),
+
+          token
+
+        )
 
       ) {
 
         return;
+
       }
 
-      const orders = Array.isArray(
-        data.orders
-      )
+      const orders = Array.isArray(data.orders)
 
         ? data.orders
 
@@ -782,6 +1051,7 @@
         "completed",
 
         "delivered"
+
       ]);
 
       const activeOrders = orders.filter(
@@ -805,8 +1075,11 @@
             sameCustomer &&
 
             !inactiveStatuses.has(status)
+
           );
+
         }
+
       );
 
       setSidebarCount(
@@ -814,6 +1087,7 @@
         "orderCount",
 
         activeOrders.length
+
       );
 
     } catch (error) {
@@ -823,18 +1097,20 @@
         "ORDER COUNT ERROR:",
 
         error.message
+
       );
 
     } finally {
 
       badgeLoading = false;
+
     }
   }
 
 
-/* ==========================================================
-   FILTER NOTIFICATIONS
-========================================================== */
+  /* =====================================================
+     FILTER NOTIFICATIONS
+  ===================================================== */
 
   function getFilteredNotifications() {
 
@@ -851,13 +1127,14 @@
       if (currentFilter === "unread") {
 
         matchesCategory =
-          !isNotificationRead(item.id);
+          item.is_read !== true;
 
       } else if (currentFilter !== "all") {
 
         matchesCategory =
 
           item.category === currentFilter;
+
       }
 
       const searchText = [
@@ -867,6 +1144,8 @@
         item.message,
 
         item.category,
+
+        item.event_type,
 
         item.reference_id
 
@@ -883,14 +1162,17 @@
         matchesCategory &&
 
         searchText.includes(search)
+
       );
+
     });
+
   }
 
 
-/* ==========================================================
-   RENDER NOTIFICATION LIST
-========================================================== */
+  /* =====================================================
+     RENDER NOTIFICATIONS
+  ===================================================== */
 
   function renderNotifications() {
 
@@ -913,6 +1195,7 @@
 
       count.textContent =
         String(filtered.length);
+
     }
 
     const previousScroll =
@@ -943,6 +1226,7 @@
       if (isLoading && !hasLoaded) {
 
         return;
+
       }
 
       const empty =
@@ -956,6 +1240,7 @@
         if (currentFilter === "unread") {
 
           emptyText.textContent =
+
             "You have no unread notifications.";
 
         } else if (
@@ -965,18 +1250,23 @@
         ) {
 
           emptyText.textContent =
+
             "No matching notifications found.";
 
         } else {
 
           emptyText.textContent =
+
             "No notifications in this category yet.";
+
         }
+
       }
 
       empty?.classList.remove("hidden");
 
       return;
+
     }
 
     $("notificationEmpty")
@@ -993,7 +1283,7 @@
     visibleNotifications.forEach(item => {
 
       const read =
-        isNotificationRead(item.id);
+        item.is_read === true;
 
       const selected =
 
@@ -1005,7 +1295,7 @@
 
         CATEGORY_CONFIG[item.category] ||
 
-        CATEGORY_CONFIG.announcement;
+        CATEGORY_CONFIG.system;
 
       const button =
         document.createElement("button");
@@ -1032,6 +1322,7 @@
         "aria-pressed",
 
         String(selected)
+
       );
 
       button.setAttribute(
@@ -1039,6 +1330,7 @@
         "aria-label",
 
         `${read ? "Read" : "Unread"}: ${item.title}`
+
       );
 
       button.innerHTML = `
@@ -1084,10 +1376,15 @@
         </div>
 
         ${
+
           !read
+
             ? '<span class="unread-dot"></span>'
+
             : ""
+
         }
+
       `;
 
       button.addEventListener(
@@ -1095,9 +1392,11 @@
         "click",
 
         () => openNotification(item.id)
+
       );
 
       fragment.appendChild(button);
+
     });
 
     list.appendChild(fragment);
@@ -1108,23 +1407,24 @@
 
       const focusedCard = Array.from(
 
-        list.querySelectorAll(
-          ".notification-card"
-        )
+        list.querySelectorAll(".notification-card")
 
       ).find(card =>
 
         card.dataset.id === focusedNotificationId
+
       );
 
       focusedCard?.focus({
 
         preventScroll: true
+
       });
+
     }
 
 
-    /* LOAD MORE BUTTON */
+    /* LOAD MORE */
 
     $("notificationPagination")
       ?.classList.toggle(
@@ -1132,21 +1432,24 @@
         "hidden",
 
         filtered.length <= visibleLimit
+
       );
+
   }
 
 
-/* ==========================================================
-   SELECT AND OPEN NOTIFICATION
-========================================================== */
+  /* =====================================================
+     OPEN NOTIFICATION
+  ===================================================== */
 
-  function openNotification(id) {
+  async function openNotification(id) {
 
     const notification = notifications.find(
 
       item =>
 
         String(item.id) === String(id)
+
     );
 
     if (!notification) return;
@@ -1157,17 +1460,24 @@
     selectedNotificationId =
       String(notification.id);
 
-    markAsRead(notification.id);
+    renderNotifications();
 
     renderNotificationDetails(notification);
 
     openMobileDetails();
+
+    if (!notification.is_read) {
+
+      await markAsRead(notification.id);
+
+    }
+
   }
 
 
-/* ==========================================================
-   RENDER NOTIFICATION DETAILS
-========================================================== */
+  /* =====================================================
+     RENDER NOTIFICATION DETAILS
+  ===================================================== */
 
   function renderNotificationDetails(item) {
 
@@ -1180,7 +1490,7 @@
 
       CATEGORY_CONFIG[item.category] ||
 
-      CATEGORY_CONFIG.announcement;
+      CATEGORY_CONFIG.system;
 
     details.innerHTML = `
 
@@ -1225,42 +1535,45 @@
     $("notificationDetailActions")
       ?.classList.remove("hidden");
 
-
-    /* MARK READ / UNREAD BUTTON */
-
     const unreadButton =
       $("markNotificationUnreadBtn");
 
     if (unreadButton) {
 
-      const read =
-        isNotificationRead(item.id);
+      unreadButton.innerHTML =
 
-      unreadButton.innerHTML = read
+        item.is_read === true
 
-        ? `
-          <i class="fa-regular fa-envelope"></i>
-          Mark as Unread
-        `
+          ? `
 
-        : `
-          <i class="fa-solid fa-check"></i>
-          Mark as Read
-        `;
+            <i class="fa-regular fa-envelope"></i>
+
+            Mark as Unread
+
+          `
+
+          : `
+
+            <i class="fa-solid fa-check"></i>
+
+            Mark as Read
+
+          `;
+
+      unreadButton.disabled =
+
+        readMutationBusy || isLoading;
+
     }
 
-
-    /* RELATED TRANSACTION BUTTON */
-
     updateNotificationAction(item);
+
   }
 
 
-/* ==========================================================
-   SAFE NOTIFICATION ACTION LINKS
-
-   Only approved customer pages are allowed.
-========================================================== */
+  /* =====================================================
+     SAFE NOTIFICATION ACTION LINKS
+  ===================================================== */
 
   function getSafeActionURL(value) {
 
@@ -1273,17 +1586,19 @@
         value,
 
         window.location.href
+
       );
 
       if (
 
-        url.origin !==
+        url.protocol !== "http:" &&
 
-        window.location.origin
+        url.protocol !== "https:"
 
       ) {
 
         return null;
+
       }
 
       const allowedPages = new Set([
@@ -1299,6 +1614,7 @@
         "customer-shop.html",
 
         "dashboard.html"
+
       ]);
 
       const page =
@@ -1307,6 +1623,7 @@
       if (!allowedPages.has(page)) {
 
         return null;
+
       }
 
       const customerDirectory = new URL(
@@ -1315,26 +1632,65 @@
 
         window.location.href
 
-      ).pathname;
+      );
 
       if (
 
-        url.pathname !==
+        url.origin === window.location.origin &&
 
-        `${customerDirectory}${page}`
+        url.pathname ===
+          `${customerDirectory.pathname}${page}`
 
       ) {
 
-        return null;
+        return url.href;
+
       }
 
-      return url.href;
+      // Convert known production customer links
+      // to local links during development.
+
+      if (
+
+        isLocal &&
+
+        url.origin ===
+          "https://jcn-apparel-system.vercel.app" &&
+
+        url.pathname === `/customer/html/${page}`
+
+      ) {
+
+        const localURL = new URL(
+
+          page,
+
+          customerDirectory
+
+        );
+
+        localURL.search = url.search;
+
+        localURL.hash = url.hash;
+
+        return localURL.href;
+
+      }
+
+      return null;
 
     } catch {
 
       return null;
+
     }
+
   }
+
+
+  /* =====================================================
+     RELATED NOTIFICATION ACTION
+  ===================================================== */
 
   function updateNotificationAction(item) {
 
@@ -1356,6 +1712,31 @@
       actionButton.removeAttribute("href");
 
       return;
+
+    }
+
+    // Avoid showing a redundant link that opens
+    // the same Notification Center page.
+
+    const destination = new URL(safeURL);
+
+    if (
+
+      destination.pathname ===
+        window.location.pathname &&
+
+      !destination.search &&
+
+      !destination.hash
+
+    ) {
+
+      actionButton.hidden = true;
+
+      actionButton.removeAttribute("href");
+
+      return;
+
     }
 
     actionButton.href = safeURL;
@@ -1369,19 +1750,22 @@
         item.action_label ||
 
         "View Details";
+
     }
+
   }
 
 
-/* ==========================================================
-   REFRESH SELECTED NOTIFICATION
-========================================================== */
+  /* =====================================================
+     REFRESH SELECTED NOTIFICATION
+  ===================================================== */
 
   function refreshSelectedDetails() {
 
     if (selectedNotificationId === null) {
 
       return;
+
     }
 
     const selected = notifications.find(
@@ -1391,6 +1775,7 @@
         String(item.id) ===
 
         String(selectedNotificationId)
+
     );
 
     if (selected) {
@@ -1400,13 +1785,15 @@
     } else {
 
       clearNotificationDetails();
+
     }
+
   }
 
 
-/* ==========================================================
-   CLEAR DETAILS PANEL
-========================================================== */
+  /* =====================================================
+     CLEAR DETAILS PANEL
+  ===================================================== */
 
   function clearNotificationDetails() {
 
@@ -1439,6 +1826,7 @@
         </div>
 
       `;
+
     }
 
     $("notificationDetailActions")
@@ -1447,147 +1835,339 @@
     closeMobileDetails(false);
 
     renderNotifications();
+
   }
 
 
-/* ==========================================================
-   MARK NOTIFICATION AS READ
-========================================================== */
+  /* =====================================================
+     UPDATE DATABASE READ STATUS
+  ===================================================== */
 
-  function markAsRead(id) {
+  async function setNotificationReadStatus(id, isRead) {
 
-    const normalized = String(id);
+    if (readMutationBusy || isLoading) {
 
-    if (
+      return false;
 
-      !notifications.some(item =>
-
-        String(item.id) === normalized
-
-      )
-
-    ) {
-
-      return;
     }
 
-    if (!readNotifications.includes(normalized)) {
+    const item = notifications.find(
 
-      readNotifications.push(normalized);
+      notification =>
 
-      saveReadNotifications();
-    }
+        notification.id === String(id)
 
-    updateNotificationCounts();
-
-    renderNotifications();
-  }
-
-
-/* ==========================================================
-   MARK NOTIFICATION AS UNREAD
-========================================================== */
-
-  function markAsUnread(id) {
-
-    const normalized = String(id);
-
-    readNotifications =
-
-      readNotifications.filter(
-
-        value => value !== normalized
-      );
-
-    saveReadNotifications();
-
-    updateNotificationCounts();
-
-    renderNotifications();
-
-    refreshSelectedDetails();
-  }
-
-
-/* ==========================================================
-   TOGGLE SELECTED NOTIFICATION READ STATUS
-========================================================== */
-
-  function toggleSelectedReadStatus() {
-
-    if (selectedNotificationId === null) {
-
-      return;
-    }
-
-    if (
-
-      isNotificationRead(
-        selectedNotificationId
-      )
-
-    ) {
-
-      markAsUnread(
-        selectedNotificationId
-      );
-
-      showToast(
-        "Notification marked as unread."
-      );
-
-    } else {
-
-      markAsRead(
-        selectedNotificationId
-      );
-
-      refreshSelectedDetails();
-
-      showToast(
-        "Notification marked as read."
-      );
-    }
-  }
-
-
-/* ==========================================================
-   MARK ALL AS READ
-========================================================== */
-
-  function markAllAsRead() {
-
-    if (isLoading) return;
-
-    readNotifications = [
-
-      ...new Set([
-
-        ...readNotifications,
-
-        ...notifications.map(
-
-          item => String(item.id)
-        )
-      ])
-    ];
-
-    saveReadNotifications();
-
-    renderNotifications();
-
-    refreshSelectedDetails();
-
-    showToast(
-
-      "All notifications marked as read."
     );
+
+    if (!item) return false;
+
+    if (item.is_read === isRead) {
+
+      return true;
+
+    }
+
+    const accountId =
+      String(getCustomer().id);
+
+    const token =
+      localStorage.getItem("customerToken");
+
+    readMutationBusy = true;
+
+    readRevision++;
+
+    updateNotificationCounts();
+
+    try {
+
+      const action =
+
+        isRead ? "read" : "unread";
+
+      const data = await notificationRequest(
+
+        `/${encodeURIComponent(id)}/${action}`,
+
+        {
+
+          method: "PATCH"
+
+        }
+
+      );
+
+      if (!sameSession(accountId, token)) {
+
+        return false;
+
+      }
+
+      if (
+
+        !data.notification ||
+
+        data.notification.is_read !== isRead
+
+      ) {
+
+        throw new Error(
+
+          "The server did not confirm the read status."
+
+        );
+
+      }
+
+      item.is_read =
+        data.notification.is_read === true;
+
+      item.read_at =
+        data.notification.read_at || null;
+
+      return true;
+
+    } catch (error) {
+
+      console.error(
+
+        "NOTIFICATION READ UPDATE ERROR:",
+
+        error.message
+
+      );
+
+      showToast(
+
+        error.message ||
+
+        "Unable to update notification.",
+
+        "error"
+
+      );
+
+      return false;
+
+    } finally {
+
+      readMutationBusy = false;
+
+      readRevision++;
+
+      if (sameSession(accountId, token)) {
+
+        renderNotifications();
+
+        refreshSelectedDetails();
+
+        updateNotificationCounts();
+
+      }
+
+    }
+
   }
 
 
-/* ==========================================================
-   FILTER CONTROLS
-========================================================== */
+  /* =====================================================
+     MARK AS READ
+  ===================================================== */
+
+  async function markAsRead(id) {
+
+    return setNotificationReadStatus(
+
+      id,
+
+      true
+
+    );
+
+  }
+
+
+  /* =====================================================
+     MARK AS UNREAD
+  ===================================================== */
+
+  async function markAsUnread(id) {
+
+    return setNotificationReadStatus(
+
+      id,
+
+      false
+
+    );
+
+  }
+
+
+  /* =====================================================
+     TOGGLE SELECTED READ STATUS
+  ===================================================== */
+
+  async function toggleSelectedReadStatus() {
+
+    if (
+
+      selectedNotificationId === null ||
+
+      readMutationBusy ||
+
+      isLoading
+
+    ) {
+
+      return;
+
+    }
+
+    const id =
+      selectedNotificationId;
+
+    const currentlyRead =
+      isNotificationRead(id);
+
+    const success = currentlyRead
+
+      ? await markAsUnread(id)
+
+      : await markAsRead(id);
+
+    if (success) {
+
+      showToast(
+
+        currentlyRead
+
+          ? "Notification marked as unread."
+
+          : "Notification marked as read."
+
+      );
+
+    }
+
+  }
+
+
+  /* =====================================================
+     MARK ALL NOTIFICATIONS AS READ
+  ===================================================== */
+
+  async function markAllAsRead() {
+
+    if (isLoading || readMutationBusy) {
+
+      return;
+
+    }
+
+    const accountId =
+      String(getCustomer().id);
+
+    const token =
+      localStorage.getItem("customerToken");
+
+    readMutationBusy = true;
+
+    readRevision++;
+
+    updateNotificationCounts();
+
+    try {
+
+      await notificationRequest(
+
+        "/read-all",
+
+        {
+
+          method: "PATCH"
+
+        }
+
+      );
+
+      if (!sameSession(accountId, token)) {
+
+        return;
+
+      }
+
+      const now =
+        new Date().toISOString();
+
+      notifications.forEach(item => {
+
+        if (!item.is_read) {
+
+          item.is_read = true;
+
+          item.read_at = now;
+
+        }
+
+      });
+
+      showToast(
+
+        "All notifications marked as read."
+
+      );
+
+    } catch (error) {
+
+      console.error(
+
+        "MARK ALL READ ERROR:",
+
+        error.message
+
+      );
+
+      showToast(
+
+        error.message ||
+
+        "Unable to update notifications.",
+
+        "error"
+
+      );
+
+    } finally {
+
+      readMutationBusy = false;
+
+      readRevision++;
+
+      if (sameSession(accountId, token)) {
+
+        renderNotifications();
+
+        refreshSelectedDetails();
+
+        updateNotificationCounts();
+
+        loadNotifications({
+
+          silent: true
+
+        });
+
+      }
+
+    }
+
+  }
+
+
+  /* =====================================================
+     FILTER CONTROLS
+  ===================================================== */
 
   function initializeFilters() {
 
@@ -1596,9 +2176,7 @@
 
     container
 
-      ?.querySelectorAll(
-        ".notification-filter"
-      )
+      ?.querySelectorAll(".notification-filter")
 
       .forEach(button => {
 
@@ -1618,9 +2196,7 @@
 
             container
 
-              .querySelectorAll(
-                ".notification-filter"
-              )
+              .querySelectorAll(".notification-filter")
 
               .forEach(item => {
 
@@ -1632,6 +2208,7 @@
                   "active",
 
                   active
+
                 );
 
                 item.setAttribute(
@@ -1639,7 +2216,9 @@
                   "aria-pressed",
 
                   String(active)
+
                 );
+
               });
 
             renderNotifications();
@@ -1650,9 +2229,13 @@
             if (list) {
 
               list.scrollTop = 0;
+
             }
+
           }
+
         );
+
       });
 
     $("notificationSearch")
@@ -1666,14 +2249,17 @@
           visibleLimit = PAGE_SIZE;
 
           renderNotifications();
+
         }
+
       );
+
   }
 
 
-/* ==========================================================
-   MOBILE NOTIFICATION DETAILS POPUP
-========================================================== */
+  /* =====================================================
+     MOBILE NOTIFICATION DETAILS
+  ===================================================== */
 
   function openMobileDetails() {
 
@@ -1694,6 +2280,7 @@
     document.body.classList.add(
 
       "notification-details-open"
+
     );
 
     panel.setAttribute(
@@ -1701,6 +2288,7 @@
       "role",
 
       "dialog"
+
     );
 
     panel.setAttribute(
@@ -1708,6 +2296,7 @@
       "aria-modal",
 
       "true"
+
     );
 
     panel.setAttribute(
@@ -1715,6 +2304,7 @@
       "aria-label",
 
       "Notification details"
+
     );
 
     $("closeNotificationDetailsBtn")
@@ -1722,8 +2312,15 @@
       ?.focus({
 
         preventScroll: true
+
       });
+
   }
+
+
+  /* =====================================================
+     CLOSE MOBILE DETAILS
+  ===================================================== */
 
   function closeMobileDetails(
 
@@ -1744,6 +2341,7 @@
     document.body.classList.remove(
 
       "notification-details-open"
+
     );
 
     panel?.removeAttribute("role");
@@ -1752,57 +2350,61 @@
 
     panel?.removeAttribute("aria-label");
 
-    if (restoreFocus) {
+    if (!restoreFocus) return;
 
-      if (
+    if (
 
-        previousFocusedElement &&
+      previousFocusedElement &&
 
-        previousFocusedElement.isConnected
+      previousFocusedElement.isConnected
 
-      ) {
+    ) {
 
-        previousFocusedElement.focus({
+      previousFocusedElement.focus({
 
-          preventScroll: true
-        });
+        preventScroll: true
 
-      } else {
+      });
 
-        const list =
-          $("announcementList");
+    } else {
 
-        const selectedCard = Array.from(
+      const list =
+        $("announcementList");
 
-          list?.querySelectorAll(
-            ".notification-card"
-          ) || []
+      const selectedCard = Array.from(
 
-        ).find(card =>
+        list?.querySelectorAll(
+          ".notification-card"
+        ) || []
 
-          card.dataset.id === selectedNotificationId
-        );
+      ).find(card =>
 
-        (
+        card.dataset.id === selectedNotificationId
 
-          selectedCard ||
+      );
 
-          list?.querySelector(".notification-card") ||
+      (
 
-          $("notificationSearch")
+        selectedCard ||
 
-        )?.focus({
+        list?.querySelector(".notification-card") ||
 
-          preventScroll: true
-        });
-      }
+        $("notificationSearch")
+
+      )?.focus({
+
+        preventScroll: true
+
+      });
+
     }
+
   }
 
 
-/* ==========================================================
-   MOBILE SIDEBAR
-========================================================== */
+  /* =====================================================
+     MOBILE SIDEBAR
+  ===================================================== */
 
   function initializeMobileSidebar() {
 
@@ -1831,6 +2433,7 @@
     ) {
 
       return;
+
     }
 
     function setOpen(open) {
@@ -1846,6 +2449,7 @@
         "sidebar-open",
 
         active
+
       );
 
       overlay.classList.toggle(
@@ -1853,6 +2457,7 @@
         "hidden",
 
         !active
+
       );
 
       openButton.setAttribute(
@@ -1860,6 +2465,7 @@
         "aria-expanded",
 
         String(active)
+
       );
 
       if (active) {
@@ -1867,8 +2473,11 @@
         closeButton.focus({
 
           preventScroll: true
+
         });
+
       }
+
     }
 
     openButton.addEventListener(
@@ -1882,8 +2491,11 @@
           !document.body.classList.contains(
             "sidebar-open"
           )
+
         );
+
       }
+
     );
 
     closeButton.addEventListener(
@@ -1895,7 +2507,9 @@
         setOpen(false);
 
         openButton.focus();
+
       }
+
     );
 
     overlay.addEventListener(
@@ -1907,7 +2521,9 @@
         setOpen(false);
 
         openButton.focus();
+
       }
+
     );
 
     sidebar.querySelectorAll(".menu a")
@@ -1919,7 +2535,9 @@
           "click",
 
           () => setOpen(false)
+
         );
+
       });
 
     $("customerLogoutBtn")
@@ -1929,6 +2547,7 @@
         "click",
 
         () => setOpen(false)
+
       );
 
     document.addEventListener(
@@ -1950,8 +2569,11 @@
           setOpen(false);
 
           openButton.focus();
+
         }
+
       }
+
     );
 
     window.addEventListener(
@@ -1963,15 +2585,19 @@
         if (window.innerWidth > 800) {
 
           setOpen(false);
+
         }
+
       }
+
     );
+
   }
 
 
-/* ==========================================================
-   TOAST NOTIFICATIONS
-========================================================== */
+  /* =====================================================
+     TOAST NOTIFICATIONS
+  ===================================================== */
 
   function showToast(
 
@@ -1999,6 +2625,7 @@
         ? "alert"
 
         : "status"
+
     );
 
     const icon =
@@ -2032,6 +2659,7 @@
     requestAnimationFrame(() => {
 
       toast.classList.add("show");
+
     });
 
     setTimeout(() => {
@@ -2043,15 +2671,17 @@
         () => toast.remove(),
 
         300
+
       );
 
     }, 2500);
+
   }
 
 
-/* ==========================================================
-   INITIALIZE NOTIFICATION CONTROLS
-========================================================== */
+  /* =====================================================
+     INITIALIZE NOTIFICATION CONTROLS
+  ===================================================== */
 
   function initializeControls() {
 
@@ -2062,6 +2692,7 @@
         "click",
 
         markAllAsRead
+
       );
 
     $("markNotificationUnreadBtn")
@@ -2071,6 +2702,7 @@
         "click",
 
         toggleSelectedReadStatus
+
       );
 
     $("refreshNotificationsBtn")
@@ -2080,6 +2712,7 @@
         "click",
 
         () => loadNotifications()
+
       );
 
     $("retryNotificationsBtn")
@@ -2089,6 +2722,7 @@
         "click",
 
         () => loadNotifications()
+
       );
 
     $("loadMoreNotificationsBtn")
@@ -2102,7 +2736,9 @@
           visibleLimit += PAGE_SIZE;
 
           renderNotifications();
+
         }
+
       );
 
     $("closeNotificationDetailsBtn")
@@ -2112,6 +2748,7 @@
         "click",
 
         () => closeMobileDetails()
+
       );
 
     $("notificationDetailsOverlay")
@@ -2121,6 +2758,7 @@
         "click",
 
         () => closeMobileDetails()
+
       );
 
     document.addEventListener(
@@ -2134,6 +2772,7 @@
           document.body.classList.contains(
 
             "notification-details-open"
+
           );
 
         if (!detailsOpen) return;
@@ -2145,12 +2784,15 @@
           closeMobileDetails();
 
           return;
+
         }
 
         if (event.key === "Tab") {
 
           const panel =
             $("notificationDetailsPanel");
+
+          if (!panel) return;
 
           const focusable = Array.from(
 
@@ -2163,6 +2805,7 @@
           ).filter(element =>
 
             element.getClientRects().length > 0
+
           );
 
           if (!focusable.length) return;
@@ -2196,9 +2839,13 @@
             event.preventDefault();
 
             first.focus();
+
           }
+
         }
+
       }
+
     );
 
     window.addEventListener(
@@ -2210,17 +2857,19 @@
         if (window.innerWidth > 800) {
 
           closeMobileDetails(false);
+
         }
+
       }
+
     );
+
   }
 
 
-/* ==========================================================
-   BACKGROUND REFRESH
-
-   No loading overlay for background requests.
-========================================================== */
+  /* =====================================================
+     AUTOMATIC BACKGROUND REFRESH
+  ===================================================== */
 
   function refreshBackgroundData() {
 
@@ -2229,6 +2878,7 @@
     if (!localStorage.getItem("customerToken")) {
 
       return;
+
     }
 
     updateCartCount();
@@ -2237,25 +2887,26 @@
 
     if (
 
-      hasLoaded &&
+      !isLoading &&
 
-      !hasError &&
-
-      !isLoading
+      !readMutationBusy
 
     ) {
 
       loadNotifications({
 
-        silent: true
+        silent: hasLoaded && !hasError
+
       });
+
     }
+
   }
 
 
-/* ==========================================================
-   STORAGE SYNCHRONIZATION
-========================================================== */
+  /* =====================================================
+     STORAGE SYNCHRONIZATION
+  ===================================================== */
 
   window.addEventListener(
 
@@ -2272,19 +2923,7 @@
       ) {
 
         updateCartCount();
-      }
 
-      if (
-
-        event.key === notificationReadKey()
-
-      ) {
-
-        loadReadNotifications();
-
-        renderNotifications();
-
-        refreshSelectedDetails();
       }
 
       if (
@@ -2298,14 +2937,17 @@
       ) {
 
         window.location.reload();
+
       }
+
     }
+
   );
 
 
-/* ==========================================================
-   CONNECTION RESTORED
-========================================================== */
+  /* =====================================================
+     CONNECTION RESTORED
+  ===================================================== */
 
   window.addEventListener(
 
@@ -2320,20 +2962,24 @@
       } else {
 
         refreshBackgroundData();
+
       }
+
     }
+
   );
 
 
-/* ==========================================================
-   PAGE FOCUS
-========================================================== */
+  /* =====================================================
+     PAGE FOCUS REFRESH
+  ===================================================== */
 
   window.addEventListener(
 
     "focus",
 
     refreshBackgroundData
+
   );
 
   window.addEventListener(
@@ -2341,6 +2987,7 @@
     "pageshow",
 
     refreshBackgroundData
+
   );
 
   document.addEventListener(
@@ -2352,20 +2999,21 @@
       if (!document.hidden) {
 
         refreshBackgroundData();
+
       }
+
     }
+
   );
 
 
-/* ==========================================================
-   NOTIFICATION CENTER INITIALIZATION
-========================================================== */
+  /* =====================================================
+     NOTIFICATION CENTER INITIALIZATION
+  ===================================================== */
 
   function initializeNotificationCenter() {
 
     if (!checkLogin()) return;
-
-    loadReadNotifications();
 
     initializeMobileSidebar();
 
@@ -2384,8 +3032,15 @@
       refreshBackgroundData,
 
       30000
+
     );
+
   }
+
+
+  /* =====================================================
+     DOM READY
+  ===================================================== */
 
   if (document.readyState === "loading") {
 
@@ -2393,12 +3048,20 @@
 
       "DOMContentLoaded",
 
-      initializeNotificationCenter
+      initializeNotificationCenter,
+
+      {
+
+        once: true
+
+      }
+
     );
 
   } else {
 
     initializeNotificationCenter();
+
   }
 
 })();
