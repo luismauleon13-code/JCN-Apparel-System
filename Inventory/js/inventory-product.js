@@ -1,9 +1,16 @@
 // ======================================================
-// JCN INVENTORY - PRODUCT MANAGEMENT
-// inventory-product.js
+// JCN APPAREL - INVENTORY PRODUCT MANAGEMENT
 // ======================================================
 
-const API_BASE_URL = "";
+// 01. API CONFIGURATION
+// ======================================================
+
+const API_BASE_URL =
+  ["localhost", "127.0.0.1"].includes(location.hostname) &&
+  location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
+
 const PRODUCTS_API = `${API_BASE_URL}/api/admin/products`;
 const STAFF_LOGIN_URL = "../../staff/html/staff-login.html";
 const SHOP_TIMEZONE = "Asia/Manila";
@@ -14,35 +21,17 @@ const ALERT_THEME = {
   confirmButtonColor: "#d4af37"
 };
 
-// ======================================================
-// DEFAULT PRODUCT COLORS
+
+// 02. DEFAULT COLORS AND SIZES
 // ======================================================
 
 const defaultColors = [
-  "Black",
-  "White",
-  "Mustard",
-  "Army Green",
-  "Navy Blue",
-  "Maroon",
-  "Pink",
-  "Rust",
-  "Fatigue",
-  "Taupe",
-  "Blue",
-  "Gray",
-  "Peach",
-  "Dark Green",
-  "Deep Royal",
-  "Mint",
-  "Red",
-  "Brown",
-  "Rose"
+  "Black", "White", "Mustard", "Army Green",
+  "Navy Blue", "Maroon", "Pink", "Rust",
+  "Fatigue", "Taupe", "Blue", "Gray",
+  "Peach", "Dark Green", "Deep Royal",
+  "Mint", "Red", "Brown", "Rose"
 ];
-
-// ======================================================
-// DEFAULT PRODUCT SIZES
-// ======================================================
 
 const defaultSizes = [
   { size: "XS", length: "27", width: "21", sleeve: "9" },
@@ -54,8 +43,8 @@ const defaultSizes = [
   { size: "3XL", length: "33", width: "27", sleeve: "11.5" }
 ];
 
-// ======================================================
-// GLOBAL DATA
+
+// 03. GLOBAL VARIABLES
 // ======================================================
 
 let allProducts = [];
@@ -65,8 +54,47 @@ let savingProduct = false;
 let saleRefreshTimer = null;
 let previousSaleState = "";
 
+
+// 04. GENERAL HELPERS
 // ======================================================
-// STAFF TOKEN / AUTH HEADERS
+
+function escapeHTML(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function showWarning(title, message) {
+  return Swal.fire({
+    ...ALERT_THEME,
+    icon: "warning",
+    title,
+    text: message,
+    confirmButtonText: "OK"
+  });
+}
+
+async function readJsonResponse(response) {
+  const text = await response.text();
+
+  if (!text) return {};
+
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    console.error("Invalid JSON response:", error);
+
+    throw new Error(
+      "The server returned an invalid response."
+    );
+  }
+}
+
+
+// 05. STAFF AUTHENTICATION
 // ======================================================
 
 function getStaffToken() {
@@ -80,32 +108,6 @@ function getAuthHeaders() {
     ? { Authorization: `Bearer ${token}` }
     : {};
 }
-
-// ======================================================
-// SAFE JSON RESPONSE
-// ======================================================
-
-async function readJsonResponse(response) {
-  const text = await response.text();
-
-  if (!text) {
-    return {};
-  }
-
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    console.error("Invalid JSON response:", error);
-
-    throw new Error(
-      "The server returned an invalid response."
-    );
-  }
-}
-
-// ======================================================
-// INVENTORY STAFF SESSION
-// ======================================================
 
 function clearStaffSession() {
   localStorage.removeItem("staffToken");
@@ -132,15 +134,14 @@ function checkInventorySession() {
       .trim()
       .toLowerCase();
 
-    if (role !== "inventory_staff" && role !== "admin") {
+    if (!["inventory_staff", "admin"].includes(role)) {
       clearStaffSession();
 
       Swal.fire({
         ...ALERT_THEME,
         icon: "error",
         title: "Access Denied",
-        text:
-          "You do not have permission to access Inventory Management."
+        text: "You do not have permission to access Inventory Management."
       }).then(() => {
         window.location.replace(STAFF_LOGIN_URL);
       });
@@ -160,6 +161,7 @@ function checkInventorySession() {
     }
 
     return true;
+
   } catch (error) {
     console.error("Invalid staff session:", error);
 
@@ -170,8 +172,44 @@ function checkInventorySession() {
   }
 }
 
+
+// 06. API WRITE REQUEST
 // ======================================================
-// DATE HELPERS
+
+async function inventoryWrite(url, method, body) {
+  const token = getStaffToken();
+
+  if (!token) {
+    throw new Error("Please sign in again.");
+  }
+
+  const headers = getAuthHeaders();
+  const isFormData = body instanceof FormData;
+
+  if (!isFormData) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const response = await fetch(url, {
+    method,
+    headers,
+    cache: "no-store",
+    body: isFormData ? body : JSON.stringify(body)
+  });
+
+  const data = await readJsonResponse(response);
+
+  if (!response.ok || data.success !== true) {
+    throw new Error(
+      data.message || "Unable to save changes."
+    );
+  }
+
+  return data;
+}
+
+
+// 07. DATE AND TIME HELPERS
 // ======================================================
 
 function getTodayDate() {
@@ -204,11 +242,6 @@ function isValidDateOnly(value) {
   );
 }
 
-// Date only: end of the selected day in Philippine time.
-// Timestamp: preserve its specified time and timezone.
-// Timestamp without timezone: interpret as Philippine time.
-// Missing or invalid date: no active sale.
-
 function parseSaleEnd(value) {
   if (typeof value !== "string" || !value.trim()) {
     return null;
@@ -217,12 +250,13 @@ function parseSaleEnd(value) {
   const raw = value.trim();
   let normalized;
 
+  // Date only: end of the selected Philippine day.
+
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    if (!isValidDateOnly(raw)) {
-      return null;
-    }
+    if (!isValidDateOnly(raw)) return null;
 
     normalized = `${raw}T23:59:59.999+08:00`;
+
   } else {
     normalized = raw.replace(" ", "T");
 
@@ -259,6 +293,7 @@ function parseSaleEnd(value) {
     } else {
       if (/^[+-]\d{2}$/.test(zone)) {
         zone += ":00";
+
       } else if (/^[+-]\d{4}$/.test(zone)) {
         zone = `${zone.slice(0, 3)}:${zone.slice(3)}`;
       }
@@ -287,28 +322,6 @@ function parseSaleEnd(value) {
     : null;
 }
 
-// ======================================================
-// SALE INFORMATION
-// ======================================================
-
-function getProductSaleInfo(product, now = Date.now()) {
-  const saleEnd = parseSaleEnd(product.sale_end);
-  const rawPercent = Number(product.sale_percent);
-
-  const isActive =
-    saleEnd !== null &&
-    saleEnd.getTime() > now &&
-    Number.isFinite(rawPercent) &&
-    rawPercent >= 1 &&
-    rawPercent <= 100;
-
-  return {
-    isActive,
-    saleEnd,
-    salePercent: isActive ? rawPercent : 0
-  };
-}
-
 function formatSaleEnd(date) {
   if (
     !(date instanceof Date) ||
@@ -328,9 +341,27 @@ function formatSaleEnd(date) {
   });
 }
 
+
+// 08. SALE INFORMATION AND EXPIRATION
 // ======================================================
-// AUTOMATIC SALE EXPIRATION CHECK
-// ======================================================
+
+function getProductSaleInfo(product, now = Date.now()) {
+  const saleEnd = parseSaleEnd(product.sale_end);
+  const rawPercent = Number(product.sale_percent);
+
+  const isActive =
+    saleEnd !== null &&
+    saleEnd.getTime() > now &&
+    Number.isFinite(rawPercent) &&
+    rawPercent >= 1 &&
+    rawPercent <= 100;
+
+  return {
+    isActive,
+    saleEnd,
+    salePercent: isActive ? rawPercent : 0
+  };
+}
 
 function getSaleStateSignature() {
   const now = Date.now();
@@ -354,20 +385,15 @@ function refreshExpiredSales() {
 
   const currentState = getSaleStateSignature();
 
-  if (currentState === previousSaleState) {
-    return;
-  }
+  if (currentState === previousSaleState) return;
 
   previousSaleState = currentState;
 
-  // Re-render with the current search/category filters.
   filterProducts();
 }
 
 function startSaleExpiryWatcher() {
-  if (saleRefreshTimer !== null) {
-    return;
-  }
+  if (saleRefreshTimer !== null) return;
 
   saleRefreshTimer = window.setInterval(
     refreshExpiredSales,
@@ -402,9 +428,37 @@ function stopSaleExpiryWatcher() {
   );
 }
 
+
+// 09. PRODUCT STOCK HELPERS
 // ======================================================
-// PRODUCT TOTAL QUANTITY
-// ======================================================
+
+function inventorySizes(product) {
+  let rows = product.sizes;
+
+  try {
+    if (typeof rows === "string") {
+      rows = JSON.parse(rows);
+    }
+  } catch {
+    return [];
+  }
+
+  if (!Array.isArray(rows)) return [];
+
+  return rows
+    .filter(size =>
+      size &&
+      typeof size.size === "string" &&
+      size.qty !== null &&
+      size.qty !== "" &&
+      Number.isSafeInteger(Number(size.qty)) &&
+      Number(size.qty) >= 0
+    )
+    .map(size => ({
+      size: size.size,
+      qty: Number(size.qty)
+    }));
+}
 
 function getProductTotalQuantity(product) {
   let sizes = product?.sizes;
@@ -436,69 +490,59 @@ function getProductTotalQuantity(product) {
     : 0;
 }
 
-// ======================================================
-// ESCAPE HTML
-// ======================================================
 
-function escapeHTML(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
-
-// ======================================================
-// RENDER SIZE + COLOR OPTIONS
+// 10. AVAILABLE SIZES AND COLORS
 // ======================================================
 
 function renderAvailabilityOptions() {
-  const sizesContainer = document.getElementById(
-    "sizesContainer"
-  );
+  const sizesContainer =
+    document.getElementById("sizesContainer");
 
-  const colorsContainer = document.getElementById(
-    "colorsContainer"
-  );
+  const colorsContainer =
+    document.getElementById("colorsContainer");
 
   if (!sizesContainer || !colorsContainer) {
     console.error("Size or color container not found.");
     return;
   }
 
-  sizesContainer.innerHTML = defaultSizes
-    .map(item => `
-      <div class="size-qty-box">
-        <label
-          class="size-option-label"
-          for="size-${item.size}"
-        >
-          <input
-            type="checkbox"
-            id="size-${item.size}"
-            class="sizeCheck"
-            value="${item.size}"
-          >
-          <span>${item.size}</span>
-        </label>
+  // SIZE OPTIONS
 
+  sizesContainer.innerHTML = defaultSizes.map(item => `
+    <div class="size-qty-box">
+
+      <label
+        class="size-option-label"
+        for="size-${item.size}"
+      >
         <input
-          type="number"
-          class="sizeQtyInput"
-          data-size="${item.size}"
-          min="0"
-          step="1"
-          value="0"
-          disabled
-          placeholder="Qty"
+          type="checkbox"
+          id="size-${item.size}"
+          class="sizeCheck"
+          value="${item.size}"
         >
-      </div>
-    `)
-    .join("");
 
-  colorsContainer.innerHTML = defaultColors
-    .map((color, index) => `
+        <span>${item.size}</span>
+      </label>
+
+      <input
+        type="number"
+        class="sizeQtyInput"
+        data-size="${item.size}"
+        min="0"
+        step="1"
+        value="0"
+        disabled
+        placeholder="Qty"
+      >
+
+    </div>
+  `).join("");
+
+  // COLOR OPTIONS
+
+  colorsContainer.innerHTML = defaultColors.map(
+    (color, index) => `
       <label
         class="color-option-label"
         for="color-${index}"
@@ -509,10 +553,13 @@ function renderAvailabilityOptions() {
           class="colorCheck"
           value="${escapeHTML(color)}"
         >
+
         <span>${escapeHTML(color)}</span>
       </label>
-    `)
-    .join("");
+    `
+  ).join("");
+
+  // SIZE EVENTS
 
   sizesContainer
     .querySelectorAll(".sizeCheck")
@@ -524,9 +571,7 @@ function renderAvailabilityOptions() {
 
         const box = check.closest(".size-qty-box");
 
-        if (!qtyInput) {
-          return;
-        }
+        if (!qtyInput) return;
 
         qtyInput.disabled = !check.checked;
 
@@ -537,6 +582,7 @@ function renderAvailabilityOptions() {
 
           box?.classList.add("selected");
           qtyInput.focus();
+
         } else {
           qtyInput.value = 0;
           box?.classList.remove("selected");
@@ -544,18 +590,46 @@ function renderAvailabilityOptions() {
       });
     });
 
+  // COLOR EVENTS
+
   colorsContainer
     .querySelectorAll(".colorCheck")
     .forEach(check => {
       check.addEventListener("change", () => {
-        check.closest(".color-option-label")
+        check
+          .closest(".color-option-label")
           ?.classList.toggle("selected", check.checked);
       });
     });
 }
 
-// ======================================================
-// LOAD PRODUCTS
+function getSelectedSizes() {
+  return [
+    ...document.querySelectorAll(".sizeCheck:checked")
+  ].map(input => {
+    const sizeData = defaultSizes.find(
+      item => item.size === input.value
+    );
+
+    const qtyInput = document.querySelector(
+      `.sizeQtyInput[data-size="${input.value}"]`
+    );
+
+    return {
+      ...sizeData,
+      qty: Number(qtyInput?.value || 0)
+    };
+  });
+}
+
+function getSelectedColors() {
+  return [
+    ...document.querySelectorAll(".colorCheck:checked")
+  ].map(input => input.value);
+}
+
+
+// 11. LOAD PRODUCTS
 // ======================================================
 
 async function loadProducts() {
@@ -563,9 +637,7 @@ async function loadProducts() {
     "productsContainer"
   );
 
-  if (!container || productsLoading) {
-    return;
-  }
+  if (!container || productsLoading) return;
 
   productsLoading = true;
   productsLoaded = false;
@@ -602,29 +674,34 @@ async function loadProducts() {
     previousSaleState = getSaleStateSignature();
 
     filterProducts();
+
   } catch (error) {
     console.error("LOAD PRODUCTS ERROR:", error);
 
     container.innerHTML = `
       <div class="text-center py-5">
-        <i
-          class="fa-solid fa-triangle-exclamation text-warning fs-1 mb-3"
-        ></i>
+
+        <i class="fa-solid fa-triangle-exclamation
+                  text-warning fs-1 mb-3"></i>
+
         <p class="text-danger mb-2">
           Cannot load products.
         </p>
+
         <small class="text-secondary">
           ${escapeHTML(error.message)}
         </small>
+
       </div>
     `;
+
   } finally {
     productsLoading = false;
   }
 }
 
-// ======================================================
-// DISPLAY PRODUCTS
+
+// 12. DISPLAY PRODUCTS
 // ======================================================
 
 function displayProducts(products) {
@@ -632,21 +709,21 @@ function displayProducts(products) {
     "productsContainer"
   );
 
-  if (!container) {
-    return;
-  }
+  if (!container) return;
 
   container.innerHTML = "";
 
   if (!Array.isArray(products) || products.length === 0) {
     container.innerHTML = `
       <div class="text-center py-5">
-        <i
-          class="fa-solid fa-shirt text-secondary fs-1 mb-3"
-        ></i>
+
+        <i class="fa-solid fa-shirt
+                  text-secondary fs-1 mb-3"></i>
+
         <p class="text-secondary mb-0">
           No products found.
         </p>
+
       </div>
     `;
 
@@ -657,6 +734,9 @@ function displayProducts(products) {
   const fragment = document.createDocumentFragment();
 
   products.forEach(product => {
+
+    // PRODUCT INFORMATION
+
     const {
       isActive,
       saleEnd,
@@ -670,10 +750,14 @@ function displayProducts(products) {
       : 0;
 
     const quantity = getProductTotalQuantity(product);
+    const sizes = inventorySizes(product);
+    const weight = Number(product.weight_grams);
 
     const discountedPrice = isActive
       ? price * (1 - salePercent / 100)
       : price;
+
+    const productId = escapeHTML(product.id);
 
     const productTitle = escapeHTML(
       product.title || "Untitled Product"
@@ -687,7 +771,41 @@ function displayProducts(products) {
       product.description || "No description available."
     );
 
-    const productId = escapeHTML(product.id);
+    // STOCK PER SIZE
+
+    const stockHTML = sizes.map(size => {
+      const statusClass =
+        size.qty === 0
+          ? "stock-empty"
+          : size.qty <= 5
+            ? "stock-low"
+            : "stock-ok";
+
+      const statusText =
+        size.qty === 0
+          ? "Out of stock"
+          : size.qty <= 5
+            ? "Low stock"
+            : "In stock";
+
+      return `
+        <span
+          class="size-stock ${statusClass}"
+          title="${statusText}"
+        >
+          ${escapeHTML(size.size)}: ${size.qty}
+        </span>
+      `;
+    }).join("");
+
+    // PRODUCT WEIGHT
+
+    const weightText =
+      Number.isSafeInteger(weight) && weight > 0
+        ? `${(weight / 1000).toFixed(3)} kg / piece`
+        : "Not set";
+
+    // PRODUCT IMAGE
 
     let imageHTML = `
       <div class="product-image-placeholder">
@@ -702,27 +820,26 @@ function displayProducts(products) {
           alt="${productTitle}"
           loading="lazy"
           style="
-            width:100%;
-            height:180px;
-            object-fit:cover;
-            border-radius:16px;
+            width: 100%;
+            height: 180px;
+            object-fit: cover;
+            border-radius: 16px;
           "
         >
       `;
     }
 
-    // Default: original price, no sale badges.
+    // REGULAR PRICE
+
     let priceHTML = `
       <div class="new-price">
         ₱${price.toFixed(2)}
       </div>
     `;
 
-    // Only show a discount when its expiration is valid
-    // and still in the future.
-    if (isActive) {
-      const formattedSaleDate = formatSaleEnd(saleEnd);
+    // DISCOUNTED PRICE
 
+    if (isActive) {
       priceHTML = `
         <div class="sale-badge">
           ${salePercent}% OFF
@@ -730,12 +847,13 @@ function displayProducts(products) {
 
         <div class="sale-date">
           <i class="fa-regular fa-clock"></i>
+
           Valid until:
-          ${escapeHTML(formattedSaleDate)}
-          (PH)
+          ${escapeHTML(formatSaleEnd(saleEnd))} (PH)
         </div>
 
         <div class="price-wrapper">
+
           <span class="old-price">
             ₱${price.toFixed(2)}
           </span>
@@ -743,9 +861,12 @@ function displayProducts(products) {
           <span class="new-price">
             ₱${discountedPrice.toFixed(2)}
           </span>
+
         </div>
       `;
     }
+
+    // PRODUCT CARD
 
     const card = document.createElement("div");
     card.className = "product-card";
@@ -756,6 +877,7 @@ function displayProducts(products) {
       </div>
 
       <div class="product-info">
+
         <small class="text-gold fw-bold">
           ${productCategory}
         </small>
@@ -764,19 +886,51 @@ function displayProducts(products) {
 
         <p>${productDescription}</p>
 
-        <p class="${
-          quantity <= 0 ? "text-danger" : "text-success"
-        }">
-          Stock: ${
-            quantity <= 0 ? "Out of Stock" : quantity
-          }
+        <p class="${quantity <= 0
+          ? "text-danger"
+          : "text-success"}">
+
+          Stock: ${quantity <= 0
+            ? "Out of Stock"
+            : quantity}
+
         </p>
+
+        <p class="inventory-weight">
+          Weight: ${weightText}
+        </p>
+
+        <div class="inventory-size-stock">
+          ${stockHTML || "No size stock configured"}
+        </div>
 
         <div class="product-price">
           ${priceHTML}
         </div>
 
         <div class="product-actions">
+
+          <button
+            class="btn-product-action btn-inventory-edit"
+            type="button"
+            data-action="edit"
+            data-id="${productId}"
+          >
+            <i class="fa-solid fa-pen"></i>
+            <span>Edit Product</span>
+          </button>
+
+          <button
+            class="btn-product-action btn-inventory-adjust"
+            type="button"
+            data-action="adjust"
+            data-id="${productId}"
+            ${sizes.length ? "" : "disabled"}
+          >
+            <i class="fa-solid fa-boxes-stacked"></i>
+            <span>Adjust Stock</span>
+          </button>
+
           <button
             class="btn-product-action btn-sale-product"
             type="button"
@@ -796,7 +950,9 @@ function displayProducts(products) {
             <i class="fa-solid fa-trash"></i>
             <span>Delete</span>
           </button>
+
         </div>
+
       </div>
     `;
 
@@ -806,82 +962,34 @@ function displayProducts(products) {
   container.appendChild(fragment);
 }
 
-// ======================================================
-// PRODUCT ACTION BUTTONS
-// ======================================================
 
-function setupProductActions() {
-  const container = document.getElementById(
-    "productsContainer"
-  );
-
-  if (!container) {
-    return;
-  }
-
-  container.addEventListener("click", async event => {
-    const button = event.target.closest("[data-action]");
-
-    if (
-      !button ||
-      !container.contains(button) ||
-      button.disabled
-    ) {
-      return;
-    }
-
-    const { action, id } = button.dataset;
-
-    if (!id || !["sale", "delete"].includes(action)) {
-      return;
-    }
-
-    button.disabled = true;
-
-    try {
-      if (action === "sale") {
-        await addSale(id);
-      } else {
-        await deleteProduct(id);
-      }
-    } finally {
-      button.disabled = false;
-    }
-  });
-}
-
-// ======================================================
-// FILTER PRODUCTS
+// 13. PRODUCT SEARCH AND FILTERS
 // ======================================================
 
 function filterProducts() {
-  if (!productsLoaded) {
-    return;
-  }
+  if (!productsLoaded) return;
 
   const searchValue = String(
     document.getElementById("productSearch")?.value || ""
-  )
-    .trim()
-    .toLowerCase();
+  ).trim().toLowerCase();
 
   const categoryValue = String(
     document.getElementById("productCategoryFilter")
       ?.value || "all"
-  )
-    .trim()
-    .toLowerCase();
+  ).trim().toLowerCase();
 
   const filteredProducts = allProducts.filter(product => {
-    const title = String(product.title || "").toLowerCase();
+    const title = String(
+      product.title || ""
+    ).toLowerCase();
 
     const description = String(
       product.description || ""
     ).toLowerCase();
 
-    const category = String(product.category || "")
-      .trim()
-      .toLowerCase();
+    const category = String(
+      product.category || ""
+    ).trim().toLowerCase();
 
     const matchesSearch =
       title.includes(searchValue) ||
@@ -898,44 +1006,75 @@ function filterProducts() {
 }
 
 function setupProductFilters() {
-  document.getElementById("productSearch")
+  document
+    .getElementById("productSearch")
     ?.addEventListener("input", filterProducts);
 
-  document.getElementById("productCategoryFilter")
+  document
+    .getElementById("productCategoryFilter")
     ?.addEventListener("change", filterProducts);
 }
 
+
+// 14. PRODUCT ACTION BUTTONS
 // ======================================================
-// GET SELECTED SIZES / COLORS
-// ======================================================
 
-function getSelectedSizes() {
-  return [
-    ...document.querySelectorAll(".sizeCheck:checked")
-  ].map(input => {
-    const sizeData = defaultSizes.find(
-      item => item.size === input.value
-    );
+function setupProductActions() {
+  const container = document.getElementById(
+    "productsContainer"
+  );
 
-    const qtyInput = document.querySelector(
-      `.sizeQtyInput[data-size="${input.value}"]`
-    );
+  if (!container) return;
 
-    return {
-      ...sizeData,
-      qty: Number(qtyInput?.value || 0)
-    };
+  container.addEventListener("click", async event => {
+    const button = event.target.closest("[data-action]");
+
+    if (
+      !button ||
+      !container.contains(button) ||
+      button.disabled
+    ) {
+      return;
+    }
+
+    const { action, id } = button.dataset;
+
+    if (
+      !id ||
+      !["sale", "delete", "edit", "adjust"].includes(action)
+    ) {
+      return;
+    }
+
+    button.disabled = true;
+
+    try {
+      switch (action) {
+        case "edit":
+          await editInventoryProduct(id);
+          break;
+
+        case "adjust":
+          await adjustInventoryStock(id);
+          break;
+
+        case "sale":
+          await addSale(id);
+          break;
+
+        case "delete":
+          await deleteProduct(id);
+          break;
+      }
+
+    } finally {
+      button.disabled = false;
+    }
   });
 }
 
-function getSelectedColors() {
-  return [
-    ...document.querySelectorAll(".colorCheck:checked")
-  ].map(input => input.value);
-}
 
-// ======================================================
-// IMAGE VALIDATION
+// 15. IMAGE VALIDATION
 // ======================================================
 
 function getImageValidationError(file) {
@@ -961,42 +1100,128 @@ function getImageValidationError(file) {
   return "";
 }
 
+
+// 16. IMAGE PREVIEW
 // ======================================================
-// SAVE PRODUCT
+
+function clearImagePreview() {
+  const previewImage =
+    document.getElementById("previewImage");
+
+  const uploadPlaceholder =
+    document.getElementById("uploadPlaceholder");
+
+  if (previewImage) {
+    previewImage.removeAttribute("src");
+    previewImage.style.display = "none";
+  }
+
+  if (uploadPlaceholder) {
+    uploadPlaceholder.style.display = "flex";
+  }
+}
+
+function setupImagePreview() {
+  const imageInput =
+    document.getElementById("productImage");
+
+  const previewImage =
+    document.getElementById("previewImage");
+
+  const uploadPlaceholder =
+    document.getElementById("uploadPlaceholder");
+
+  if (!imageInput || !previewImage) {
+    console.error("Image upload elements not found.");
+    return;
+  }
+
+  imageInput.addEventListener("change", async event => {
+    const file = event.target.files?.[0];
+
+    if (!file) {
+      clearImagePreview();
+      return;
+    }
+
+    const errorMessage = getImageValidationError(file);
+
+    if (errorMessage) {
+      imageInput.value = "";
+      clearImagePreview();
+
+      await showWarning("Invalid Image", errorMessage);
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = loadEvent => {
+      if (imageInput.files?.[0] !== file) return;
+
+      previewImage.src = loadEvent.target.result;
+      previewImage.style.display = "block";
+
+      if (uploadPlaceholder) {
+        uploadPlaceholder.style.display = "none";
+      }
+    };
+
+    reader.onerror = async () => {
+      if (imageInput.files?.[0] !== file) return;
+
+      imageInput.value = "";
+      clearImagePreview();
+
+      await showWarning(
+        "Image Error",
+        "The selected image could not be read."
+      );
+    };
+
+    reader.readAsDataURL(file);
+  });
+}
+
+
+// 17. ADD NEW PRODUCT
 // ======================================================
 
 async function saveProduct(event) {
   event.preventDefault();
 
-  if (savingProduct) {
-    return;
-  }
+  if (savingProduct) return;
 
-  const title = document.getElementById(
-    "productTitle"
-  )?.value.trim();
+  const title = document
+    .getElementById("productTitle")
+    ?.value.trim();
 
-  const priceValue = document.getElementById(
-    "productPrice"
-  )?.value.trim();
+  const priceValue = document
+    .getElementById("productPrice")
+    ?.value.trim();
 
   const price = Number(priceValue);
 
-  const category = document.getElementById(
-    "productCategory"
-  )?.value;
+  const category = document
+    .getElementById("productCategory")
+    ?.value;
 
-  const description = document.getElementById(
-    "productDescription"
-  )?.value.trim();
+  const description = document
+    .getElementById("productDescription")
+    ?.value.trim();
+
+  // TITLE VALIDATION
 
   if (!title) {
     await showWarning(
       "Missing Product Title",
       "Please enter the product title."
     );
+
     return;
   }
+
+  // PRICE VALIDATION
 
   if (
     !priceValue ||
@@ -1007,24 +1232,31 @@ async function saveProduct(event) {
       "Invalid Price",
       "Please enter a valid product price."
     );
+
     return;
   }
+
+  // CATEGORY VALIDATION
 
   if (!category) {
     await showWarning(
       "Missing Product Type",
       "Please select the product type."
     );
+
     return;
   }
 
+  // SIZE VALIDATION
+
   const selectedSizes = getSelectedSizes();
 
-  if (selectedSizes.length === 0) {
+  if (!selectedSizes.length) {
     await showWarning(
       "Missing Size",
       "Please select at least one available size."
     );
+
     return;
   }
 
@@ -1037,27 +1269,35 @@ async function saveProduct(event) {
       "Invalid Quantity",
       "Enter a whole-number quantity greater than 0 for every selected size."
     );
+
     return;
   }
 
+  // COLOR VALIDATION
+
   const selectedColors = getSelectedColors();
 
-  if (selectedColors.length === 0) {
+  if (!selectedColors.length) {
     await showWarning(
       "Missing Color",
       "Please select at least one available color."
     );
+
     return;
   }
+
+  // TOTAL STOCK
 
   const totalQuantity = selectedSizes.reduce(
     (total, item) => total + item.qty,
     0
   );
 
-  const image = document.getElementById(
-    "productImage"
-  )?.files?.[0];
+  // IMAGE VALIDATION
+
+  const image = document
+    .getElementById("productImage")
+    ?.files?.[0];
 
   const imageError = getImageValidationError(image);
 
@@ -1066,6 +1306,30 @@ async function saveProduct(event) {
     return;
   }
 
+  // WEIGHT VALIDATION
+
+  const weight = Number(
+    document.getElementById("productWeight")?.value
+  );
+
+  const weightGrams = Math.round(weight * 1000);
+
+  if (
+    !Number.isSafeInteger(weightGrams) ||
+    weightGrams < 1 ||
+    weightGrams > 33000 ||
+    Math.abs(weight * 1000 - weightGrams) > 0.000001
+  ) {
+    await showWarning(
+      "Invalid Weight",
+      "Enter 0.001 to 33 kg, with up to three decimal places."
+    );
+
+    return;
+  }
+
+  // FORM DATA
+
   const formData = new FormData();
 
   formData.append("title", title);
@@ -1073,13 +1337,13 @@ async function saveProduct(event) {
   formData.append("category", category);
   formData.append("description", description || "");
   formData.append("quantity", String(totalQuantity));
+  formData.append("weight_grams", String(weightGrams));
   formData.append("colors", JSON.stringify(selectedColors));
   formData.append("sizes", JSON.stringify(selectedSizes));
   formData.append("product_image", image);
 
-  const saveButton = document.getElementById(
-    "saveProductBtn"
-  );
+  const saveButton =
+    document.getElementById("saveProductBtn");
 
   const originalButtonHTML = saveButton?.innerHTML;
 
@@ -1088,6 +1352,7 @@ async function saveProduct(event) {
   try {
     if (saveButton) {
       saveButton.disabled = true;
+
       saveButton.innerHTML = `
         <i class="fa-solid fa-spinner fa-spin me-2"></i>
         Saving...
@@ -1118,9 +1383,8 @@ async function saveProduct(event) {
 
     resetProductForm();
 
-    const modalElement = document.getElementById(
-      "addProductModal"
-    );
+    const modalElement =
+      document.getElementById("addProductModal");
 
     if (
       modalElement &&
@@ -1134,6 +1398,7 @@ async function saveProduct(event) {
     }
 
     await loadProducts();
+
   } catch (error) {
     console.error("SAVE PRODUCT ERROR:", error);
 
@@ -1144,149 +1409,553 @@ async function saveProduct(event) {
       text: error.message || "Cannot save product.",
       confirmButtonText: "OK"
     });
+
   } finally {
     savingProduct = false;
 
     if (saveButton) {
       saveButton.disabled = false;
+
       saveButton.innerHTML =
         originalButtonHTML || "Save Product";
     }
   }
 }
 
-// ======================================================
-// RESET PRODUCT FORM
-// ======================================================
 
-function resetProductForm() {
-  document.getElementById("addProductForm")?.reset();
-
-  const imageInput = document.getElementById(
-    "productImage"
-  );
-
-  if (imageInput) {
-    imageInput.value = "";
-  }
-
-  clearImagePreview();
-  renderAvailabilityOptions();
-}
-
-// ======================================================
-// IMAGE PREVIEW
+// 18. EDIT PRODUCT
 // ======================================================
 
-function clearImagePreview() {
-  const previewImage = document.getElementById(
-    "previewImage"
+async function editInventoryProduct(id) {
+  const product = allProducts.find(
+    item => String(item.id) === String(id)
   );
 
-  const uploadPlaceholder = document.getElementById(
-    "uploadPlaceholder"
-  );
+  if (!product) return;
 
-  if (previewImage) {
-    previewImage.removeAttribute("src");
-    previewImage.style.display = "none";
+  const categories = [
+    "T-Shirt",
+    "Hoodie",
+    "Sweatshirt",
+    "Polo Shirt"
+  ];
+
+  if (
+    product.category &&
+    !categories.includes(product.category)
+  ) {
+    categories.push(product.category);
   }
 
-  if (uploadPlaceholder) {
-    uploadPlaceholder.style.display = "flex";
-  }
-}
+  let colors = product.colors;
 
-function setupImagePreview() {
-  const imageInput = document.getElementById(
-    "productImage"
-  );
-
-  const previewImage = document.getElementById(
-    "previewImage"
-  );
-
-  const uploadPlaceholder = document.getElementById(
-    "uploadPlaceholder"
-  );
-
-  if (!imageInput || !previewImage) {
-    console.error("Image upload elements not found.");
-    return;
-  }
-
-  imageInput.addEventListener("change", async event => {
-    const file = event.target.files?.[0];
-
-    if (!file) {
-      clearImagePreview();
-      return;
+  try {
+    if (typeof colors === "string") {
+      colors = JSON.parse(colors);
     }
+  } catch {
+    colors = [];
+  }
 
-    const errorMessage = getImageValidationError(file);
+  if (!Array.isArray(colors)) {
+    colors = [];
+  }
 
-    if (errorMessage) {
-      imageInput.value = "";
-      clearImagePreview();
+  const options = [
+    ...new Set([
+      ...defaultColors,
+      ...colors.filter(color => typeof color === "string")
+    ])
+  ];
 
-      await showWarning("Invalid Image", errorMessage);
-      return;
-    }
+  const weight =
+    Number(product.weight_grams) > 0
+      ? (Number(product.weight_grams) / 1000).toFixed(3)
+      : "";
 
-    const reader = new FileReader();
+  const categoryOptions = categories.map(category => `
+    <option
+      ${category === product.category ? "selected" : ""}
+    >
+      ${escapeHTML(category)}
+    </option>
+  `).join("");
 
-    reader.onload = loadEvent => {
-      // Ignore an older read if the selected file changed.
-      if (imageInput.files?.[0] !== file) {
-        return;
-      }
+  const colorOptions = options.map(color => `
+    <label>
+      <input
+        type="checkbox"
+        name="jcnEditColor"
+        value="${escapeHTML(color)}"
+        ${colors.includes(color) ? "checked" : ""}
+      >
 
-      previewImage.src = loadEvent.target.result;
-      previewImage.style.display = "block";
+      ${escapeHTML(color)}
+    </label>
+  `).join("");
 
-      if (uploadPlaceholder) {
-        uploadPlaceholder.style.display = "none";
-      }
-    };
+  const result = await Swal.fire({
+    ...ALERT_THEME,
 
-    reader.onerror = async () => {
-      if (imageInput.files?.[0] !== file) {
-        return;
-      }
+    title: "Edit Product",
+    showCancelButton: true,
+    confirmButtonText: "Save changes",
+    showLoaderOnConfirm: true,
 
-      imageInput.value = "";
-      clearImagePreview();
+    allowOutsideClick: () => !Swal.isLoading(),
+    allowEscapeKey: () => !Swal.isLoading(),
 
-      await showWarning(
-        "Image Error",
-        "The selected image could not be read."
+    html: `
+      <div class="inventory-edit-fields">
+
+        <label for="jcnEditTitle">
+          Product Title
+        </label>
+
+        <input
+          id="jcnEditTitle"
+          class="form-control custom-input"
+          value="${escapeHTML(product.title)}"
+          maxlength="200"
+        >
+
+        <label for="jcnEditPrice">
+          Price (PHP)
+        </label>
+
+        <input
+          id="jcnEditPrice"
+          class="form-control custom-input"
+          type="number"
+          min="0.01"
+          step="0.01"
+          value="${escapeHTML(product.price)}"
+        >
+
+        <label for="jcnEditCategory">
+          Category
+        </label>
+
+        <select
+          id="jcnEditCategory"
+          class="form-select custom-input"
+        >
+          ${categoryOptions}
+        </select>
+
+        <label for="jcnEditDescription">
+          Description
+        </label>
+
+        <textarea
+          id="jcnEditDescription"
+          class="form-control custom-input"
+          rows="3"
+        >${escapeHTML(product.description)}</textarea>
+
+        <label for="jcnEditWeight">
+          Weight per piece (kg)
+        </label>
+
+        <input
+          id="jcnEditWeight"
+          class="form-control custom-input"
+          type="number"
+          min="0.001"
+          max="33"
+          step="0.001"
+          value="${weight}"
+        >
+
+        <label>Available Colors</label>
+
+        <div class="inventory-edit-colors">
+          ${colorOptions}
+        </div>
+
+        <label for="jcnEditImage">
+          Replace Image (Optional)
+        </label>
+
+        <input
+          type="file"
+          id="jcnEditImage"
+          class="form-control custom-input"
+          accept="image/png,image/jpeg,image/webp"
+        >
+
+        <small>
+          Use Adjust Stock to change quantities without
+          overwriting stock history.
+        </small>
+
+      </div>
+    `,
+
+    preConfirm: async () => {
+      const popup = Swal.getPopup();
+
+      const getElement = id =>
+        popup.querySelector(`#${id}`);
+
+      const title =
+        getElement("jcnEditTitle").value.trim();
+
+      const price = Number(
+        getElement("jcnEditPrice").value
       );
-    };
 
-    reader.readAsDataURL(file);
+      const category =
+        getElement("jcnEditCategory").value;
+
+      const description =
+        getElement("jcnEditDescription").value;
+
+      const kg = Number(
+        getElement("jcnEditWeight").value
+      );
+
+      const grams = Math.round(kg * 1000);
+
+      const selected = [
+        ...popup.querySelectorAll(
+          '[name="jcnEditColor"]:checked'
+        )
+      ].map(color => color.value);
+
+      if (
+        !title ||
+        !category ||
+        !Number.isFinite(price) ||
+        price <= 0 ||
+        !Number.isSafeInteger(grams) ||
+        grams < 1 ||
+        grams > 33000 ||
+        Math.abs(kg * 1000 - grams) > 0.000001 ||
+        !selected.length
+      ) {
+        return Swal.showValidationMessage(
+          "Complete title, price, weight and colors."
+        );
+      }
+
+      const image =
+        getElement("jcnEditImage").files[0];
+
+      if (image) {
+        const error = getImageValidationError(image);
+
+        if (error) {
+          return Swal.showValidationMessage(
+            escapeHTML(error)
+          );
+        }
+      }
+
+      const body = new FormData();
+
+      const fields = {
+        title,
+        price,
+        category,
+        description,
+        weight_grams: grams,
+        colors: JSON.stringify(selected)
+      };
+
+      for (const [key, value] of Object.entries(fields)) {
+        body.append(key, String(value));
+      }
+
+      if (image) {
+        body.append("product_image", image);
+      }
+
+      try {
+        return await inventoryWrite(
+          `${PRODUCTS_API}/${encodeURIComponent(id)}`,
+          "PATCH",
+          body
+        );
+
+      } catch (error) {
+        Swal.showValidationMessage(
+          escapeHTML(error.message)
+        );
+      }
+    }
   });
+
+  if (result.isConfirmed && result.value?.success) {
+    await loadProducts();
+
+    await Swal.fire({
+      ...ALERT_THEME,
+      icon: "success",
+      title: "Product updated"
+    });
+  }
 }
 
+
+// 19. ADJUST STOCK
 // ======================================================
-// ADD SALE
+
+async function adjustInventoryStock(id) {
+  const product = allProducts.find(
+    item => String(item.id) === String(id)
+  );
+
+  if (!product) return;
+
+  const sizes = inventorySizes(product);
+
+  if (!sizes.length) {
+    return showWarning(
+      "No sizes",
+      "This product has no configured sizes."
+    );
+  }
+
+  const sizeOptions = sizes.map((size, index) => `
+    <option value="${index}">
+      ${escapeHTML(size.size)} (${size.qty} available)
+    </option>
+  `).join("");
+
+  const result = await Swal.fire({
+    ...ALERT_THEME,
+
+    title: "Adjust Stock",
+
+    html: `
+      <p class="text-secondary">
+        ${escapeHTML(product.title)}
+        · Stock is tracked per size, not per color.
+      </p>
+
+      <div class="inventory-edit-fields">
+
+        <label for="jcnAdjustSize">
+          Size
+        </label>
+
+        <select
+          id="jcnAdjustSize"
+          class="form-select custom-input"
+        >
+          ${sizeOptions}
+        </select>
+
+        <label for="jcnAdjustMode">
+          Movement
+        </label>
+
+        <select
+          id="jcnAdjustMode"
+          class="form-select custom-input"
+        >
+          <option value="add">Stock In</option>
+          <option value="remove">Stock Out</option>
+          <option value="set">Physical Count</option>
+        </select>
+
+        <label for="jcnAdjustAmount">
+          Quantity
+        </label>
+
+        <input
+          id="jcnAdjustAmount"
+          class="form-control custom-input"
+          type="number"
+          min="1"
+          max="1000000"
+          step="1"
+          value="1"
+        >
+
+        <label for="jcnAdjustReason">
+          Reason
+        </label>
+
+        <textarea
+          id="jcnAdjustReason"
+          class="form-control custom-input"
+          maxlength="300"
+          rows="2"
+          required
+        ></textarea>
+
+        <p
+          id="jcnAdjustPreview"
+          aria-live="polite"
+        ></p>
+
+      </div>
+    `,
+
+    showCancelButton: true,
+    confirmButtonText: "Save adjustment",
+    showLoaderOnConfirm: true,
+
+    allowOutsideClick: () => !Swal.isLoading(),
+    allowEscapeKey: () => !Swal.isLoading(),
+
+    // LIVE STOCK PREVIEW
+
+    didOpen: () => {
+      const popup = Swal.getPopup();
+
+      const getElement = id =>
+        popup.querySelector(`#${id}`);
+
+      const refresh = () => {
+        const size = sizes[
+          Number(getElement("jcnAdjustSize").value)
+        ];
+
+        const mode =
+          getElement("jcnAdjustMode").value;
+
+        const amount = Number(
+          getElement("jcnAdjustAmount").value
+        );
+
+        getElement("jcnAdjustAmount").min =
+          mode === "set" ? "0" : "1";
+
+        const after =
+          mode === "set"
+            ? amount
+            : size.qty + (
+              mode === "add" ? amount : -amount
+            );
+
+        getElement("jcnAdjustPreview").textContent =
+          `Current: ${size.qty} • After: ${after}`;
+      };
+
+      [
+        "jcnAdjustSize",
+        "jcnAdjustMode",
+        "jcnAdjustAmount"
+      ].forEach(id => {
+        getElement(id).addEventListener("input", refresh);
+      });
+
+      refresh();
+    },
+
+    // VALIDATE AND SAVE ADJUSTMENT
+
+    preConfirm: async () => {
+      const popup = Swal.getPopup();
+
+      const getValue = id =>
+        popup.querySelector(`#${id}`).value;
+
+      const size = sizes[
+        Number(getValue("jcnAdjustSize"))
+      ];
+
+      const mode = getValue("jcnAdjustMode");
+      const raw = getValue("jcnAdjustAmount");
+      const amount = Number(raw);
+
+      const reason = getValue(
+        "jcnAdjustReason"
+      ).trim();
+
+      if (
+        !size ||
+        !raw ||
+        !Number.isSafeInteger(amount) ||
+        amount < 0 ||
+        amount > 1000000 ||
+        (mode !== "set" && amount === 0) ||
+        !reason ||
+        reason.length > 300
+      ) {
+        return Swal.showValidationMessage(
+          "Enter a valid quantity and reason."
+        );
+      }
+
+      const after =
+        mode === "set"
+          ? amount
+          : size.qty + (
+            mode === "add" ? amount : -amount
+          );
+
+      if (
+        after < 0 ||
+        after > 2147483647 ||
+        after === size.qty
+      ) {
+        return Swal.showValidationMessage(
+          "Invalid or unchanged stock quantity."
+        );
+      }
+
+      try {
+        return await inventoryWrite(
+          `${API_BASE_URL}/api/inventory/products/${encodeURIComponent(id)}/adjust`,
+          "POST",
+          {
+            size: size.size,
+            mode,
+            amount,
+            expected: size.qty,
+            reason
+          }
+        );
+
+      } catch (error) {
+        Swal.showValidationMessage(
+          escapeHTML(error.message) +
+          " Close and refresh if stock has changed."
+        );
+      }
+    }
+  });
+
+  if (result.isConfirmed && result.value?.success) {
+    await loadProducts();
+
+    await Swal.fire({
+      ...ALERT_THEME,
+      icon: "success",
+      title: "Stock and history saved"
+    });
+  }
+}
+
+
+// 20. ADD SALE DISCOUNT
 // ======================================================
 
 async function addSale(id) {
   const sale = await Swal.fire({
     ...ALERT_THEME,
+
     icon: "question",
     title: "Add Sale Discount",
     text: "Enter the discount percentage.",
+
     input: "number",
     inputPlaceholder: "Example: 10",
+
     inputAttributes: {
       min: "1",
       max: "100",
       step: "1"
     },
+
     showCancelButton: true,
     confirmButtonText: "Next",
     cancelButtonText: "Cancel",
+
     inputValidator: value => {
       const percent = Number(value);
 
@@ -1303,24 +1972,27 @@ async function addSale(id) {
     }
   });
 
-  if (!sale.isConfirmed) {
-    return;
-  }
+  if (!sale.isConfirmed) return;
 
   const salePercent = Number(sale.value);
 
   const saleEnd = await Swal.fire({
     ...ALERT_THEME,
+
     icon: "question",
     title: "Sale End Date",
     text: "Choose the sale's final date.",
+
     input: "date",
+
     inputAttributes: {
       min: getTodayDate()
     },
+
     showCancelButton: true,
     confirmButtonText: "Save Sale",
     cancelButtonText: "Cancel",
+
     inputValidator: value => {
       if (!isValidDateOnly(value)) {
         return "Please choose a valid sale end date.";
@@ -1334,12 +2006,8 @@ async function addSale(id) {
     }
   });
 
-  if (!saleEnd.isConfirmed) {
-    return;
-  }
+  if (!saleEnd.isConfirmed) return;
 
-  // Keep the existing API payload format.
-  // The backend must preserve the intended end-date rule.
   if (
     !isValidDateOnly(saleEnd.value) ||
     saleEnd.value < getTodayDate()
@@ -1348,6 +2016,7 @@ async function addSale(id) {
       "Unavailable Date",
       "Please choose today or a future date."
     );
+
     return;
   }
 
@@ -1356,10 +2025,12 @@ async function addSale(id) {
       `${PRODUCTS_API}/${encodeURIComponent(id)}/sale`,
       {
         method: "PATCH",
+
         headers: {
           "Content-Type": "application/json",
           ...getAuthHeaders()
         },
+
         body: JSON.stringify({
           sale_percent: salePercent,
           sale_end: saleEnd.value
@@ -1383,6 +2054,7 @@ async function addSale(id) {
     });
 
     await loadProducts();
+
   } catch (error) {
     console.error("ADD SALE ERROR:", error);
 
@@ -1395,27 +2067,29 @@ async function addSale(id) {
   }
 }
 
-// ======================================================
-// DELETE PRODUCT
+
+// 21. DELETE PRODUCT
 // ======================================================
 
 async function deleteProduct(id) {
   const result = await Swal.fire({
     ...ALERT_THEME,
+
     icon: "warning",
     title: "Delete Product?",
     text: "This product will be permanently deleted.",
+
     showCancelButton: true,
     confirmButtonText: "Delete Product",
     cancelButtonText: "Cancel",
+
     reverseButtons: true,
+
     confirmButtonColor: "#dc3545",
     cancelButtonColor: "#6c757d"
   });
 
-  if (!result.isConfirmed) {
-    return;
-  }
+  if (!result.isConfirmed) return;
 
   try {
     const response = await fetch(
@@ -1442,6 +2116,7 @@ async function deleteProduct(id) {
     });
 
     await loadProducts();
+
   } catch (error) {
     console.error("DELETE PRODUCT ERROR:", error);
 
@@ -1456,30 +2131,72 @@ async function deleteProduct(id) {
   }
 }
 
+
+// 22. PRODUCT FORM RESET
 // ======================================================
-// INVENTORY LOGOUT
+
+function resetProductForm() {
+  document
+    .getElementById("addProductForm")
+    ?.reset();
+
+  const imageInput =
+    document.getElementById("productImage");
+
+  if (imageInput) {
+    imageInput.value = "";
+  }
+
+  clearImagePreview();
+  renderAvailabilityOptions();
+}
+
+function setupModalReset() {
+  const modalElement =
+    document.getElementById("addProductModal");
+
+  modalElement?.addEventListener(
+    "hidden.bs.modal",
+    resetProductForm
+  );
+}
+
+function setupModalScroll() {
+  const modalElement =
+    document.getElementById("addProductModal");
+
+  modalElement?.addEventListener(
+    "shown.bs.modal",
+    () => {
+      const modalBody =
+        modalElement.querySelector(".modal-body");
+
+      if (modalBody) {
+        modalBody.scrollTop = 0;
+      }
+    }
+  );
+}
+
+
+// 23. INVENTORY LOGOUT
 // ======================================================
 
 function setupInventoryLogout() {
-  const logoutButton = document.getElementById(
-    "inventoryLogoutBtn"
-  );
+  const logoutButton =
+    document.getElementById("inventoryLogoutBtn");
 
-  const logoutModal = document.getElementById(
-    "inventoryLogoutModal"
-  );
+  const logoutModal =
+    document.getElementById("inventoryLogoutModal");
 
-  const confirmLogout = document.getElementById(
-    "inventoryConfirmLogout"
-  );
+  const confirmLogout =
+    document.getElementById("inventoryConfirmLogout");
 
-  const cancelLogout = document.getElementById(
-    "inventoryCancelLogout"
-  );
+  const cancelLogout =
+    document.getElementById("inventoryCancelLogout");
 
-  const backdrop = logoutModal?.querySelector(
-    ".logout-backdrop"
-  );
+  const backdrop =
+    logoutModal?.querySelector(".logout-backdrop");
 
   logoutButton?.addEventListener("click", event => {
     event.preventDefault();
@@ -1505,80 +2222,32 @@ function setupInventoryLogout() {
   });
 }
 
-// ======================================================
-// RESET FORM WHEN MODAL CLOSES
-// ======================================================
 
-function setupModalReset() {
-  const modalElement = document.getElementById(
-    "addProductModal"
-  );
-
-  modalElement?.addEventListener(
-    "hidden.bs.modal",
-    resetProductForm
-  );
-}
-
-// ======================================================
-// RESET SCROLL WHEN MODAL OPENS
-// ======================================================
-
-function setupModalScroll() {
-  const modalElement = document.getElementById(
-    "addProductModal"
-  );
-
-  modalElement?.addEventListener(
-    "shown.bs.modal",
-    () => {
-      const modalBody = modalElement.querySelector(
-        ".modal-body"
-      );
-
-      if (modalBody) {
-        modalBody.scrollTop = 0;
-      }
-    }
-  );
-}
-
-// ======================================================
-// SWEETALERT WARNING
-// ======================================================
-
-function showWarning(title, message) {
-  return Swal.fire({
-    ...ALERT_THEME,
-    icon: "warning",
-    title,
-    text: message,
-    confirmButtonText: "OK"
-  });
-}
-
-// ======================================================
-// INITIALIZE INVENTORY PRODUCT PAGE
+// 24. PAGE INITIALIZATION
 // ======================================================
 
 document.addEventListener("DOMContentLoaded", () => {
   console.log("JCN Inventory Product JS loaded.");
 
-  if (!checkInventorySession()) {
-    return;
-  }
+  if (!checkInventorySession()) return;
+
+  // PRODUCT SETUP
 
   renderAvailabilityOptions();
   setupProductActions();
   setupProductFilters();
   setupImagePreview();
+
+  // MODAL AND LOGOUT SETUP
+
   setupInventoryLogout();
   setupModalReset();
   setupModalScroll();
 
-  const addProductForm = document.getElementById(
-    "addProductForm"
-  );
+  // ADD PRODUCT FORM
+
+  const addProductForm =
+    document.getElementById("addProductForm");
 
   if (addProductForm) {
     addProductForm.addEventListener(
@@ -1588,6 +2257,8 @@ document.addEventListener("DOMContentLoaded", () => {
   } else {
     console.error("addProductForm not found.");
   }
+
+  // INITIAL DATA
 
   loadProducts();
   startSaleExpiryWatcher();

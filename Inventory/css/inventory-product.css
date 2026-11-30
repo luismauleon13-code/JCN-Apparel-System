@@ -2397,3 +2397,6 @@ a {
 
 }
 
+
+/* Merged stock management */
+.inventory-size-stock{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px}.size-stock{padding:4px 7px;border:1px solid #333;border-radius:6px;font-size:11px;font-weight:700}.stock-empty{color:#ff9292;background:#32191c}.stock-low{color:#f4c542;background:#302810}.stock-ok{color:#85d6a6;background:#14271d}.inventory-weight{font-size:12px;color:#b8bec8}.btn-inventory-adjust{background:var(--gold);color:#111;border:1px solid var(--gold)}.btn-inventory-edit{background:transparent;color:var(--gold);border:1px solid var(--gold)}.inventory-edit-fields{text-align:left;display:grid;gap:8px}.inventory-edit-fields label{color:#ddd;font-size:13px}.inventory-edit-fields .custom-input{background:#101010;color:#fff;border-color:#444}.inventory-edit-colors{display:grid;grid-template-columns:1fr 1fr;gap:6px}.inventory-edit-colors input{accent-color:var(--gold)}.inventory-edit-fields small{color:#b8bec8}.inventory-edit-fields p{margin:8px 0;color:var(--gold)}

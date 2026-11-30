@@ -4900,6 +4900,19 @@ async function addProduct(req, res) {
       sizes
     } = req.body || {};
 
+    const weightGrams = Number(req.body?.weight_grams);
+
+if (
+  !Number.isSafeInteger(weightGrams) ||
+  weightGrams < 1 ||
+  weightGrams > 33000
+) {
+  return res.status(400).json({
+    success: false,
+    message: "Weight must be 1 to 33000 grams."
+  });
+}
+
     const cleanTitle = String(title || "").trim();
     const cleanCategory = String(category || "").trim();
     const cleanPrice = Number(price);
@@ -4923,6 +4936,7 @@ async function addProduct(req, res) {
           title: cleanTitle,
           description: String(description || "").trim(),
           price: cleanPrice,
+          weight_grams: weightGrams,
           category: cleanCategory,
           quantity: totalQuantity,
           product_image: imageUrl,
@@ -4962,6 +4976,25 @@ async function updateProductDetails(req, res) {
     const { id } = req.params;
     const body = req.body || {};
     const updates = {};
+
+    if (body.weight_grams !== undefined) {
+
+  const weightGrams = Number(body.weight_grams);
+
+  if (
+    !Number.isSafeInteger(weightGrams) ||
+    weightGrams < 1 ||
+    weightGrams > 33000
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Weight must be 1 to 33000 grams."
+    });
+  }
+
+  updates.weight_grams = weightGrams;
+
+}
 
     if (body.title !== undefined) {
       updates.title = String(body.title || "").trim();
