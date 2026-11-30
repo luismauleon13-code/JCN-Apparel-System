@@ -1,4 +1,3 @@
-
 const fs = require("fs");
 const path = require("path");
 
@@ -23,7 +22,8 @@ const folders = [
   "customer",
   "graphic-designer",
   "Inventory",
-  "staff"
+  "staff",
+  "shared"
 ];
 
 
@@ -40,7 +40,7 @@ const files = [
 
   // CUSTOMER REGISTRATION
   "user-register.html",
-   "register.css",
+  "register.css",
   "register.js",
 
   // EMAIL VERIFICATION
