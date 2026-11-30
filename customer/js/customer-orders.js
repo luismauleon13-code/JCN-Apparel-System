@@ -217,14 +217,26 @@ async function loadOrders() {
     }
 
     allOrders = (data.orders || [])
-      .filter(order => {
-        return String(order.user_id) === String(customer.id);
-      })
-      .sort((a, b) => {
-        return new Date(b.created_at) - new Date(a.created_at);
-      });
+  .filter(order => {
+    return String(order.user_id) === String(customer.id);
+  })
+  .sort((a, b) => {
+    return new Date(b.created_at) - new Date(a.created_at);
+  });
 
-    displayOrders();
+// RECOVER VERIFIED PAYPAL CART CLEANUP
+
+for (const order of allOrders) {
+
+  if (isVerifiedPaid(order)) {
+
+    await removeVerifiedPayPalCartItems(order);
+
+  }
+
+}
+
+displayOrders();
 
     if (selectedOrderId) {
       const selected = getSelectedOrder();
@@ -1008,25 +1020,373 @@ function isVerifiedPaid(order) {
     order.payment_status === "Paid" && Boolean(order.paypal_capture_id) && !isCancelledOrder(order);
 }
 
-function clearVerifiedAttempt(order) {
-  if (!isVerifiedPaid(order)) return;
+/* ============================================
+   REMOVE VERIFIED PAYPAL PURCHASED ITEMS
+============================================ */
+
+async function removeVerifiedPayPalCartItems(order) {
+
+  // 01. VERIFY PAYMENT
+
+  if (!isVerifiedPaid(order)) return false;
+
   const customer = getCurrentCustomer();
-  const key = `jcnPendingPayPal_${customer.id}`;
+
+  if (
+    !customer.id ||
+    String(order.user_id) !== String(customer.id) ||
+    !order.checkout_request_id
+  ) {
+    return false;
+  }
+
+  // 02. CUSTOMER-SPECIFIC STORAGE
+
+  const snapshotKey =
+    `jcnPayPalCart_${customer.id}_${order.checkout_request_id}`;
+
+  const cartKey =
+    `customerCart_${customer.id}`;
+
+  const processedKey =
+    `jcnPayPalCartProcessed_${customer.id}_${order.id}`;
+
+  function processCart() {
+
+    try {
+
+      // PREVENT REPEATED CART REMOVAL
+
+      if (localStorage.getItem(processedKey)) {
+        return false;
+      }
+
+      const snapshot = JSON.parse(
+        localStorage.getItem(snapshotKey) || "null"
+      );
+
+      if (
+        !snapshot ||
+        String(snapshot.customer_id) !== String(customer.id) ||
+        String(snapshot.request_id) !== String(order.checkout_request_id) ||
+        snapshot.source !== "cart" ||
+        !Array.isArray(snapshot.items) ||
+        !snapshot.items.length
+      ) {
+        return false;
+      }
+
+      // 03. VERIFY ACTUAL ORDER ITEMS
+
+      let orderItems = order.inventory_items;
+
+      if (typeof orderItems === "string") {
+        orderItems = JSON.parse(orderItems);
+      }
+
+      if (
+        !Array.isArray(orderItems) ||
+        !orderItems.length
+      ) {
+        return false;
+      }
+
+      function getItemKey(item) {
+        return item.cartKey ||
+          `${item.product_id || item.id}-${item.size}-${item.color}`;
+      }
+
+      function getItemSignature(items) {
+
+        const quantities = new Map();
+
+        for (const item of items) {
+
+          const quantity = Number(
+            item.quantity || item.qty || 1
+          );
+
+          if (
+            !Number.isSafeInteger(quantity) ||
+            quantity < 1
+          ) {
+            throw new Error("Invalid purchased quantity.");
+          }
+
+          const key = JSON.stringify([
+            String(item.product_id || item.id),
+            String(item.size || ""),
+            String(item.color || ""),
+            String(getItemKey(item))
+          ]);
+
+          quantities.set(
+            key,
+            (quantities.get(key) || 0) + quantity
+          );
+
+        }
+
+        return JSON.stringify(
+          [...quantities.entries()].sort(
+            ([a], [b]) => a.localeCompare(b)
+          )
+        );
+
+      }
+
+      if (
+        getItemSignature(snapshot.items) !==
+        getItemSignature(orderItems)
+      ) {
+        console.warn(
+          "PayPal cart snapshot does not match order."
+        );
+
+        return false;
+      }
+
+      // 04. LOAD CUSTOMER CART
+
+      const customerCart = JSON.parse(
+        localStorage.getItem(cartKey) || "[]"
+      );
+
+      if (!Array.isArray(customerCart)) {
+        return false;
+      }
+
+      const purchasedQuantities = new Map();
+
+      snapshot.items.forEach(item => {
+
+        const key = getItemKey(item);
+
+        const quantity = Number(item.quantity);
+
+        purchasedQuantities.set(
+          key,
+          (purchasedQuantities.get(key) || 0) +
+          quantity
+        );
+
+      });
+
+      // 05. REMOVE PURCHASED QUANTITIES ONLY
+
+      const remainingCart = [];
+
+      customerCart.forEach(item => {
+
+        const key = getItemKey(item);
+
+        const purchased =
+          purchasedQuantities.get(key) || 0;
+
+        const quantity = Number(item.quantity || 1);
+
+        if (
+          !Number.isSafeInteger(quantity) ||
+          quantity < 1
+        ) {
+          remainingCart.push(item);
+          return;
+        }
+
+        const removed =
+          Math.min(quantity, purchased);
+
+        const remaining =
+          quantity - removed;
+
+        purchasedQuantities.set(
+          key,
+          purchased - removed
+        );
+
+        if (remaining > 0) {
+
+          remainingCart.push({
+            ...item,
+            quantity: remaining
+          });
+
+        }
+
+      });
+
+      // 06. SAVE UPDATED CART
+
+      // Mark first to avoid subtracting twice if cleanup
+      // is interrupted. Roll back marker if saving fails.
+
+      localStorage.setItem(
+        processedKey,
+        new Date().toISOString()
+      );
+
+      try {
+
+        localStorage.setItem(
+          cartKey,
+          JSON.stringify(remainingCart)
+        );
+
+      } catch (error) {
+
+        localStorage.removeItem(processedKey);
+        throw error;
+
+      }
+
+      // 07. CLEAR COMPLETED SNAPSHOT
+
+      localStorage.removeItem(snapshotKey);
+
+      // ONLY CLEAR THE MATCHING CHECKOUT SESSION
+
+      const sessionKey =
+        `checkoutSession_${customer.id}`;
+
+      const session = JSON.parse(
+        sessionStorage.getItem(sessionKey) || "null"
+      );
+
+      if (
+        session?.source === "cart" &&
+        session?.payment_method === "PayPal" &&
+        Array.isArray(session.items) &&
+        getItemSignature(session.items) ===
+          getItemSignature(snapshot.items)
+      ) {
+
+        const direct = JSON.parse(
+          sessionStorage.getItem(
+            `jcnDirectPayPal_${customer.id}`
+          ) || "null"
+        );
+
+        if (
+          direct?.requestId === order.checkout_request_id
+        ) {
+          sessionStorage.removeItem(sessionKey);
+        }
+
+      }
+
+      console.log(
+        "Verified PayPal purchased items removed:",
+        order.order_number
+      );
+
+      return true;
+
+    } catch (error) {
+
+      console.error(
+        "PAYPAL CART CLEANUP ERROR:",
+        error.message
+      );
+
+      return false;
+
+    }
+
+  }
+
+  // PREVENT SIMULTANEOUS CLEANUP IN SUPPORTED BROWSERS
+
+  if (navigator.locks?.request) {
+
+    return navigator.locks.request(
+      `jcn-paypal-cart-${customer.id}`,
+      processCart
+    );
+
+  }
+
+  return processCart();
+
+}
+
+/* ============================================
+   CLEAR VERIFIED PAYPAL PAYMENT REFERENCES
+============================================ */
+
+async function clearVerifiedAttempt(order) {
+
+  if (!isVerifiedPaid(order)) return;
+
+  const customer = getCurrentCustomer();
+
+  if (
+    !customer.id ||
+    String(order.user_id) !== String(customer.id)
+  ) {
+    return;
+  }
+
+  // REMOVE PURCHASED CART ITEMS FIRST
+
+  await removeVerifiedPayPalCartItems(order);
+
+  // CLEAR EXISTING PAYMENT REFERENCES
+
+  const key =
+    `jcnPendingPayPal_${customer.id}`;
+
   try {
-    const directKey = `jcnDirectPayPal_${customer.id}`;
-    const direct = JSON.parse(sessionStorage.getItem(directKey) || "null");
-    if (order.checkout_request_id && direct?.requestId === order.checkout_request_id) {
+
+    const directKey =
+      `jcnDirectPayPal_${customer.id}`;
+
+    const direct = JSON.parse(
+      sessionStorage.getItem(directKey) || "null"
+    );
+
+    if (
+      order.checkout_request_id &&
+      direct?.requestId === order.checkout_request_id
+    ) {
+
       sessionStorage.removeItem(directKey);
+
     }
-    const saved = JSON.parse(localStorage.getItem(key) || "null");
-    if (String(saved?.orderId) === String(order.id)) localStorage.removeItem(key);
-    if (localStorage.getItem("lastOrderId") === String(order.id)) {
+
+    const saved = JSON.parse(
+      localStorage.getItem(key) || "null"
+    );
+
+    if (
+      String(saved?.orderId) === String(order.id)
+    ) {
+
+      localStorage.removeItem(key);
+
+    }
+
+    if (
+      localStorage.getItem("lastOrderId") ===
+      String(order.id)
+    ) {
+
       localStorage.removeItem("lastOrderId");
+
       localStorage.removeItem("lastOrderNumber");
+
       localStorage.removeItem("paypalOrderId");
+
     }
-  } catch (error) { console.warn("Payment reference cleanup:", error.message); }
-  // No cart deletion: the checkout does not save an order-linked cart snapshot.
+
+  } catch (error) {
+
+    console.warn(
+      "Payment reference cleanup:",
+      error.message
+    );
+
+  }
+
 }
 
 async function handlePaymentReturn() {
@@ -1038,7 +1398,7 @@ async function handlePaymentReturn() {
     if (!id) throw new Error("Payment needs review. Check My Orders and PayPal activity before paying again.");
     const order = await fetchFreshPaymentOrder(id);
     if (!isVerifiedPaid(order)) throw new Error("Payment is not yet confirmed in JCN. Do not pay again until reviewed.");
-    clearVerifiedAttempt(order);
+    await clearVerifiedAttempt(order);
     await loadOrders();
     selectOrder(order.id);
     await Swal.fire({ icon: "success", title: "Payment Verified", text: `Payment recorded for ${order.order_number || order.id}.`, confirmButtonText: "OK", customClass: { popup: "jcn-popup", confirmButton: "jcn-confirm-btn" }, buttonsStyling: false });
@@ -1054,7 +1414,7 @@ async function verifyExistingPayment(orderId) {
   paymentBusy = true;
   try {
     const order = await fetchFreshPaymentOrder(orderId);
-    if (isVerifiedPaid(order)) { clearVerifiedAttempt(order); showSuccess("Payment already verified."); await loadOrders(); return; }
+    if (isVerifiedPaid(order)) { await clearVerifiedAttempt(order); showSuccess("Payment already verified."); await loadOrders(); return; }
     if (!isWaitingPayment(order) || !order.paypal_order_id) throw new Error("Payment needs manual review. Contact JCN support.");
     const result = await Swal.fire({ icon: "question", title: "Verify Existing PayPal Payment", text: "Check the existing transaction. If already approved for the full amount, the server may complete its capture. No new PayPal order will be created.", showCancelButton: true, confirmButtonText: "Verify Existing Payment", cancelButtonText: "Cancel" });
     if (!result.isConfirmed) return;
@@ -1063,7 +1423,7 @@ async function verifyExistingPayment(orderId) {
     if (!response.ok || !data.success) throw new Error(data.message || "Payment needs review. Do not pay again.");
     const updated = await fetchFreshPaymentOrder(order.id);
     if (!isVerifiedPaid(updated)) throw new Error("Payment is not yet confirmed. Contact JCN support.");
-    clearVerifiedAttempt(updated);
+    await clearVerifiedAttempt(updated);
     await loadOrders();
     showSuccess("Payment verified successfully.");
   } catch (error) { await showError(error.message); }
@@ -1075,7 +1435,7 @@ async function continueToPay(orderId) {
   paymentBusy = true;
   try {
     const order = await fetchFreshPaymentOrder(orderId);
-    if (isVerifiedPaid(order)) { clearVerifiedAttempt(order); await loadOrders(); showSuccess("Payment already verified."); return; }
+    if (isVerifiedPaid(order)) { await clearVerifiedAttempt(order); await loadOrders(); showSuccess("Payment already verified."); return; }
     if (!isWaitingPayment(order)) throw new Error("This order is not awaiting PayPal payment.");
     if (order.paypal_order_id || order.paypal_capture_id) throw new Error("Existing payment attempt. Refresh My Orders and use Verify Existing Payment.");
     const result = await Swal.fire({ icon: "question", title: "Continue to PayPal", text: `Pay ${formatCurrency(order.total_amount)} only if you have not already paid this order. Check PayPal activity first.`, showCancelButton: true, confirmButtonText: "Continue", cancelButtonText: "Cancel" });

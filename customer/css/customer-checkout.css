@@ -620,6 +620,110 @@ select option {
   }
 }
 
+/* =========================================================
+   JCN CHECKOUT - SHIPPING INFORMATION
+========================================================= */
+
+.checkout-shipping-info {
+  padding: 14px;
+  margin: 14px 0 8px;
+  background: var(--panel-light);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.checkout-courier {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.checkout-courier > i {
+  color: var(--gold);
+  font-size: 25px;
+}
+
+.checkout-courier strong {
+  display: block;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.checkout-courier small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.checkout-shipping-notice {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-light);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.checkout-shipping-notice.shipping-error {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #ef4444;
+}
+
+.checkout-edit-address {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.checkout-edit-address:hover {
+  text-decoration: underline;
+}
+
+.checkout-panel textarea[readonly] {
+  min-height: 85px;
+  cursor: default;
+}
+
+.summary-row strong {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.payment-card:disabled,
+.confirm-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#jcnPayPalPricingNote {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@media (max-width: 520px) {
+  .checkout-shipping-info {
+    padding: 12px;
+  }
+
+  .checkout-courier > i {
+    font-size: 21px;
+  }
+
+  .summary-row {
+    font-size: 13px;
+  }
+}
+
 
 /* ==========================================
    JCN CUSTOMER CHECKOUT - MOBILE RESPONSIVE

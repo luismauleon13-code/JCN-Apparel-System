@@ -13,6 +13,10 @@ const upload = multer({
   storage: multer.memoryStorage()
 });
 
+const {
+  createShippingQuote
+} = require("./backend/services/shipping-service");
+
 const supabase = require("./backend/config/supabaseClient");
 
 
@@ -2867,84 +2871,471 @@ app.get("/api/admin/sales-summary", async (req, res) => {
   }
 });
 
-// =========================================================
-// CREATE ORDER
-// Existing inventory RPC handles order creation and stock.
-// =========================================================
+/* =========================================================
+   CUSTOMER - J&T SHIPPING QUOTE
+========================================================= */
 
-app.post("/api/orders", verifyCustomerToken, async (req, res) => {
-  try {
-    const {
-      user_id,
-      customer_name,
-      customer_email,
-      customer_phone,
-      shipping_address,
-      total_amount,
-      payment_method,
-      items
-    } = req.body;
+app.post(
+  "/api/customer/shipping-quote",
 
-    if (typeof shipping_address !== "string" || !shipping_address.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Shipping address is required."
+  verifyCustomerToken,
+
+  async (req, res) => {
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      const quote = await createShippingQuote({
+        supabase,
+        customerId: req.customer.id,
+        items: req.body?.items
       });
+
+      return res.json({
+        success: true,
+        quote
+      });
+
+    } catch (error) {
+
+      console.error(
+        "SHIPPING QUOTE ERROR:",
+        error.message
+      );
+
+      return res
+        .status(error.status || 500)
+        .json({
+          success: false,
+
+          message: error.status
+            ? error.message
+            : "Unable to calculate the shipping fee."
+        });
+
+    }
+  }
+);
+
+/* =========================================================
+   SERVER-SIDE ORDER PRICING
+========================================================= */
+
+async function calculateVerifiedOrder({
+  customerId,
+  items
+}) {
+
+  // VERIFY SHIPPING AND STOCK
+
+  const shipping = await createShippingQuote({
+    supabase,
+    customerId,
+    items
+  });
+
+  const productIds = [
+    ...new Set(
+      items.map(item =>
+        String(item.product_id || item.id)
+      )
+    )
+  ];
+
+  // GET CURRENT PRODUCT PRICES
+
+  const { data: products, error } = await supabase
+    .from("products")
+    .select("id,title,price,sale_percent,sale_end,colors")
+    .in("id", productIds);
+
+  if (error) throw error;
+
+  const productMap = new Map(
+    (products || []).map(product => [
+      String(product.id),
+      product
+    ])
+  );
+
+  let subtotalCents = 0;
+
+  const verifiedItems = items.map(item => {
+
+    const productId = String(
+      item.product_id || item.id
+    );
+
+    const product = productMap.get(productId);
+
+    if (!product) {
+      throw Object.assign(
+        new Error("Product is no longer available."),
+        { status: 409 }
+      );
+    }
+
+    // Customized pricing requires separate validation.
+
+    if (
+      item.is_customized ||
+      item.customized ||
+      item.design_id ||
+      item.custom_design ||
+      item.design_data ||
+      item.customization ||
+      item.customization_id
+    ) {
+      throw Object.assign(
+        new Error(
+          "Customized products require design pricing verification."
+        ),
+        { status: 409 }
+      );
+    }
+
+    const quantity = Number(item.quantity);
+    const originalPrice = Number(product.price);
+
+    if (
+      !Number.isSafeInteger(quantity) ||
+      quantity < 1 ||
+      !Number.isFinite(originalPrice) ||
+      originalPrice <= 0
+    ) {
+      throw Object.assign(
+        new Error("Invalid product price or quantity."),
+        { status: 400 }
+      );
+    }
+
+    // VALIDATE PRODUCT COLOR
+
+    let colors = product.colors;
+
+    if (typeof colors === "string") {
+      try {
+        colors = JSON.parse(colors);
+      } catch {
+        colors = [];
+      }
     }
 
     if (
-      !Array.isArray(items) ||
-      items.length === 0 ||
-      !["PayPal", "COD"].includes(payment_method) ||
-      !Number.isFinite(Number(total_amount)) ||
-      Number(total_amount) <= 0
+      !Array.isArray(colors) ||
+      !colors.includes(item.color)
     ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Valid items, payment method and total amount are required."
-      });
+      throw Object.assign(
+        new Error(
+          `${product.title}: selected color is unavailable.`
+        ),
+        { status: 409 }
+      );
     }
 
-    if (payment_method === "PayPal") return res.status(409).json({ success: false, message: "Refresh checkout to use the PayPal payment page." });
+    // ACTIVE SALE VALIDATION
 
-    const { data, error } = await supabase.rpc(
-      "jcn_inventory_create_order",
-      {
-        p_payload: {
-          user_id: req.customer.id,
-          customer_name,
-          customer_email,
-          customer_phone,
-          shipping_address: shipping_address.trim(),
-          total_amount,
-          payment_method,
-          items
-        }
-      }
+    const salePercent =
+      Number(product.sale_percent || 0);
+
+    let saleEnd =
+      String(product.sale_end || "").trim();
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(saleEnd)) {
+
+      saleEnd += "T23:59:59.999+08:00";
+
+    } else if (
+      saleEnd &&
+      !/(Z|[+-]\d{2}:?\d{2})$/i.test(saleEnd)
+    ) {
+
+      saleEnd =
+        saleEnd.replace(" ", "T") + "+08:00";
+
+    }
+
+    const saleActive =
+      salePercent > 0 &&
+      salePercent <= 100 &&
+      Number.isFinite(Date.parse(saleEnd)) &&
+      Date.parse(saleEnd) > Date.now();
+
+    const finalPriceCents = Math.round(
+      originalPrice *
+      (saleActive ? 1 - salePercent / 100 : 1) *
+      100
     );
 
-    if (error) throw error;
+    subtotalCents += finalPriceCents * quantity;
 
-    return res.json({
-      success: true,
-      message: "Order placed successfully.",
-      order: data
-    });
-  } catch (error) {
-    console.error("CREATE ORDER ERROR:", error.code, error.message, error.details, error.hint);
+    const finalPrice = finalPriceCents / 100;
 
-    return res
-      .status(error.code === "P0001" ? 400 : 500)
-      .json({
-        success: false,
-        message:
-          error.code === "P0001"
-            ? error.message
-            : "Could not create order. Check inventory migration and server logs."
-      });
+    return {
+      ...item,
+
+      product_id: productId,
+
+      title: product.title,
+
+      quantity,
+
+      original_price: originalPrice,
+
+      sale_percent: saleActive
+        ? salePercent
+        : 0,
+
+      price: finalPrice,
+
+      discounted_price: finalPrice,
+
+      discountedPrice: finalPrice,
+
+      final_price: finalPrice,
+
+      finalPrice: finalPrice
+    };
+
+  });
+
+  // CALCULATE FINAL TOTAL
+
+  const deliveryFeeCents = Math.round(
+    Number(shipping.delivery_fee) * 100
+  );
+
+  const totalCents =
+    subtotalCents + deliveryFeeCents;
+
+  if (
+    !Number.isSafeInteger(totalCents) ||
+    totalCents <= 0
+  ) {
+    throw Object.assign(
+      new Error("Invalid order total."),
+      { status: 400 }
+    );
   }
-});
+
+  return {
+    items: verifiedItems,
+    subtotal: subtotalCents / 100,
+    delivery_fee: deliveryFeeCents / 100,
+    total_amount: totalCents / 100,
+    shipping
+  };
+}
+
+/* =========================================================
+   CREATE COD ORDER
+   SERVER-SIDE PRICE AND SHIPPING VALIDATION
+========================================================= */
+
+app.post(
+  "/api/orders",
+
+  verifyCustomerToken,
+
+  async (req, res) => {
+
+    try {
+
+      const {
+        customer_phone,
+        total_amount,
+        payment_method,
+        items
+      } = req.body || {};
+
+      // 01. VALIDATE PAYMENT METHOD
+
+      if (payment_method === "PayPal") {
+
+        return res.status(409).json({
+          success: false,
+          message:
+            "Refresh checkout to use the PayPal payment page."
+        });
+
+      }
+
+      if (payment_method !== "COD") {
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid payment method."
+        });
+
+      }
+
+      // 02. VALIDATE ITEMS
+
+      if (
+        !Array.isArray(items) ||
+        !items.length
+      ) {
+
+        return res.status(400).json({
+          success: false,
+          message: "Please select valid products."
+        });
+
+      }
+
+      // 03. VALIDATE CUSTOMER CONTACT NUMBER
+
+      const phone =
+        String(customer_phone || "").trim();
+
+      if (!/^09[0-9]{9}$/.test(phone)) {
+
+        return res.status(400).json({
+          success: false,
+          message:
+            "Please enter a valid 11-digit contact number."
+        });
+
+      }
+
+      // 04. CALCULATE VERIFIED ORDER
+
+      const verified = await calculateVerifiedOrder({
+        customerId: req.customer.id,
+        items
+      });
+
+      // 05. CHECK CLIENT TOTAL
+
+      const requestedTotal =
+        Number(total_amount);
+
+      if (
+        !Number.isFinite(requestedTotal) ||
+        Math.round(requestedTotal * 100) !==
+          Math.round(verified.total_amount * 100)
+      ) {
+
+        return res.status(409).json({
+          success: false,
+
+          message:
+            "Product prices or shipping fees have changed. Please refresh your checkout.",
+
+          subtotal: verified.subtotal,
+
+          delivery_fee: verified.delivery_fee,
+
+          total_amount: verified.total_amount
+        });
+
+      }
+
+      // 06. CREATE ORDER USING EXISTING INVENTORY RPC
+
+      const { data, error } = await supabase.rpc(
+        "jcn_inventory_create_order",
+        {
+          p_payload: {
+
+            user_id: req.customer.id,
+
+            customer_name:
+              req.customer.full_name ||
+              req.customer.username,
+
+            customer_email:
+              req.customer.email,
+
+            customer_phone: phone,
+
+            shipping_address:
+              verified.shipping.address,
+
+            // ORDER PRICING
+
+            subtotal:
+            verified.subtotal,
+
+            delivery_fee:
+            verified.delivery_fee,
+
+            total_amount:
+            verified.total_amount,
+
+            // SHIPPING INFORMATION
+
+            total_weight_grams:
+              verified.shipping.total_weight_grams,
+
+            shipping_region:
+              verified.shipping.region,
+
+            // PAYMENT
+
+            payment_method: "COD",
+
+            // VERIFIED PRODUCTS
+
+            items: verified.items
+
+          }
+        }
+      );
+
+      if (error) throw error;
+
+      // 07. RETURN SUCCESSFUL ORDER
+
+      return res.json({
+
+        success: true,
+
+        message: "Order placed successfully.",
+
+        order: data,
+
+        shipping: verified.shipping,
+
+        subtotal: verified.subtotal,
+
+        delivery_fee: verified.delivery_fee,
+
+        total_amount: verified.total_amount
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "CREATE COD ORDER ERROR:",
+        error.code,
+        error.message,
+        error.details,
+        error.hint
+      );
+
+      return res
+        .status(
+          error.status ||
+          (error.code === "P0001" ? 400 : 500)
+        )
+        .json({
+
+          success: false,
+
+          message:
+            error.status ||
+            error.code === "P0001"
+              ? error.message
+              : "Unable to create your order."
+
+        });
+
+    }
+
+  }
+);
 
 // =========================================================
 // CUSTOMER ORDERS
@@ -7210,6 +7601,21 @@ const PAYPAL_UNPAID_STATUSES = ["Unpaid", "Pending"];
 
 const PAYPAL_LIVE_URL = "https://api-m.paypal.com";
 const PAYPAL_BACKEND_URL = String(JCN_SITE_URL).replace(/\/$/, "");
+const PAYPAL_ALLOWED_ORIGINS = new Set([
+  new URL(PAYPAL_BACKEND_URL).origin
+]);
+
+// ALLOW LOCAL DEVELOPMENT ONLY
+
+if (
+  !process.env.VERCEL &&
+  process.env.NODE_ENV !== "production"
+) {
+  PAYPAL_ALLOWED_ORIGINS.add("http://localhost:5500");
+  PAYPAL_ALLOWED_ORIGINS.add("http://127.0.0.1:5500");
+  PAYPAL_ALLOWED_ORIGINS.add("http://localhost:5000");
+  PAYPAL_ALLOWED_ORIGINS.add("http://127.0.0.1:5000");
+}
 const PAYPAL_CUSTOMER_URL = String(process.env.JCN_CUSTOMER_URL || JCN_SITE_URL).replace(/\/$/, "");
 const PAYPAL_CHECKOUT_PAGE = `${PAYPAL_CUSTOMER_URL}/customer/html/customer-checkout.html`;
 const PAYPAL_ORDERS_PAGE = `${PAYPAL_CUSTOMER_URL}/customer/html/customer-orders.html`;
@@ -7335,12 +7741,41 @@ async function createPayPalOrder(systemOrderId, customerId, redirectMode = false
 }
 
 // Browser submits a normal same-origin form. PayPal API credentials stay server-side.
-app.post("/api/paypal/checkout", express.urlencoded({ extended: false, limit: "2mb" }),
+app.post(
+  "/api/paypal/checkout",
+
+  express.urlencoded({
+    extended: false,
+    limit: "2mb"
+  }),
+
   (req, res, next) => {
-    if (req.get("origin") !== PAYPAL_BACKEND_URL) return res.status(403).send("Invalid checkout origin.");
-    if (typeof req.body?.customer_token !== "string") return res.status(401).send("Please sign in again.");
-    req.headers.authorization = `Bearer ${req.body.customer_token}`;
+
+    const origin = req.get("origin");
+
+    if (!origin || !PAYPAL_ALLOWED_ORIGINS.has(origin)) {
+
+      console.warn("BLOCKED CHECKOUT ORIGIN:", origin);
+
+      return res.status(403).send(
+        "Invalid checkout origin."
+      );
+
+    }
+
+    if (typeof req.body?.customer_token !== "string") {
+
+      return res.status(401).send(
+        "Please sign in again."
+      );
+
+    }
+
+    req.headers.authorization =
+      `Bearer ${req.body.customer_token}`;
+
     return next();
+
   }, requirePayPalCustomer, async (req, res) => {
     res.set("Cache-Control", "no-store");
     let orderId = null;
@@ -7351,14 +7786,61 @@ app.post("/api/paypal/checkout", express.urlencoded({ extended: false, limit: "2
           !String(input.shipping_address || "").trim() || !String(input.customer_phone || "").trim()) {
         throw new Error("Invalid checkout information.");
       }
-      const payload = {
-        user_id: req.customer.id,
-        customer_name: req.customer.full_name || req.customer.username,
-        customer_email: req.customer.email,
-        customer_phone: String(input.customer_phone).trim(),
-        shipping_address: String(input.shipping_address).trim(),
-        payment_method: "PayPal", total_amount: 1, items: input.items
-      };
+      // VERIFY PRODUCT PRICES, STOCK AND SHIPPING
+
+        const verified = await calculateVerifiedOrder({
+          customerId: req.customer.id,
+          items: input.items
+        });
+
+        // PREPARE PAYPAL TEST ORDER
+
+        const payload = {
+
+          user_id: req.customer.id,
+
+          customer_name:
+            req.customer.full_name ||
+            req.customer.username,
+
+          customer_email:
+            req.customer.email,
+
+          customer_phone:
+            String(input.customer_phone).trim(),
+
+          shipping_address:
+            verified.shipping.address,
+
+          // ORDER PRICING
+
+        subtotal:
+          verified.subtotal,
+
+        delivery_fee:
+          verified.delivery_fee,
+
+        // SHIPPING INFORMATION
+
+        total_weight_grams:
+          verified.shipping.total_weight_grams,
+
+        shipping_region:
+          verified.shipping.region,
+
+        // PAYMENT
+
+        payment_method: "PayPal",
+
+        // RETAIN PAYPAL TEST MODE
+
+        total_amount: 1,
+
+        // VERIFIED PRODUCTS
+
+        items: verified.items
+
+};
       const { data: order, error } = await supabase.rpc("jcn_paypal_checkout_once", {
         p_request_id: requestId, p_payload: payload
       });
