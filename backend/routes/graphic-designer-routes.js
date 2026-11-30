@@ -1,4 +1,10 @@
 
+/* ==========================================================
+   JCN APPAREL PRINTING SERVICES
+   GRAPHIC DESIGNER ROUTES
+   WITH CENTRALIZED NOTIFICATION INTEGRATION
+========================================================== */
+
 const crypto = require("crypto");
 
 module.exports = function registerGraphicDesignerRoutes({
@@ -6,8 +12,14 @@ module.exports = function registerGraphicDesignerRoutes({
   supabase,
   verifyStaffToken,
   allowRoles,
-  verifyCustomerToken
+  verifyCustomerToken,
+  notificationService
 }) {
+
+  /* =====================================================
+     01. VALIDATE REQUIRED SERVICES
+  ===================================================== */
+
   if (
     typeof verifyStaffToken !== "function" ||
     typeof allowRoles !== "function" ||
@@ -18,514 +30,1418 @@ module.exports = function registerGraphicDesignerRoutes({
     );
   }
 
+  if (
+    !notificationService ||
+    typeof notificationService.notifyCustomer !== "function" ||
+    typeof notificationService.notifyStaffByRole !== "function"
+  ) {
+    throw new Error(
+      "Graphic Designer requires the notification service."
+    );
+  }
+
+
+  /* =====================================================
+     02. NOTIFICATION CONFIGURATION
+  ===================================================== */
+
+  const NOTIFICATION_URL =
+    "/customer/html/customer-notifications.html";
+
+
+  /* =====================================================
+     03. CUSTOMER DESIGN NOTIFICATION
+  ===================================================== */
+
+  async function notifyDesignCustomer(
+    row,
+    eventType,
+    title,
+    message,
+    status = "info"
+  ) {
+
+    if (!row.user_id) return;
+
+    return notificationService.safely(() =>
+
+      notificationService.notifyCustomer(
+
+        row.user_id,
+
+        {
+          category: "design",
+
+          eventType,
+
+          title,
+
+          message,
+
+          status,
+
+          referenceId: row.id,
+
+          referenceType: "graphic_design_request",
+
+          version: String(row.revision ?? 0),
+
+          actionUrl: NOTIFICATION_URL,
+
+          actionLabel: "View Notifications",
+
+          sendEmail: true
+        }
+      )
+    );
+  }
+
+
+  /* =====================================================
+     04. DESIGN SUBMITTED NOTIFICATION
+
+     Recipients:
+     - Customer
+     - Active Graphic Designers
+  ===================================================== */
+
+  async function notifyDesignSubmitted(row) {
+
+    /* NOTIFY CUSTOMER */
+
+    await notifyDesignCustomer(
+
+      row,
+
+      "design_submitted",
+
+      "Design submitted",
+
+      "Your customized apparel design has been submitted for review."
+    );
+
+
+    /* NOTIFY GRAPHIC DESIGNERS */
+
+    await notificationService.safely(async () => {
+
+      const results =
+        await notificationService.notifyStaffByRole(
+
+          "graphic_designer",
+
+          {
+            category: "design",
+
+            eventType: "design_review_requested",
+
+            title: "New design for review",
+
+            message:
+              "A customer has submitted a new customized apparel design for review.",
+
+            referenceId: row.id,
+
+            referenceType: "graphic_design_request",
+
+            version: String(row.revision ?? 0),
+
+            sendEmail: true
+          }
+        );
+
+      if (
+        results.some(
+          result => !result.success
+        )
+      ) {
+
+        console.error(
+          "Some designer notifications failed for request:",
+          row.id
+        );
+      }
+    });
+  }
+
+
+  /* =====================================================
+     05. DESIGN REVIEW NOTIFICATIONS
+  ===================================================== */
+
+  async function notifyDesignReview(previous, row) {
+
+
+    /* ===============================================
+       DESIGN UNDER REVIEW
+    =============================================== */
+
+    if (
+      row.status === "In Review" &&
+      previous.status !== row.status
+    ) {
+
+      await notifyDesignCustomer(
+
+        row,
+
+        "design_under_review",
+
+        "Design under review",
+
+        "Our graphic designer is reviewing your customized apparel design."
+      );
+
+
+    /* ===============================================
+       REVISION REQUESTED
+    =============================================== */
+
+    } else if (
+
+      row.status === "Revision Requested" &&
+
+      (
+        previous.status !== row.status ||
+
+        previous.designer_notes !== row.designer_notes
+      )
+
+    ) {
+
+      await notifyDesignCustomer(
+
+        row,
+
+        "design_revision_requested",
+
+        "Design revision requested",
+
+        "Our graphic designer has requested changes to your design. Instructions:\n" +
+        row.designer_notes,
+
+        "warning"
+      );
+
+
+    /* ===============================================
+       DESIGN FINALIZED
+    =============================================== */
+
+    } else if (
+
+      row.status === "Finalized" &&
+
+      previous.status !== row.status
+
+    ) {
+
+      await notifyDesignCustomer(
+
+        row,
+
+        "design_finalized",
+
+        "Design finalized",
+
+        "Your customized apparel design has been finalized by our graphic designer. Check your JCN account for updates.",
+
+        "success"
+      );
+    }
+  }
+
+
+  /* =====================================================
+     06. DATABASE CONFIGURATION
+  ===================================================== */
+
   const TABLE = "graphic_design_requests";
+
   const BUCKET = "jcn-design-previews";
 
+
+  /* =====================================================
+     07. ALLOWED DESIGN STATUSES
+  ===================================================== */
+
   const STATUSES = [
+
     "Submitted",
+
     "In Review",
+
     "Revision Requested",
+
     "Finalized"
   ];
 
+
+  /* =====================================================
+     08. GRAPHIC DESIGNER AUTHORIZATION
+  ===================================================== */
+
   const staffAuth = [
+
     verifyStaffToken,
+
     allowRoles("graphic_designer")
   ];
 
+
+  /* =====================================================
+     09. UUID VALIDATION
+  ===================================================== */
+
   function validUUID(id) {
+
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+
       String(id || "")
     );
   }
 
+
+  /* =====================================================
+     10. ERROR RESPONSE
+  ===================================================== */
+
   function fail(res, status, message) {
+
     return res.status(status).json({
+
       success: false,
+
       message
     });
   }
 
+
+  /* =====================================================
+     11. SERVER ERROR HANDLER
+  ===================================================== */
+
   function serverError(res, error) {
-    console.error("DESIGNER ERROR:", error);
+
+    console.error(
+
+      "DESIGNER ERROR:",
+
+      error
+    );
+
     return fail(
+
       res,
+
       500,
+
       "Graphic Designer request failed. Check server logs."
     );
   }
 
+
+  /* =====================================================
+     12. GENERATE SECURE SIGNED IMAGE URL
+  ===================================================== */
+
   async function signedUrl(path) {
+
     if (!path) return null;
 
-    const { data, error } = await supabase.storage
+    const { data, error } = await supabase
+
+      .storage
+
       .from(BUCKET)
+
       .createSignedUrl(path, 3600);
 
     if (error) throw error;
+
     return data.signedUrl;
   }
 
+
+  /* =====================================================
+     13. ATTACH SIGNED IMAGE URLS
+  ===================================================== */
+
   async function withUrls(row) {
+
     if (!row) return null;
 
     return {
+
       ...row,
-      logo_url: await signedUrl(row.logo_path),
+
+      logo_url:
+
+        await signedUrl(row.logo_path),
+
       customer_preview_url:
+
         await signedUrl(row.customer_preview_path),
+
       designer_preview_url:
+
         await signedUrl(row.designer_preview_path)
     };
   }
 
+
+  /* =====================================================
+     14. GET DESIGN REQUEST
+  ===================================================== */
+
   async function getRequest(id) {
+
     const { data, error } = await supabase
+
       .from(TABLE)
+
       .select("*")
+
       .eq("id", id)
+
       .maybeSingle();
 
     if (error) throw error;
+
     return data;
   }
 
-  // =====================================================
-  // CUSTOMER: SUBMIT CUSTOMIZATION DESIGN
-  // =====================================================
+
+  /* =====================================================
+     15. CUSTOMER: SUBMIT CUSTOMIZATION DESIGN
+  ===================================================== */
 
   app.post(
+
     "/api/customer/design-requests",
+
     verifyCustomerToken,
+
     async (req, res) => {
+
       try {
-        // This must come from a VERIFIED customer JWT,
-        // not from req.body.
+
+
+        /* =============================================
+           AUTHENTICATED CUSTOMER ACCOUNT
+        ============================================= */
+
         const authUser =
+
           req.customer ||
+
           req.user ||
+
           req.auth;
 
         const userId =
+
           authUser?.id ||
+
           authUser?.user_id ||
+
           authUser?.sub;
 
+
+        /* =============================================
+           VALIDATE CUSTOMER ID
+        ============================================= */
+
         if (!validUUID(userId)) {
+
           return fail(
+
             res,
+
             401,
+
             "Valid customer authentication required."
           );
         }
 
+
+        /* =============================================
+           GET CUSTOMIZATION DATA
+        ============================================= */
+
         const {
-          customer_name,
-          customer_email,
+
           apparel_type,
+
           apparel_size,
+
           apparel_color,
+
           design_text,
+
           design_notes,
+
           design_data
+
         } = req.body;
 
+
+        /* =============================================
+           REQUIRED APPAREL INFORMATION
+        ============================================= */
+
         if (
-          !customer_name?.trim() ||
-          !apparel_type?.trim() ||
-          !apparel_size?.trim() ||
-          !apparel_color?.trim()
+
+          ![
+            apparel_type,
+            apparel_size,
+            apparel_color
+          ].every(
+
+            value =>
+
+              typeof value === "string" &&
+
+              value.trim()
+          )
+
         ) {
+
           return fail(
+
             res,
+
             400,
-            "Customer name, apparel, size and color are required."
+
+            "Apparel, size and color are required."
           );
         }
 
+
+        /* =============================================
+           VALIDATE DESIGN DATA
+        ============================================= */
+
         if (
+
           !design_data ||
+
           typeof design_data !== "object" ||
+
           Array.isArray(design_data)
+
         ) {
+
           return fail(
+
             res,
+
             400,
+
             "Valid customization design data is required."
           );
         }
 
-        // Customer identity should ultimately come from
-        // the authenticated database account.
+
+        /* =============================================
+           PREPARE DESIGN REQUEST
+
+           Customer identity comes from the verified
+           authenticated account.
+        ============================================= */
+
         const payload = {
+
           user_id: userId,
-          customer_name: customer_name.trim(),
-          customer_email: customer_email || null,
-          apparel_type: apparel_type.trim(),
-          apparel_size: apparel_size.trim(),
-          apparel_color: apparel_color.trim(),
-          design_text: design_text || "",
-          design_notes: design_notes || "",
+
+          customer_name:
+
+            authUser.full_name ||
+
+            authUser.username ||
+
+            "Customer",
+
+          customer_email:
+
+            authUser.email || null,
+
+          apparel_type:
+
+            apparel_type.trim(),
+
+          apparel_size:
+
+            apparel_size.trim(),
+
+          apparel_color:
+
+            apparel_color.trim(),
+
+          design_text:
+
+            design_text || "",
+
+          design_notes:
+
+            design_notes || "",
+
           design_data,
+
           status: "Submitted"
         };
 
+
+        /* =============================================
+           SAVE DESIGN TO DATABASE
+        ============================================= */
+
         const { data, error } = await supabase
+
           .from(TABLE)
+
           .insert(payload)
+
           .select("*")
+
           .single();
 
         if (error) throw error;
 
+
+        /* =============================================
+           AUTOMATIC NOTIFICATION
+
+           Customer receives confirmation.
+           Graphic Designer receives review request.
+        ============================================= */
+
+        await notifyDesignSubmitted(data);
+
+
+        /* =============================================
+           SUCCESS RESPONSE
+        ============================================= */
+
         return res.status(201).json({
+
           success: true,
-          message: "Design submitted for review.",
+
+          message:
+
+            "Design submitted for review.",
+
           request: data
         });
 
       } catch (error) {
+
         return serverError(res, error);
       }
     }
   );
 
-  // =====================================================
-  // DESIGNER: LIST DESIGN REQUESTS
-  // =====================================================
+
+  /* =====================================================
+     16. DESIGNER: LIST DESIGN REQUESTS
+  ===================================================== */
 
   app.get(
+
     "/api/graphic-designer/requests",
+
     ...staffAuth,
+
     async (req, res) => {
+
       try {
+
+
+        /* =============================================
+           PAGINATION
+        ============================================= */
+
         const page = Math.max(
+
           1,
+
           parseInt(req.query.page, 10) || 1
         );
 
         const limit = 15;
-        const offset = (page - 1) * limit;
-        const status = String(req.query.status || "");
 
-        if (status && !STATUSES.includes(status)) {
-          return fail(res, 400, "Invalid status filter.");
+        const offset =
+
+          (page - 1) * limit;
+
+
+        /* =============================================
+           STATUS FILTER
+        ============================================= */
+
+        const status = String(
+
+          req.query.status || ""
+        );
+
+        if (
+
+          status &&
+
+          !STATUSES.includes(status)
+
+        ) {
+
+          return fail(
+
+            res,
+
+            400,
+
+            "Invalid status filter."
+          );
         }
+
+
+        /* =============================================
+           DATABASE QUERY
+        ============================================= */
 
         let query = supabase
+
           .from(TABLE)
-          .select("*", { count: "exact" })
-          .order("created_at", { ascending: false });
+
+          .select("*", {
+
+            count: "exact"
+
+          })
+
+          .order("created_at", {
+
+            ascending: false
+
+          });
+
+
+        /* APPLY STATUS FILTER */
 
         if (status) {
-          query = query.eq("status", status);
+
+          query = query.eq(
+
+            "status",
+
+            status
+          );
         }
 
+
+        /* GET REQUESTS */
+
         const { data, error, count } =
-          await query.range(offset, offset + limit - 1);
+
+          await query.range(
+
+            offset,
+
+            offset + limit - 1
+          );
 
         if (error) throw error;
 
+
+        /* =============================================
+           SUCCESS RESPONSE
+        ============================================= */
+
         return res.json({
+
           success: true,
+
           requests: data || [],
+
           total: count || 0,
+
           page,
+
           limit
         });
 
       } catch (error) {
+
         return serverError(res, error);
       }
     }
   );
 
-  // =====================================================
-  // DESIGNER: VIEW ONE REQUEST
-  // =====================================================
+
+  /* =====================================================
+     17. DESIGNER: VIEW ONE DESIGN REQUEST
+  ===================================================== */
 
   app.get(
+
     "/api/graphic-designer/requests/:id",
+
     ...staffAuth,
+
     async (req, res) => {
+
       try {
+
         const { id } = req.params;
 
+
+        /* VALIDATE REQUEST ID */
+
         if (!validUUID(id)) {
-          return fail(res, 400, "Invalid request ID.");
+
+          return fail(
+
+            res,
+
+            400,
+
+            "Invalid request ID."
+          );
         }
+
+
+        /* GET DESIGN */
 
         const row = await getRequest(id);
 
         if (!row) {
-          return fail(res, 404, "Design request not found.");
+
+          return fail(
+
+            res,
+
+            404,
+
+            "Design request not found."
+          );
         }
 
+
+        /* SUCCESS RESPONSE */
+
         return res.json({
+
           success: true,
-          request: await withUrls(row)
+
+          request:
+
+            await withUrls(row)
         });
 
       } catch (error) {
+
         return serverError(res, error);
       }
     }
   );
 
-  // =====================================================
-  // DESIGNER: UPLOAD DESIGN PREVIEW
-  // =====================================================
+
+  /* =====================================================
+     18. DESIGNER: UPLOAD DESIGN PREVIEW
+  ===================================================== */
 
   app.post(
+
     "/api/graphic-designer/requests/:id/preview",
+
     ...staffAuth,
+
     async (req, res) => {
+
       try {
+
         const { id } = req.params;
 
+
+        /* =============================================
+           VALIDATE DESIGN ID
+        ============================================= */
+
         if (!validUUID(id)) {
-          return fail(res, 400, "Invalid request ID.");
+
+          return fail(
+
+            res,
+
+            400,
+
+            "Invalid request ID."
+          );
         }
+
+
+        /* =============================================
+           GET EXISTING DESIGN REQUEST
+        ============================================= */
 
         const row = await getRequest(id);
 
         if (!row) {
-          return fail(res, 404, "Design not found.");
+
+          return fail(
+
+            res,
+
+            404,
+
+            "Design not found."
+          );
         }
 
+
+        /* =============================================
+           PREVENT FINALIZED DESIGN MODIFICATION
+        ============================================= */
+
         if (row.status === "Finalized") {
+
           return fail(
+
             res,
+
             409,
+
             "Finalized designs cannot be modified."
           );
         }
 
+
+        /* =============================================
+           GET IMAGE DATA
+        ============================================= */
+
         const imageData = String(
+
           req.body.image_data || ""
         );
 
+
+        /* =============================================
+           VALIDATE PNG DATA
+        ============================================= */
+
         const match = imageData.match(
+
           /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/
         );
 
         if (!match) {
+
           return fail(
+
             res,
+
             400,
+
             "A PNG preview is required."
           );
         }
 
-        const buffer = Buffer.from(match[1], "base64");
+
+        /* =============================================
+           CONVERT IMAGE TO BUFFER
+        ============================================= */
+
+        const buffer = Buffer.from(
+
+          match[1],
+
+          "base64"
+        );
+
+
+        /* =============================================
+           VALIDATE IMAGE SIZE AND PNG SIGNATURE
+           MAXIMUM: 5 MB
+        ============================================= */
 
         if (
+
           buffer.length === 0 ||
+
           buffer.length > 5 * 1024 * 1024 ||
+
           buffer.subarray(0, 8).toString("hex") !==
+
             "89504e470d0a1a0a"
+
         ) {
+
           return fail(
+
             res,
+
             400,
+
             "Invalid or oversized PNG image."
           );
         }
 
+
+        /* =============================================
+           GENERATE UNIQUE STORAGE PATH
+        ============================================= */
+
         const path =
+
           `${id}/designer-${crypto.randomUUID()}.png`;
 
+
+        /* =============================================
+           UPLOAD TO SUPABASE STORAGE
+        ============================================= */
+
         const { error: uploadError } =
-          await supabase.storage
+
+          await supabase
+
+            .storage
+
             .from(BUCKET)
+
             .upload(path, buffer, {
+
               contentType: "image/png",
+
               upsert: false
             });
 
         if (uploadError) throw uploadError;
 
+
+        /* =============================================
+           SAVE IMAGE PATH TO DATABASE
+        ============================================= */
+
         const { data, error } = await supabase
+
           .from(TABLE)
+
           .update({
+
             designer_preview_path: path,
-            updated_at: new Date().toISOString()
+
+            updated_at:
+
+              new Date().toISOString()
           })
+
           .eq("id", id)
+
           .eq("revision", row.revision)
+
           .neq("status", "Finalized")
+
           .select("*")
+
           .maybeSingle();
 
         if (error) throw error;
 
+
+        /* =============================================
+           HANDLE REVISION CONFLICT
+        ============================================= */
+
         if (!data) {
-          await supabase.storage
+
+          await supabase
+
+            .storage
+
             .from(BUCKET)
+
             .remove([path]);
 
           return fail(
+
             res,
+
             409,
+
             "Design changed. Refresh and try again."
           );
         }
 
+
+        /* =============================================
+           SUCCESS RESPONSE
+        ============================================= */
+
         return res.json({
+
           success: true,
-          message: "Preview uploaded.",
-          request: await withUrls(data)
+
+          message:
+
+            "Preview uploaded.",
+
+          request:
+
+            await withUrls(data)
         });
 
       } catch (error) {
+
         return serverError(res, error);
       }
     }
   );
 
-  // =====================================================
-  // DESIGNER: REVIEW / REQUEST REVISION / FINALIZE
-  // =====================================================
+
+  /* =====================================================
+     19. DESIGNER: REVIEW / REVISION / FINALIZE
+  ===================================================== */
 
   app.patch(
+
     "/api/graphic-designer/requests/:id",
+
     ...staffAuth,
+
     async (req, res) => {
+
       try {
+
         const { id } = req.params;
 
+
+        /* =============================================
+           VALIDATE DESIGN REQUEST ID
+        ============================================= */
+
         if (!validUUID(id)) {
-          return fail(res, 400, "Invalid request ID.");
+
+          return fail(
+
+            res,
+
+            400,
+
+            "Invalid request ID."
+          );
         }
+
+
+        /* =============================================
+           GET EXISTING DESIGN REQUEST
+        ============================================= */
 
         const row = await getRequest(id);
 
         if (!row) {
-          return fail(res, 404, "Design not found.");
+
+          return fail(
+
+            res,
+
+            404,
+
+            "Design not found."
+          );
         }
 
+
+        /* =============================================
+           PREVENT CHANGES TO FINALIZED DESIGN
+        ============================================= */
+
         if (row.status === "Finalized") {
+
           return fail(
+
             res,
+
             409,
+
             "This design has already been finalized."
           );
         }
 
+
+        /* =============================================
+           GET DESIGN REVIEW DATA
+        ============================================= */
+
         const {
+
           status,
+
           revision,
+
           designer_notes,
+
           design_data
+
         } = req.body;
 
+
+        /* =============================================
+           VALIDATE DESIGN STATUS
+        ============================================= */
+
         if (!STATUSES.includes(status)) {
-          return fail(res, 400, "Invalid design status.");
+
+          return fail(
+
+            res,
+
+            400,
+
+            "Invalid design status."
+          );
         }
 
+
+        /* =============================================
+           VALIDATE CURRENT REVISION
+        ============================================= */
+
         if (
+
           !Number.isInteger(revision) ||
+
           revision !== row.revision
+
         ) {
+
           return fail(
+
             res,
+
             409,
+
             "Design was updated. Refresh first."
           );
         }
 
+
+        /* =============================================
+           VALIDATE DESIGN DATA
+        ============================================= */
+
         if (
+
           !design_data ||
+
           typeof design_data !== "object" ||
+
           Array.isArray(design_data)
+
         ) {
+
           return fail(
+
             res,
+
             400,
+
             "Valid design data is required."
           );
         }
 
+
+        /* =============================================
+           REQUIRE REVISION INSTRUCTIONS
+        ============================================= */
+
         if (
+
           status === "Revision Requested" &&
+
           !String(designer_notes || "").trim()
+
         ) {
+
           return fail(
+
             res,
+
             400,
+
             "Please provide revision instructions."
           );
         }
 
+
+        /* =============================================
+           REQUIRE DESIGNER PREVIEW BEFORE FINALIZING
+        ============================================= */
+
         if (
+
           status === "Finalized" &&
+
           !row.designer_preview_path
+
         ) {
+
           return fail(
+
             res,
+
             400,
+
             "Upload the designer preview before finalizing."
           );
         }
 
+
+        /* =============================================
+           GET AUTHENTICATED DESIGNER
+        ============================================= */
+
         const staff =
+
           req.staff ||
+
           req.user ||
+
           req.auth ||
+
           {};
 
         const designer =
+
           staff.full_name ||
+
           staff.username ||
+
           staff.sub ||
+
           "Graphic Designer";
 
+
+        /* =============================================
+           PREPARE DESIGN REVIEW UPDATE
+        ============================================= */
+
         const updates = {
+
           status,
-          designer_notes: String(
-            designer_notes || ""
-          ).slice(0, 2000),
+
+          designer_notes:
+
+            String(
+
+              designer_notes || ""
+
+            ).slice(0, 2000),
+
           design_data,
-          assigned_designer: String(designer),
-          revision: row.revision + 1,
-          updated_at: new Date().toISOString(),
+
+          assigned_designer:
+
+            String(designer),
+
+          revision:
+
+            row.revision + 1,
+
+          updated_at:
+
+            new Date().toISOString(),
+
           finalized_at:
+
             status === "Finalized"
+
               ? new Date().toISOString()
+
               : null
         };
 
+
+        /* =============================================
+           UPDATE DESIGN REQUEST
+        ============================================= */
+
         const { data, error } = await supabase
+
           .from(TABLE)
+
           .update(updates)
+
           .eq("id", id)
+
           .eq("revision", row.revision)
+
           .neq("status", "Finalized")
+
           .select("*")
+
           .maybeSingle();
 
         if (error) throw error;
 
+
+        /* =============================================
+           HANDLE CONCURRENT DESIGN UPDATE
+        ============================================= */
+
         if (!data) {
+
           return fail(
+
             res,
+
             409,
+
             "Request changed. Refresh and try again."
           );
         }
 
+
+        /* =============================================
+           AUTOMATIC CUSTOMER NOTIFICATION
+
+           Supported events:
+
+           design_under_review
+           design_revision_requested
+           design_finalized
+
+           Notification is created only after
+           the successful database update.
+        ============================================= */
+
+        await notifyDesignReview(row, data);
+
+
+        /* =============================================
+           SUCCESS RESPONSE
+        ============================================= */
+
         return res.json({
+
           success: true,
+
           message:
+
             status === "Finalized"
+
               ? "Design finalized successfully."
+
               : "Design review saved successfully.",
-          request: await withUrls(data)
+
+          request:
+
+            await withUrls(data)
         });
 
       } catch (error) {
+
         return serverError(res, error);
       }
     }
   );
+
 };

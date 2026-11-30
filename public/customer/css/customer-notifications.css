@@ -1,13 +1,10 @@
 
-/* =========================================================
-   JCN CUSTOMER NOTIFICATIONS
-   Responsive Design — Desktop, Tablet & Mobile
-========================================================= */
+/* ==========================================================
+   JCN APPAREL PRINTING SERVICES
+   CUSTOMER NOTIFICATION CENTER
+========================================================== */
 
-
-/* =========================================================
-   01. GLOBAL RESET & ROOT VARIABLES
-========================================================= */
+/* 01. GLOBAL RESET */
 
 * {
   margin: 0;
@@ -17,134 +14,247 @@
 }
 
 :root {
-  --bg: #0c0c0d;
-  --panel: #141414;
-  --panel-light: #1b1b1b;
+  --bg: #0e0e10;
+  --sidebar: #0c0c0e;
+  --panel: #18191c;
+  --panel-light: #1e2023;
+  --input-bg: #111214;
 
   --gold: #f4c542;
   --gold-dark: #c79b1b;
+  --gold-soft: rgba(244, 197, 66, 0.12);
+  --gold-border: rgba(244, 197, 66, 0.25);
 
-  --text: #ffffff;
-  --muted: #b8b8b8;
+  --text: #f5f5f5;
+  --muted: #a8aab2;
+  --border: #303136;
 
-  --border: rgba(244, 197, 66, 0.28);
+  --success: #50ca88;
+  --danger: #ff7373;
+  --info: #80a9e3;
+  --warning: #e9b44c;
+
+  --sidebar-width: 250px;
+  --radius: 18px;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  display: flex;
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
 }
 
+button,
+input,
+select {
+  font: inherit;
+}
 
-/* =========================================================
-   02. SIDEBAR
-========================================================= */
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.hidden,
+[hidden] {
+  display: none !important;
+}
+
+button,
+a,
+input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+
+/* ==========================================================
+   02. CUSTOMER SIDEBAR
+========================================================== */
 
 .sidebar {
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 100;
+
+  width: var(--sidebar-width);
+  height: 100vh;
+  height: 100dvh;
 
   display: flex;
   flex-direction: column;
 
-  width: 250px;
-  height: 100vh;
-  min-height: 100vh;
+  padding: 24px 16px 20px;
 
-  padding: 24px 16px;
-
-  background: #090909;
+  background: var(--sidebar);
   border-right: 1px solid var(--border);
+
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  z-index: 10020;
 }
 
-
-/* =========================================================
-   03. SIDEBAR BRAND & LOGO
-========================================================= */
-
 .brand {
+  position: relative;
+
   display: flex;
   align-items: center;
   gap: 12px;
 
-  margin-bottom: 35px;
+  margin-bottom: 34px;
+
+  flex-shrink: 0;
 }
 
 .logo {
   display: grid;
   place-items: center;
-  flex-shrink: 0;
 
   width: 46px;
   height: 46px;
 
-  border-radius: 50%;
-  background: var(--gold);
-  color: #000;
+  flex-shrink: 0;
 
+  background: linear-gradient(
+    135deg,
+    var(--gold),
+    #f8d976
+  );
+
+  color: #111111;
+
+  border-radius: 50%;
+
+  font-size: 16px;
   font-weight: 900;
-  box-shadow: 0 0 20px rgba(244, 197, 66, 0.45);
+
+  box-shadow: 0 0 20px rgba(244, 197, 66, 0.25);
 }
 
 .brand h2 {
   color: var(--gold);
   font-size: 22px;
+  font-weight: 800;
 }
 
 .brand p {
+  margin-top: 2px;
+
   color: var(--muted);
   font-size: 12px;
 }
 
 
-/* =========================================================
-   04. SIDEBAR NAVIGATION
-========================================================= */
+/* ==========================================================
+   03. SIDEBAR NAVIGATION
+========================================================== */
 
 .menu {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .menu a {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
 
-  padding: 13px 14px;
+  min-height: 45px;
+  padding: 12px 14px;
 
-  border-radius: 12px;
   color: var(--text);
 
-  font-size: 14px;
-  font-weight: 400;
-  text-decoration: none;
+  border-radius: 11px;
 
-  transition: 0.3s;
+  font-size: 13px;
+  font-weight: 500;
+
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
 }
 
-.menu a i {
-  width: auto;
+.menu a > i {
+  width: 18px;
+
+  flex-shrink: 0;
+
   color: var(--gold);
-  font-size: 14px;
+
+  font-size: 15px;
   text-align: center;
+}
+
+.menu-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .menu a:hover,
 .menu a.active {
-  background: rgba(244, 197, 66, 0.15);
+  background: var(--gold-soft);
   color: var(--gold);
 }
 
 
-/* =========================================================
-   05. SIDEBAR LOGOUT BUTTON
-========================================================= */
+/* ==========================================================
+   04. SIDEBAR COUNT BADGES
+========================================================== */
+
+.sidebar-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 22px;
+  height: 22px;
+
+  padding: 0 6px;
+  margin-left: auto;
+
+  background: var(--gold);
+  color: #111111;
+
+  border-radius: 999px;
+
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+
+  flex-shrink: 0;
+
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-count[hidden] {
+  display: none !important;
+}
+
+
+/* ==========================================================
+   05. LOGOUT BUTTON
+========================================================== */
 
 .logout-btn {
   position: static;
@@ -152,225 +262,1038 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 9px;
 
   width: 100%;
-  height: 42px;
+  min-height: 42px;
+
   margin-top: auto;
+  padding: 10px 14px;
 
   background: transparent;
-  border: 1px solid var(--gold);
-  border-radius: 12px;
-
   color: var(--gold);
+
+  border: 1px solid var(--gold);
+  border-radius: 11px;
+
   font-size: 13px;
   font-weight: 800;
 
-  cursor: pointer;
-  box-shadow: none;
-  transition: all 0.3s ease;
+  flex-shrink: 0;
+
+  transition: 0.2s ease;
 }
 
 .logout-btn i {
-  color: var(--gold);
-  font-size: 13px;
+  color: inherit;
 }
 
 .logout-btn:hover {
   background: var(--gold);
-  color: #000;
-}
-
-.logout-btn:hover i {
-  color: #000;
+  color: #111111;
 }
 
 
-/* =========================================================
-   06. MAIN CONTENT
-========================================================= */
+/* ==========================================================
+   06. MOBILE NAVIGATION DEFAULTS
+========================================================== */
 
-.main {
-  width: calc(100% - 250px);
+.mobile-menu-btn,
+.sidebar-close-btn,
+.sidebar-overlay,
+.jcn-notifications-mobile-bar,
+.jcn-notifications-sidebar-close,
+.jcn-notifications-menu-overlay {
+  display: none;
+}
+
+
+/* ==========================================================
+   07. MAIN CONTENT
+========================================================== */
+
+.main,
+.main-content {
+  width: calc(100% - var(--sidebar-width));
+
   min-width: 0;
-  margin-left: 250px;
+
+  margin-left: var(--sidebar-width);
   padding: 28px;
 }
 
-
-/* =========================================================
-   07. PAGE HEADER
-========================================================= */
-
-.topbar {
-  margin-bottom: 26px;
+.main > *,
+.main-content > * {
+  min-width: 0;
 }
 
-.topbar p {
+
+/* ==========================================================
+   08. PAGE HEADER
+========================================================== */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+
+  margin-bottom: 24px;
+}
+
+.topbar-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  min-width: 0;
+}
+
+.portal-label {
   color: var(--gold);
-  font-size: 12px;
+
+  font-size: 11px;
   font-weight: 900;
-  letter-spacing: 2px;
+  letter-spacing: 1.8px;
 }
 
 .topbar h1 {
   margin-top: 6px;
-  font-size: 28px;
+
+  color: var(--text);
+
+  font-size: clamp(23px, 2.4vw, 29px);
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.welcome-subtitle {
+  margin-top: 5px;
+
+  color: var(--muted);
+
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 
-/* =========================================================
-   08. ANNOUNCEMENT LAYOUT
-========================================================= */
+/* ==========================================================
+   09. GLOBAL BUTTONS
+========================================================== */
 
-.announcement-layout {
+.primary-btn,
+.outline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  min-height: 41px;
+  padding: 10px 17px;
+
+  border-radius: 10px;
+
+  font-size: 12px;
+  font-weight: 750;
+  text-decoration: none;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.primary-btn {
+  background: linear-gradient(
+    135deg,
+    var(--gold),
+    #f7d76a
+  );
+
+  color: #111111;
+
+  border: 1px solid transparent;
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: #ffda62;
+}
+
+.outline-btn {
+  background: transparent;
+  color: var(--gold);
+
+  border: 1px solid var(--gold-border);
+}
+
+.outline-btn:hover:not(:disabled) {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+.mark-all-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+
+/* ==========================================================
+   10. NOTIFICATION FILTER TOOLBAR
+========================================================== */
+
+.notification-toolbar {
+  margin-bottom: 20px;
+  padding: 13px;
+
+  background: var(--panel);
+
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.notification-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.notification-filter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+
+  min-height: 37px;
+  padding: 9px 14px;
+
+  background: var(--input-bg);
+  color: var(--muted);
+
+  border: 1px solid var(--border);
+  border-radius: 9px;
+
+  font-size: 12px;
+  font-weight: 650;
+
+  white-space: nowrap;
+
+  transition: 0.2s ease;
+}
+
+.notification-filter > i {
+  font-size: 12px;
+}
+
+.notification-filter:hover {
+  background: var(--gold-soft);
+  color: var(--gold);
+
+  border-color: var(--gold-border);
+}
+
+.notification-filter.active {
+  background: var(--gold);
+  color: #111111;
+
+  border-color: var(--gold);
+
+  font-weight: 800;
+}
+
+.filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 19px;
+  height: 19px;
+
+  padding: 0 5px;
+
+  background: var(--gold-soft);
+  color: var(--gold);
+
+  border-radius: 999px;
+
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.notification-filter.active .filter-count {
+  background: rgba(0, 0, 0, 0.15);
+  color: #111111;
+}
+
+
+/* ==========================================================
+   11. NOTIFICATION CENTER LAYOUT
+========================================================== */
+
+.announcement-layout,
+.notification-layout {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: 22px;
+
+  grid-template-columns:
+    minmax(0, 0.95fr)
+    minmax(0, 1.15fr);
+
+  align-items: start;
+  gap: 20px;
+
+  margin-bottom: 24px;
 }
 
 .announcement-list-panel,
 .details-panel {
+  display: flex;
+  flex-direction: column;
+
   min-width: 0;
-  padding: 22px;
+  min-height: 550px;
+
+  padding: 20px;
 
   background: var(--panel);
+
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: var(--radius);
 }
 
 
-/* =========================================================
-   09. PANEL HEADER
-========================================================= */
+/* ==========================================================
+   12. NOTIFICATION PANEL HEADER
+========================================================== */
 
-.panel-header {
+.panel-header,
+.details-panel-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 12px;
 
   margin-bottom: 18px;
+
+  flex-shrink: 0;
 }
 
-.panel-header span {
-  padding: 8px 12px;
-
-  background: rgba(244, 197, 66, 0.15);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+.panel-eyebrow {
+  margin-bottom: 5px;
 
   color: var(--gold);
-  font-weight: 900;
+
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
 }
 
+.panel-header h2,
+.details-panel-header h2 {
+  color: var(--text);
 
-/* =========================================================
-   10. ANNOUNCEMENT LIST
-========================================================= */
+  font-size: 18px;
+  font-weight: 800;
+}
 
-.announcement-list {
+.notification-header-actions {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
+  align-items: center;
+  gap: 8px;
+
+  flex-shrink: 0;
 }
 
-.announcement-card {
-  display: block;
-  width: 100%;
-  padding: 16px;
+.notification-count-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 32px;
+  min-height: 32px;
+
+  padding: 5px 9px;
+
+  background: var(--gold-soft);
+  color: var(--gold);
+
+  border: 1px solid var(--gold-border);
+  border-radius: 8px;
+
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.refresh-btn {
+  display: grid;
+  place-items: center;
+
+  width: 34px;
+  height: 34px;
 
   background: var(--panel-light);
-  border: 1px solid rgba(244, 197, 66, 0.18);
-  border-radius: 14px;
-
-  color: inherit;
-  font: inherit;
-  text-align: left;
-
-  cursor: pointer;
-  overflow-wrap: anywhere;
-  transition: 0.3s;
-}
-
-.announcement-card:hover,
-.announcement-card:focus-visible,
-.announcement-card.selected {
-  border-color: var(--gold);
-}
-
-.announcement-card.unread {
-  border-left: 4px solid var(--gold);
-}
-
-.announcement-card h3 {
-  margin-bottom: 8px;
-
-  color: var(--gold);
-  font-size: 16px;
-}
-
-.announcement-card p {
   color: var(--muted);
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  font-size: 13px;
+
+  transition: 0.2s ease;
+}
+
+.refresh-btn:hover:not(:disabled) {
+  color: var(--gold);
+  border-color: var(--gold-border);
+}
+
+
+/* ==========================================================
+   13. NOTIFICATION SEARCH
+========================================================== */
+
+.notification-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  width: 100%;
+  min-height: 41px;
+
+  margin-bottom: 16px;
+  padding: 10px 12px;
+
+  background: var(--input-bg);
+
+  border: 1px solid var(--border);
+  border-radius: 9px;
+
+  flex-shrink: 0;
+}
+
+.notification-search i {
+  color: var(--gold);
   font-size: 13px;
 }
 
-.announcement-card small {
-  display: block;
-  margin-top: 10px;
+.notification-search input {
+  width: 100%;
+  min-width: 0;
 
-  color: #999;
+  background: transparent;
+  color: var(--text);
+
+  border: none;
+  outline: none;
+
+  font-size: 12px;
+}
+
+.notification-search input::placeholder {
+  color: var(--muted);
+}
+
+.notification-search:focus-within {
+  border-color: var(--gold);
 }
 
 
-/* =========================================================
-   11. ANNOUNCEMENT DETAILS
-========================================================= */
+/* ==========================================================
+   14. NOTIFICATION LIST
+========================================================== */
+
+.announcement-list,
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+
+  min-height: 0;
+
+  max-height: 620px;
+  max-height: clamp(340px, 65dvh, 680px);
+
+  padding: 3px 4px 4px 3px;
+
+  overflow-x: hidden;
+  overflow-y: auto;
+
+  overscroll-behavior: contain;
+
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-dark) transparent;
+}
+
+.notification-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.notification-list::-webkit-scrollbar-thumb {
+  background: var(--gold-dark);
+  border-radius: 999px;
+}
+
+
+/* ==========================================================
+   15. NOTIFICATION CARDS
+========================================================== */
+
+.announcement-card,
+.notification-card {
+  position: relative;
+
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  width: 100%;
+  min-width: 0;
+
+  padding: 14px;
+
+  background: var(--panel-light);
+  color: var(--text);
+
+  border: 1px solid var(--border);
+  border-radius: 11px;
+
+  font: inherit;
+  text-align: left;
+
+  overflow-wrap: anywhere;
+
+  flex-shrink: 0;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.announcement-card:hover,
+.notification-card:hover {
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+}
+
+.announcement-card.unread,
+.notification-card.unread {
+  background: var(--gold-soft);
+  border-left: 3px solid var(--gold);
+}
+
+.announcement-card.selected,
+.notification-card.selected {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+.announcement-card.read,
+.notification-card.read {
+  background: var(--panel-light);
+}
+
+.announcement-card.read.selected,
+.notification-card.read.selected {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+
+/* ==========================================================
+   16. NOTIFICATION CATEGORY ICONS
+========================================================== */
+
+.notification-icon {
+  display: grid;
+  place-items: center;
+
+  width: 39px;
+  height: 39px;
+
+  background: var(--gold-soft);
+  color: var(--gold);
+
+  border-radius: 10px;
+
+  font-size: 16px;
+
+  flex-shrink: 0;
+}
+
+.notification-icon.design,
+.notification-icon.revision {
+  background: rgba(244, 197, 66, 0.12);
+  color: var(--gold);
+}
+
+.notification-icon.order,
+.notification-icon.shipping {
+  background: rgba(128, 169, 227, 0.12);
+  color: var(--info);
+}
+
+.notification-icon.payment,
+.notification-icon.success,
+.notification-icon.approved {
+  background: rgba(80, 202, 136, 0.12);
+  color: var(--success);
+}
+
+.notification-icon.announcement {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.notification-icon.account {
+  background: rgba(156, 133, 229, 0.13);
+  color: #b1a0ee;
+}
+
+.notification-icon.error,
+.notification-icon.failed,
+.notification-icon.rejected {
+  background: rgba(255, 115, 115, 0.12);
+  color: var(--danger);
+}
+
+
+/* ==========================================================
+   17. NOTIFICATION CARD CONTENT
+========================================================== */
+
+.notification-content,
+.notification-card-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  margin-bottom: 5px;
+}
+
+.notification-category {
+  color: var(--gold);
+
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+
+  text-transform: uppercase;
+}
+
+.notification-category.design {
+  color: var(--gold);
+}
+
+.notification-category.order,
+.notification-category.shipping {
+  color: var(--info);
+}
+
+.notification-category.payment {
+  color: var(--success);
+}
+
+.notification-category.account {
+  color: #b1a0ee;
+}
+
+.notification-card h3,
+.announcement-card h3,
+.notification-title {
+  margin-bottom: 6px;
+
+  color: var(--text);
+
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.4;
+
+  overflow-wrap: anywhere;
+}
+
+.notification-card.unread h3,
+.announcement-card.unread h3 {
+  font-weight: 850;
+}
+
+.notification-preview,
+.notification-card p,
+.announcement-card p {
+  display: -webkit-box;
+
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+
+  color: var(--muted);
+
+  font-size: 12px;
+  line-height: 1.6;
+
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.notification-time,
+.notification-card small,
+.announcement-card small {
+  display: block;
+
+  margin-top: 8px;
+
+  color: var(--muted);
+
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+
+/* ==========================================================
+   18. UNREAD INDICATOR
+========================================================== */
+
+.unread-dot {
+  display: block;
+
+  width: 8px;
+  height: 8px;
+
+  margin-top: 6px;
+
+  background: var(--gold);
+
+  border-radius: 50%;
+
+  flex-shrink: 0;
+}
+
+.notification-card.read .unread-dot,
+.announcement-card.read .unread-dot {
+  display: none;
+}
+
+
+/* ==========================================================
+   19. NOTIFICATION DETAILS PANEL
+========================================================== */
+
+.notification-details-panel {
+  position: sticky;
+  top: 24px;
+}
+
+.details-panel-header {
+  padding-bottom: 16px;
+
+  border-bottom: 1px solid var(--border);
+}
+
+.notification-details-content {
+  display: flex;
+  flex-direction: column;
+
+  flex: 1;
+
+  min-height: 0;
+  min-width: 0;
+
+  max-height: 65dvh;
+
+  padding: 10px 3px 12px;
+
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  overscroll-behavior: contain;
+
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-dark) transparent;
+}
+
+
+/* ==========================================================
+   20. DETAILS PLACEHOLDER
+========================================================== */
+
+.details-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+
+  min-height: 365px;
+
+  padding: 25px;
+
+  text-align: center;
+
+  flex: 1;
+}
+
+.details-placeholder-icon,
+.empty-notification-icon {
+  display: grid;
+  place-items: center;
+
+  width: 65px;
+  height: 65px;
+
+  margin-bottom: 5px;
+
+  background: var(--gold-soft);
+  color: var(--gold);
+
+  border: 1px solid var(--gold-border);
+  border-radius: 18px;
+
+  font-size: 27px;
+}
+
+.details-placeholder h3 {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.details-placeholder p {
+  max-width: 280px;
+
+  color: var(--muted);
+
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+
+/* ==========================================================
+   21. SELECTED NOTIFICATION DETAILS
+========================================================== */
+
+.detail-notification-icon,
+.notification-detail-icon {
+  display: grid;
+  place-items: center;
+
+  width: 55px;
+  height: 55px;
+
+  margin-bottom: 16px;
+
+  background: var(--gold-soft);
+  color: var(--gold);
+
+  border-radius: 13px;
+
+  font-size: 23px;
+}
+
+.detail-category {
+  margin-bottom: 8px;
+
+  color: var(--gold);
+
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+
+  text-transform: uppercase;
+}
 
 .detail-title {
   margin-bottom: 12px;
 
-  color: var(--gold);
-  overflow-wrap: anywhere;
-}
+  color: var(--text);
 
-.detail-message {
-  margin-bottom: 20px;
-
-  color: var(--muted);
-  line-height: 1.7;
+  font-size: clamp(20px, 2.3vw, 26px);
+  font-weight: 800;
+  line-height: 1.4;
 
   overflow-wrap: anywhere;
 }
 
 .detail-date {
-  margin-bottom: 25px;
-  color: #999;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+
+  margin-bottom: 20px;
+
+  color: var(--muted);
+
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.detail-date i {
+  color: var(--gold);
+}
+
+.detail-message {
+  margin-bottom: 20px;
+  padding-top: 18px;
+
+  color: var(--muted);
+
+  border-top: 1px solid var(--border);
+
+  font-size: 14px;
+  line-height: 1.9;
+
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 
-/* =========================================================
-   12. MARK AS READ BUTTON
-========================================================= */
+/* ==========================================================
+   22. NOTIFICATION REFERENCE INFORMATION
+========================================================== */
+
+.notification-reference,
+.detail-reference {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  padding: 15px;
+  margin-bottom: 18px;
+
+  background: var(--panel-light);
+
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.reference-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+
+  color: var(--muted);
+
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.reference-row strong {
+  min-width: 0;
+
+  color: var(--text);
+
+  font-weight: 750;
+  text-align: right;
+
+  overflow-wrap: anywhere;
+}
+
+
+/* ==========================================================
+   23. NOTIFICATION STATUS
+========================================================== */
+
+.notification-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  width: fit-content;
+
+  padding: 5px 9px;
+
+  background: var(--gold-soft);
+  color: var(--gold);
+
+  border-radius: 6px;
+
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.notification-status.success,
+.notification-status.approved {
+  background: rgba(80, 202, 136, 0.12);
+  color: var(--success);
+}
+
+.notification-status.warning,
+.notification-status.revision {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.notification-status.error,
+.notification-status.rejected,
+.notification-status.failed {
+  background: rgba(255, 115, 115, 0.12);
+  color: var(--danger);
+}
+
+
+/* ==========================================================
+   24. NOTIFICATION DETAIL ACTIONS
+========================================================== */
+
+.notification-detail-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  gap: 10px;
+
+  padding-top: 16px;
+  margin-top: auto;
+
+  border-top: 1px solid var(--border);
+
+  flex-shrink: 0;
+}
+
+.notification-detail-actions button,
+.notification-detail-actions a {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+
+  padding: 10px;
+
+  text-align: center;
+  line-height: 1.4;
+}
+
+.notification-detail-actions:has(#notificationActionBtn[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+
+/* ==========================================================
+   25. LEGACY MARK AS READ BUTTON
+========================================================== */
 
 .mark-btn {
   width: 100%;
-  padding: 14px;
+  min-height: 42px;
+
+  padding: 12px 14px;
 
   background: var(--gold);
+  color: #111111;
+
   border: none;
-  border-radius: 12px;
+  border-radius: 9px;
 
-  color: #000;
-  font-weight: 900;
-
-  cursor: pointer;
-  transition: 0.3s;
+  font-size: 12px;
+  font-weight: 800;
 }
 
-.mark-btn:hover:not(:disabled):not(.read) {
-  background: #f7d76a;
+.mark-btn:hover:not(:disabled) {
+  background: #ffda62;
 }
 
 .mark-btn.read {
@@ -379,456 +1302,1019 @@ body {
 }
 
 
-/* =========================================================
-   13. EMPTY STATE
-========================================================= */
+/* ==========================================================
+   26. SIMPLE ROTATING DOT LOADING
 
-.empty {
-  padding: 40px;
+   No logo.
+   No loading text.
+   No progress bar.
+========================================================== */
 
-  border: 1px dashed var(--border);
-  border-radius: 14px;
-
-  color: var(--muted);
-  text-align: center;
-}
-
-
-/* =========================================================
-   14. LOGOUT MODAL
-========================================================= */
-
-.hidden {
-  display: none !important;
-}
-
-.customer-logout-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 99999;
-
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.customer-logout-modal .modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
-}
-
-.customer-logout-modal .modal-box {
-  position: relative;
-  z-index: 2;
-
-  width: 390px;
-  max-width: 90%;
-  padding: 22px 18px 18px;
-
-  background: #171717;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-
-  text-align: center;
-  box-shadow: none;
-}
-
-.customer-logout-modal .modal-box h4 {
-  margin-bottom: 16px;
-
-  color: #fff;
-  font-size: 18px;
-  font-weight: 800;
-}
-
-.customer-logout-modal .modal-box p {
-  margin-bottom: 20px;
-
-  color: #cfcfcf;
-  font-size: 12px;
-}
-
-.logout-modal-actions {
+.notification-loading {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  place-items: center;
+
+  width: 100%;
+  min-height: 260px;
+
+  padding: 30px;
 }
 
-.logout-modal-actions button {
+.jcn-dot-spinner {
   position: relative;
-  z-index: 3;
 
-  min-height: 36px;
+  width: 42px;
+  height: 42px;
 
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 700;
+  flex-shrink: 0;
 
-  cursor: pointer;
-  transition: 0.25s ease;
-}
-
-.modal-confirm-btn {
-  border: none;
-  background: linear-gradient(
-    135deg,
-    var(--gold-dark),
-    var(--gold)
-  );
-  color: #000;
-}
-
-.modal-cancel-btn {
-  background: transparent;
-  border: 1px solid var(--gold);
   color: var(--gold);
 }
 
-.modal-confirm-btn:hover,
-.modal-cancel-btn:hover {
-  background: var(--gold);
-  color: #000;
+.jcn-dot-spinner span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+
+  width: 6px;
+  height: 6px;
+
+  margin-top: -3px;
+  margin-left: -3px;
+
+  border-radius: 50%;
+
+  background: currentColor;
+
+  transform:
+    rotate(calc(var(--i) * 45deg))
+    translateY(-17px);
+
+  opacity: 0.15;
+
+  animation: jcn-dot-fade 1s linear infinite;
+
+  animation-delay: calc(var(--i) * -0.125s);
+}
+
+@keyframes jcn-dot-fade {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.15;
+  }
 }
 
 
-/* =========================================================
-   15. MOBILE NAVIGATION — DEFAULT HIDDEN
-========================================================= */
+/* ==========================================================
+   27. EMPTY NOTIFICATION STATE
+========================================================== */
 
-.jcn-notifications-mobile-bar,
-.jcn-notifications-sidebar-close,
-.jcn-notifications-menu-overlay {
+.notification-empty,
+.notification-error,
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+
+  width: 100%;
+  min-height: 260px;
+
+  padding: 30px 18px;
+
+  color: var(--muted);
+
+  text-align: center;
+}
+
+.notification-empty h3,
+.notification-error h3 {
+  color: var(--text);
+
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.notification-empty p,
+.notification-error p {
+  max-width: 280px;
+
+  color: var(--muted);
+
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.notification-error .empty-notification-icon {
+  background: rgba(255, 115, 115, 0.1);
+  color: var(--danger);
+
+  border-color: rgba(255, 115, 115, 0.2);
+}
+
+.notification-error button {
+  margin-top: 7px;
+}
+
+
+/* ==========================================================
+   28. LOAD MORE NOTIFICATIONS
+========================================================== */
+
+.notification-pagination {
+  display: flex;
+  justify-content: center;
+
+  padding-top: 16px;
+  margin-top: 15px;
+
+  border-top: 1px solid var(--border);
+}
+
+.notification-pagination button {
+  width: 100%;
+}
+
+
+/* ==========================================================
+   29. MOBILE DETAILS CONTROLS
+========================================================== */
+
+.details-close-btn,
+.notification-details-overlay {
   display: none;
 }
 
 
-/* =========================================================
-   16. TABLET RESPONSIVE — 1100px
-========================================================= */
+/* ==========================================================
+   30. NOTIFICATION FOOTER
+========================================================== */
 
-@media (max-width: 1100px) {
+.notification-footer {
+  padding: 15px 0 5px;
 
-  .announcement-layout {
-    grid-template-columns: 1fr;
+  color: var(--muted);
+
+  border-top: 1px solid var(--border);
+
+  font-size: 11px;
+  text-align: center;
+}
+
+
+/* ==========================================================
+   31. CUSTOMER LOGOUT MODAL
+========================================================== */
+
+.customer-logout-modal {
+  position: fixed;
+  inset: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 15px;
+
+  z-index: 100000;
+}
+
+.customer-logout-modal .modal-overlay {
+  position: absolute;
+  inset: 0;
+
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(5px);
+}
+
+.customer-logout-modal .modal-box {
+  position: relative;
+
+  width: 390px;
+  max-width: 100%;
+
+  padding: 25px;
+
+  background: var(--panel);
+
+  border: 1px solid var(--gold-border);
+  border-radius: 18px;
+
+  text-align: center;
+
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+
+  z-index: 2;
+}
+
+.logout-modal-icon {
+  display: grid;
+  place-items: center;
+
+  width: 49px;
+  height: 49px;
+
+  margin: 0 auto 15px;
+
+  background: var(--gold-soft);
+  color: var(--gold);
+
+  border-radius: 14px;
+
+  font-size: 20px;
+}
+
+.customer-logout-modal h4 {
+  margin-bottom: 9px;
+
+  color: var(--text);
+
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.customer-logout-modal p {
+  margin-bottom: 22px;
+
+  color: var(--muted);
+
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.logout-modal-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  gap: 10px;
+}
+
+.logout-modal-actions button {
+  min-height: 40px;
+
+  padding: 9px;
+
+  border-radius: 8px;
+
+  font-size: 12px;
+  font-weight: 800;
+
+  transition: 0.2s ease;
+}
+
+.modal-confirm-btn {
+  background: var(--gold);
+  color: #111111;
+
+  border: 1px solid var(--gold);
+}
+
+.modal-cancel-btn {
+  background: transparent;
+  color: var(--gold);
+
+  border: 1px solid var(--gold-border);
+}
+
+.modal-confirm-btn:hover {
+  background: #ffda62;
+}
+
+.modal-cancel-btn:hover {
+  background: var(--gold-soft);
+}
+
+
+/* ==========================================================
+   32. BACKGROUND SCROLL LOCK
+========================================================== */
+
+html:has(#customerLogoutModal:not(.hidden)),
+body:has(#customerLogoutModal:not(.hidden)),
+html:has(body.notification-details-open),
+body.notification-details-open,
+body.modal-open {
+  overflow: hidden !important;
+
+  overscroll-behavior: none;
+}
+
+
+/* ==========================================================
+   33. TOAST NOTIFICATIONS
+========================================================== */
+
+.jcn-toast {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  max-width: min(400px, calc(100% - 40px));
+
+  padding: 14px 18px;
+
+  background: var(--panel);
+  color: var(--text);
+
+  border: 1px solid var(--gold-border);
+  border-radius: 12px;
+
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.3);
+
+  opacity: 0;
+  transform: translateY(-15px);
+
+  transition: 0.25s ease;
+
+  pointer-events: none;
+
+  z-index: 999999;
+}
+
+.jcn-toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.jcn-toast i {
+  color: var(--gold);
+}
+
+
+/* ==========================================================
+   34. CUSTOMER LIGHT MODE
+========================================================== */
+
+:root[data-theme="light"] {
+  --bg: #f3f4f6;
+  --sidebar: #ffffff;
+  --panel: #ffffff;
+  --panel-light: #f9fafb;
+  --input-bg: #ffffff;
+
+  --text: #20242b;
+  --muted: #69717c;
+  --border: #dce0e6;
+
+  --gold: #b68a24;
+  --gold-dark: #a57a16;
+
+  --gold-soft: rgba(182, 138, 36, 0.1);
+  --gold-border: rgba(182, 138, 36, 0.3);
+
+  --success: #18824e;
+  --danger: #c73e3e;
+  --info: #356db6;
+  --warning: #a77b1b;
+}
+
+:root[data-theme="light"] body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+:root[data-theme="light"] .notification-filter.active,
+:root[data-theme="light"] .sidebar-count,
+:root[data-theme="light"] .modal-confirm-btn {
+  background: #e9c35b;
+  color: #151515;
+}
+
+:root[data-theme="light"] .primary-btn {
+  background: linear-gradient(
+    135deg,
+    #e4b94e,
+    #f5d879
+  );
+
+  color: #151515;
+}
+
+:root[data-theme="light"] body .notification-search {
+  background: #ffffff !important;
+  border-color: #dce0e6 !important;
+}
+
+:root[data-theme="light"] body .notification-search input {
+  background: transparent !important;
+  color: #20242b !important;
+
+  border: none !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="light"] .notification-card.unread,
+:root[data-theme="light"] .announcement-card.unread {
+  background: #fffbef;
+}
+
+:root[data-theme="light"] .notification-card.selected,
+:root[data-theme="light"] .announcement-card.selected {
+  background: #fff6dd;
+  border-color: #b68a24;
+}
+
+:root[data-theme="light"] .notification-category.account,
+:root[data-theme="light"] .notification-icon.account {
+  color: #7654b4;
+}
+
+:root[data-theme="light"] .jcn-dot-spinner {
+  color: #555555;
+}
+
+:root[data-theme="light"] .customer-logout-modal .modal-box {
+  background: var(--panel);
+  color: var(--text);
+}
+
+
+/* ==========================================================
+   35. LARGE DESKTOP
+========================================================== */
+
+@media (min-width: 1600px) {
+
+  .notification-layout {
+    grid-template-columns:
+      minmax(0, 0.9fr)
+      minmax(0, 1.2fr);
+  }
+
+  .announcement-list-panel,
+  .details-panel {
+    padding: 24px;
   }
 
 }
 
 
-/* =========================================================
-   17. MOBILE RESPONSIVE — 800px
-========================================================= */
+/* ==========================================================
+   36. SMALL DESKTOP / TABLET
+========================================================== */
 
-@media (max-width: 800px) {
+@media (max-width: 1150px) {
 
-  /* BODY */
-
-  body {
-    display: block;
-    min-width: 0;
+  .main,
+  .main-content {
+    padding: 22px;
   }
 
-  body.jcn-notifications-menu-open {
-    overflow: hidden;
-  }
-
-
-  /* MOBILE SIDEBAR */
-
-  .sidebar {
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 10020;
-
-    width: min(280px, 84vw);
-    height: 100dvh;
-    min-height: 0;
-    padding: 22px 14px 18px;
-
-    overflow-y: auto;
-    overscroll-behavior: contain;
-
-    transform: translateX(-105%);
-    visibility: hidden;
-    pointer-events: none;
-
-    transition:
-      transform 0.22s ease,
-      visibility 0.22s ease;
-
-    box-shadow: 8px 0 30px rgba(0, 0, 0, 0.25);
-  }
-
-  body.jcn-notifications-menu-open .sidebar {
-    transform: translateX(0);
-    visibility: visible;
-    pointer-events: auto;
-  }
-
-  .sidebar .brand {
-    margin-bottom: 22px;
-    padding-right: 38px;
-  }
-
-  .sidebar .menu {
-    gap: 5px;
-  }
-
-  .sidebar .menu a {
-    padding: 11px 12px;
-    font-size: 13px;
-  }
-
-  .sidebar .logout-btn {
-    margin-top: 20px;
-    min-height: 42px;
-  }
-
-
-  /* SIDEBAR CLOSE BUTTON */
-
-  .jcn-notifications-sidebar-close {
-    display: grid;
-    place-items: center;
-
-    position: absolute;
-    top: 18px;
-    right: 12px;
-    z-index: 1;
-
-    width: 34px;
-    height: 34px;
-
-    background: var(--panel-light);
-    border: 1px solid var(--border);
-    border-radius: 9px;
-
-    color: var(--gold);
-    font-size: 24px;
-
-    cursor: pointer;
-  }
-
-
-  /* MOBILE OVERLAY */
-
-  .jcn-notifications-menu-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 10010;
-
-    background: rgba(0, 0, 0, 0.66);
-    backdrop-filter: blur(2px);
-  }
-
-  body.jcn-notifications-menu-open
-  .jcn-notifications-menu-overlay {
-    display: block;
-  }
-
-
-  /* MAIN CONTENT */
-
-  .main {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-
-    margin-left: 0;
-    padding: 0 16px 24px;
-  }
-
-
-  /* MOBILE HEADER */
-
-  .jcn-notifications-mobile-bar {
-    position: sticky;
-    top: 0;
-    z-index: 1000;
-
-    display: flex;
-    align-items: center;
-    gap: 9px;
-
-    padding: 10px 0;
-    margin-bottom: 14px;
-
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
-  }
-
-
-  /* HAMBURGER BUTTON */
-
-  .jcn-notifications-menu-toggle {
-    display: grid;
-    place-items: center;
-
-    width: 38px;
-    height: 38px;
-    flex: 0 0 38px;
-
-    background: var(--panel-light);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-
-    color: var(--gold);
-    font-size: 20px;
-
-    cursor: pointer;
-    pointer-events: auto;
-    touch-action: manipulation;
-  }
-
-
-  /* MOBILE LOGO */
-
-  .jcn-notifications-mobile-logo {
-    display: grid;
-    place-items: center;
-    flex: 0 0 30px;
-
-    width: 30px;
-    height: 30px;
-
-    background: var(--gold);
-    border-radius: 50%;
-
-    color: #111;
-    font-weight: 900;
-  }
-
-  .jcn-notifications-mobile-name {
-    color: var(--gold);
-    font-size: 14px;
-    font-weight: 800;
-  }
-
-
-  /* PAGE HEADER */
-
-  .topbar {
-    margin-bottom: 16px;
-  }
-
-  .topbar p {
-    font-size: 10px;
-    letter-spacing: 1.2px;
-  }
-
-  .topbar h1 {
-    margin-top: 4px;
-    font-size: 24px;
-  }
-
-
-  /* ANNOUNCEMENT LAYOUT */
-
-  .announcement-layout {
-    grid-template-columns: minmax(0, 1fr);
+  .notification-layout {
     gap: 14px;
   }
 
   .announcement-list-panel,
   .details-panel {
     padding: 16px;
+  }
+
+  .notification-filter {
+    padding: 8px 11px;
+    font-size: 11px;
+  }
+
+  .notification-card,
+  .announcement-card {
+    gap: 9px;
+    padding: 12px;
+  }
+
+  .notification-icon {
+    width: 34px;
+    height: 34px;
+
+    font-size: 14px;
+  }
+
+  .notification-detail-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+}
+
+
+/* ==========================================================
+   37. MOBILE SIDEBAR
+========================================================== */
+
+@media (max-width: 800px) {
+
+  body {
+    min-width: 0;
+  }
+
+  body.sidebar-open,
+  body.jcn-notifications-menu-open {
+    overflow: hidden;
+  }
+
+  .sidebar {
+    width: min(280px, 84vw);
+
+    padding: 20px 14px;
+
+    transform: translateX(-105%);
+
+    visibility: hidden;
+    pointer-events: none;
+
+    transition:
+      transform 0.24s ease,
+      visibility 0.24s ease;
+
+    box-shadow: 8px 0 30px rgba(0, 0, 0, 0.3);
+  }
+
+  body.sidebar-open .sidebar,
+  body.jcn-notifications-menu-open .sidebar,
+  .sidebar.open {
+    transform: translateX(0);
+
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .sidebar .brand {
+    padding-right: 40px;
+    margin-bottom: 26px;
+  }
+
+  .sidebar-close-btn,
+  .jcn-notifications-sidebar-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+
+    display: grid;
+    place-items: center;
+
+    width: 34px;
+    height: 34px;
+
+    background: var(--panel-light);
+    color: var(--gold);
+
+    border: 1px solid var(--border);
+    border-radius: 9px;
+
+    font-size: 17px;
+  }
+
+  .sidebar-overlay,
+  .jcn-notifications-menu-overlay {
+    position: fixed;
+    inset: 0;
+
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(2px);
+
+    z-index: 10010;
+  }
+
+  .sidebar-overlay:not(.hidden),
+  body.jcn-notifications-menu-open
+  .jcn-notifications-menu-overlay {
+    display: block;
+  }
+
+  .mobile-menu-btn {
+    display: grid;
+    place-items: center;
+
+    width: 40px;
+    height: 40px;
+
+    flex-shrink: 0;
+
+    background: var(--panel);
+    color: var(--gold);
+
+    border: 1px solid var(--border);
+    border-radius: 9px;
+
+    font-size: 18px;
+
+    touch-action: manipulation;
+  }
+
+
+  /* MAIN CONTENT */
+
+  .main,
+  .main-content {
+    width: 100%;
+
+    margin-left: 0;
+    padding: 17px;
+  }
+
+
+  /* TOPBAR */
+
+  .topbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    margin-bottom: 18px;
+  }
+
+  .topbar-heading {
+    flex: 1;
+
+    gap: 9px;
+  }
+
+  .topbar h1 {
+    font-size: clamp(21px, 5vw, 25px);
+  }
+
+  .portal-label {
+    font-size: 9px;
+    letter-spacing: 1px;
+  }
+
+  .welcome-subtitle {
+    font-size: 11px;
+  }
+
+  .mark-all-btn {
+    min-height: 37px;
+
+    margin-left: auto;
+
+    padding: 9px 12px;
+
+    font-size: 11px;
+  }
+
+
+  /* CATEGORY FILTERS */
+
+  .notification-toolbar {
+    margin-bottom: 15px;
+    padding: 10px;
+
+    border-radius: 12px;
+  }
+
+  .notification-filters {
+    flex-wrap: nowrap;
+    gap: 7px;
+
+    padding-bottom: 4px;
+
+    overflow-x: auto;
+
+    scrollbar-width: thin;
+  }
+
+  .notification-filter {
+    min-height: 35px;
+
+    flex-shrink: 0;
+
+    padding: 8px 11px;
+
+    font-size: 11px;
+  }
+
+
+  /* NOTIFICATION LIST */
+
+  .announcement-layout,
+  .notification-layout {
+    grid-template-columns: minmax(0, 1fr);
+
+    gap: 15px;
+  }
+
+  .announcement-list-panel {
+    min-height: 420px;
+
+    padding: 16px;
+
     border-radius: 14px;
   }
 
-  .details-panel {
-    scroll-margin-top: 66px;
+  .announcement-list,
+  .notification-list {
+    max-height: none;
+
+    overflow: visible;
   }
 
-  .announcement-list {
-    gap: 10px;
-  }
-
+  .notification-card,
   .announcement-card {
     padding: 13px;
   }
 
+  .notification-card h3,
   .announcement-card h3 {
-    font-size: 14px;
+    font-size: 13px;
+  }
+
+  .notification-preview,
+  .notification-card p,
+  .announcement-card p {
+    font-size: 11px;
   }
 
 
-  /* ANNOUNCEMENT DETAILS */
+  /* MOBILE NOTIFICATION DETAILS POPUP */
+
+  .notification-details-panel {
+    position: fixed;
+
+    top: 50%;
+    left: 50%;
+
+    display: none;
+
+    width: min(520px, calc(100% - 24px));
+
+    min-height: 0;
+
+    max-height: 90vh;
+    max-height: 90dvh;
+
+    padding: 18px;
+
+    transform: translate(-50%, -50%);
+
+    border: 1px solid var(--gold-border);
+    border-radius: 16px;
+
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+
+    overflow: hidden;
+
+    z-index: 50001;
+  }
+
+  .notification-details-panel.open,
+  body.notification-details-open
+  .notification-details-panel {
+    display: flex;
+  }
+
+  .notification-details-overlay {
+    position: fixed;
+    inset: 0;
+
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(4px);
+
+    z-index: 50000;
+  }
+
+  .notification-details-overlay:not(.hidden) {
+    display: block;
+  }
+
+  .details-close-btn {
+    display: grid;
+    place-items: center;
+
+    width: 34px;
+    height: 34px;
+
+    background: var(--panel-light);
+    color: var(--muted);
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    font-size: 15px;
+
+    flex-shrink: 0;
+  }
+
+  .details-close-btn:hover {
+    color: var(--gold);
+    border-color: var(--gold-border);
+  }
+
+  .details-panel-header {
+    margin-bottom: 12px;
+    padding-bottom: 13px;
+  }
+
+  .details-panel-header h2 {
+    font-size: 16px;
+  }
+
+  .notification-details-content {
+    flex: 1 1 auto;
+
+    min-height: 0;
+
+    max-height: none;
+
+    padding: 6px 3px;
+
+    overflow-y: auto;
+
+    overscroll-behavior: contain;
+  }
 
   .detail-title {
-    font-size: 19px;
-  }
-
-  .detail-date {
-    margin-bottom: 16px;
-    font-size: 12px;
+    font-size: 21px;
   }
 
   .detail-message {
     font-size: 13px;
   }
 
-  .empty {
-    padding: 26px 12px;
+  .notification-detail-actions {
+    flex-shrink: 0;
+
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+
+    gap: 8px;
+
+    padding-top: 13px;
+  }
+
+  .notification-detail-actions a,
+  .notification-detail-actions button {
+    font-size: 11px;
+  }
+
+  .notification-loading {
+    min-height: 220px;
   }
 
 }
 
+/* ==========================================
+   NOTIFICATION LOADING AND MOBILE FIX
+========================================== */
 
-/* =========================================================
-   18. SMALL MOBILE — 520px
-========================================================= */
+#notificationLoader.hidden,
+#notificationEmpty.hidden,
+#notificationError.hidden,
+#notificationPagination.hidden {
+  display: none !important;
+}
 
-@media (max-width: 520px) {
+.notification-detail-icon {
+  width: 55px;
+  height: 55px;
+  font-size: 23px;
+}
 
-  .main {
-    padding: 0 11px 18px;
+.notification-card {
+  user-select: none;
+}
+
+.notification-card:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+@media (max-width: 800px) {
+  body.notification-details-open {
+    overflow: hidden !important;
   }
 
-  .topbar h1 {
-    font-size: 21px;
+  .notification-details-content {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
+}
 
-  .announcement-list-panel,
-  .details-panel {
+/* ==========================================================
+   38. SMALL MOBILE DEVICES
+========================================================== */
+
+@media (max-width: 480px) {
+
+  .main,
+  .main-content {
     padding: 12px;
   }
 
-  .panel-header {
-    margin-bottom: 12px;
+  .topbar-heading {
+    flex-basis: 100%;
   }
 
-  .panel-header span {
-    padding: 6px 10px;
+  .topbar h1 {
+    font-size: 23px;
+  }
+
+  .mark-all-btn {
+    margin-top: 2px;
+  }
+
+  .announcement-list-panel {
+    padding: 12px;
+  }
+
+  .panel-header h2 {
+    font-size: 16px;
+  }
+
+  .notification-search input {
+    font-size: 16px;
+  }
+
+  .notification-card,
+  .announcement-card {
+    gap: 9px;
+    padding: 11px;
+  }
+
+  .notification-icon {
+    width: 34px;
+    height: 34px;
+
+    font-size: 14px;
+  }
+
+  .notification-category {
+    font-size: 9px;
+  }
+
+  .notification-time {
+    font-size: 10px;
+  }
+
+  .notification-details-panel {
+    padding: 14px;
+  }
+
+  .notification-detail-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-title {
+    font-size: 19px;
+  }
+
+  .detail-message {
     font-size: 12px;
   }
 
-  .jcn-notifications-mobile-name {
-    font-size: 13px;
+  .notification-reference {
+    padding: 12px;
   }
 
-  .announcement-card p {
+  .reference-row {
+    font-size: 11px;
+  }
+
+  .jcn-toast {
+    top: 10px;
+    right: 10px;
+    left: 10px;
+
+    max-width: 100%;
+
+    padding: 12px;
+
     font-size: 12px;
-  }
-
-  .customer-logout-modal .modal-box {
-    padding: 18px 14px;
   }
 
 }
 
 
-/* =========================================================
-   19. ACCESSIBILITY — REDUCED MOTION
-========================================================= */
+/* ==========================================================
+   39. ACCESSIBILITY - REDUCED MOTION
+========================================================== */
 
 @media (prefers-reduced-motion: reduce) {
 
-  .sidebar {
-    transition: none;
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+
+  .jcn-dot-spinner span {
+    animation: none;
+    opacity: calc(0.2 + var(--i) * 0.1);
   }
 
 }
+
+

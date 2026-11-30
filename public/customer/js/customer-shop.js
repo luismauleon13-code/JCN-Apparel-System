@@ -280,9 +280,13 @@ async function loadNotificationCount() {
       ? data.announcements
       : [];
 
-    const readNotifications = parseArray(
-      localStorage.getItem("readNotifications")
-    ).map(String);
+    const customer = getCustomer();
+
+const readNotifications = parseArray(
+  localStorage.getItem(
+    `readAnnouncements_${customer.id}`
+  )
+).map(String);
 
     const unreadCount = announcements.filter(
       announcement =>
@@ -2311,7 +2315,9 @@ window.addEventListener(
       updateCartCount();
     }
 
-    if (event.key === "readNotifications") {
+    if (
+  event.key === `readAnnouncements_${getCustomer().id}`
+) {
 
       refreshSidebarCounts();
     }

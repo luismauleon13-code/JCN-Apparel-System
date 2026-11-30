@@ -1,121 +1,948 @@
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
+
   <title>JCN | Notifications</title>
 
-  <link rel="stylesheet" href="../css/customer-notifications.css" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <!-- FONT AWESOME -->
+
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+  >
+
+  <!-- GLOBAL LOADING CSS -->
+<link rel="stylesheet" href="../../shared/css/global-loading.css">
+
+<!-- GLOBAL LOADING JS -->
+<script src="../../shared/js/global-loading.js"></script>
+<script src="../../shared/js/global-timezone.js"></script>
+<!-- GLOBAL NOTIFICATION COUNTER -->
+<script defer src="../../shared/js/global-notifications.js"></script>
+
+  <!-- CUSTOMER THEME -->
+
   <script src="../js/customer-theme.js"></script>
-  <link rel="stylesheet"href="../css/customer-theme.css">
+
+  <!-- STYLESHEETS -->
+
+  <link rel="stylesheet" href="../css/customer-notifications.css">
+
+  <link rel="stylesheet" href="../css/customer-theme.css">
+
+  <link rel="stylesheet" href="../css/chatbot.css">
+
 </head>
+
 <body>
 
-<aside class="sidebar">
-  <div class="brand">
-    <div class="logo">J</div>
-    <div>
-      <h2>JCN</h2>
-      <p>Apparel Printing</p>
-    </div>
-  </div>
+  <!-- =================================================
+       MOBILE SIDEBAR OVERLAY
+  ================================================== -->
 
-  <nav class="menu">
-    <a href="dashboard.html"><i class="fa-solid fa-house"></i> Home</a>
-    <a href="customer-shop.html"><i class="fa-solid fa-shirt"></i> Shop Products</a>
-    <a href="customer-customize.html"><i class="fa-solid fa-palette"></i> Customization</a>
-    <a href="customer-notifications.html" class="active"><i class="fa-solid fa-bell"></i> Notifications</a>
-    <a href="customer-cart.html"><i class="fa-solid fa-cart-shopping"></i> Cart</a>
-    <a href="customer-orders.html"><i class="fa-solid fa-box"></i> Orders</a>
-    <a href="customer-profile.html"><i class="fa-solid fa-user"></i> Profile</a>
-  </nav>
+  <div
+    id="sidebarOverlay"
+    class="sidebar-overlay hidden"
+  ></div>
 
-  <button id="customerLogoutBtn" class="logout-btn">
-  <i class="fas fa-sign-out-alt"></i>
-  Logout
-</button>
-</aside>
 
-<main class="main">
-  <header class="topbar">
-    <div>
-      <p>JCN ANNOUNCEMENTS</p>
-      <h1>Announcements</h1>
-    </div>
-  </header>
+  <!-- =================================================
+       CUSTOMER SIDEBAR
+  ================================================== -->
 
-  <section class="announcement-layout">
+  <aside class="sidebar" id="customerSidebar">
 
-    <div class="announcement-list-panel">
-      <div class="panel-header">
-        <h2>Latest Announcements</h2>
-        <span id="announcementCount">0</span>
+    <div class="brand">
+
+      <div class="logo">J</div>
+
+      <div>
+
+        <h2>JCN</h2>
+        <p>Apparel Printing</p>
+
       </div>
 
-      <div id="announcementList" class="announcement-list">
-        <p class="empty">Loading announcements...</p>
-      </div>
-    </div>
+      <button
+        type="button"
+        id="closeSidebarBtn"
+        class="sidebar-close-btn"
+        aria-label="Close navigation"
+      >
 
-    <div class="details-panel">
-      <h2>Announcement Details</h2>
+        <i class="fa-solid fa-xmark"></i>
 
-      <div id="announcementDetails">
-        <p class="empty">
-          Select an announcement to read details.
-        </p>
-      </div>
-    </div>
-
-  </section>
-</main>
-
-<div id="customerLogoutModal" class="customer-logout-modal hidden">
-  <div class="modal-overlay"></div>
-
-  <div class="modal-box">
-    <h4>Confirm Logout</h4>
-    <p>Are you sure you want to log out?</p>
-
-    <div class="logout-modal-actions">
-      <button id="customerConfirmLogout" class="modal-confirm-btn">
-        Yes, Logout
       </button>
 
-      <button id="customerCancelLogout" class="modal-cancel-btn">
-        Cancel
-      </button>
     </div>
+
+
+    <!-- NAVIGATION -->
+
+    <nav class="menu" aria-label="Customer navigation">
+
+      <a href="dashboard.html">
+
+        <i class="fa-solid fa-house"></i>
+
+        <span class="menu-text">Home</span>
+
+      </a>
+
+
+      <a href="customer-shop.html">
+
+        <i class="fa-solid fa-shirt"></i>
+
+        <span class="menu-text">Shop Products</span>
+
+      </a>
+
+
+      <a href="customer-customize.html">
+
+        <i class="fa-solid fa-palette"></i>
+
+        <span class="menu-text">Customization</span>
+
+      </a>
+
+
+      <!-- NOTIFICATIONS -->
+
+      <a
+        href="customer-notifications.html"
+        class="active"
+        aria-current="page"
+      >
+
+        <i class="fa-solid fa-bullhorn"></i>
+
+        <span class="menu-text">Notifications</span>
+
+        <span
+          id="totalPromos"
+          class="sidebar-count notification-count"
+          hidden
+        >0</span>
+
+      </a>
+
+
+      <!-- CART -->
+
+      <a href="customer-cart.html">
+
+        <i class="fa-solid fa-cart-shopping"></i>
+
+        <span class="menu-text">Cart</span>
+
+        <span
+          id="cartCount"
+          class="sidebar-count cart-count"
+          hidden
+        >0</span>
+
+      </a>
+
+
+      <!-- ORDERS -->
+
+      <a href="customer-orders.html">
+
+        <i class="fa-solid fa-box"></i>
+
+        <span class="menu-text">Orders</span>
+
+        <span
+          id="orderCount"
+          class="sidebar-count order-count"
+          hidden
+        >0</span>
+
+      </a>
+
+
+      <a href="customer-profile.html">
+
+        <i class="fa-solid fa-user"></i>
+
+        <span class="menu-text">Profile</span>
+
+      </a>
+
+    </nav>
+
+
+    <!-- LOGOUT BUTTON -->
+
+    <button
+      type="button"
+      id="customerLogoutBtn"
+      class="logout-btn"
+    >
+
+      <i class="fa-solid fa-right-from-bracket"></i>
+
+      <span>Logout</span>
+
+    </button>
+
+  </aside>
+
+
+  <!-- =================================================
+       MAIN CONTENT
+  ================================================== -->
+
+  <main class="main main-content">
+
+
+    <!-- ===============================================
+         TOPBAR
+    ================================================ -->
+
+    <header class="topbar">
+
+      <div class="topbar-heading">
+
+        <button
+          type="button"
+          id="mobileMenuBtn"
+          class="mobile-menu-btn"
+          aria-label="Open navigation"
+          aria-controls="customerSidebar"
+          aria-expanded="false"
+        >
+
+          <i class="fa-solid fa-bars"></i>
+
+        </button>
+
+        <div>
+
+          <p class="portal-label">
+
+            JCN CUSTOMER PORTAL
+
+          </p>
+
+          <h1>Notifications</h1>
+
+          <p class="welcome-subtitle">
+
+            Stay updated with your designs,
+            orders, payments, and shop activities.
+
+          </p>
+
+        </div>
+
+      </div>
+
+
+      <!-- MARK ALL AS READ -->
+
+      <button
+        type="button"
+        id="markAllReadBtn"
+        class="outline-btn mark-all-btn"
+        disabled
+      >
+
+        <i class="fa-solid fa-check-double"></i>
+
+        <span>Mark All as Read</span>
+
+      </button>
+
+    </header>
+
+
+    <!-- ===============================================
+         NOTIFICATION FILTERS
+    ================================================ -->
+
+    <section
+      class="notification-toolbar"
+      aria-label="Notification filters"
+    >
+
+      <div
+        class="notification-filters"
+        id="notificationFilters"
+      >
+
+        <button
+          type="button"
+          class="notification-filter active"
+          data-filter="all"
+          aria-pressed="true"
+        >
+
+          <i class="fa-solid fa-layer-group"></i>
+
+          All
+
+        </button>
+
+
+        <button
+          type="button"
+          class="notification-filter"
+          data-filter="unread"
+          aria-pressed="false"
+        >
+
+          <i class="fa-solid fa-envelope"></i>
+
+          Unread
+
+          <span
+            id="unreadFilterCount"
+            class="filter-count"
+            hidden
+          >0</span>
+
+        </button>
+
+
+        <button
+          type="button"
+          class="notification-filter"
+          data-filter="design"
+          aria-pressed="false"
+        >
+
+          <i class="fa-solid fa-palette"></i>
+
+          Designs
+
+        </button>
+
+
+        <button
+          type="button"
+          class="notification-filter"
+          data-filter="order"
+          aria-pressed="false"
+        >
+
+          <i class="fa-solid fa-box"></i>
+
+          Orders
+
+        </button>
+
+
+        <button
+          type="button"
+          class="notification-filter"
+          data-filter="payment"
+          aria-pressed="false"
+        >
+
+          <i class="fa-solid fa-credit-card"></i>
+
+          Payments
+
+        </button>
+
+
+        <button
+          type="button"
+          class="notification-filter"
+          data-filter="shipping"
+          aria-pressed="false"
+        >
+
+          <i class="fa-solid fa-truck-fast"></i>
+
+          Shipping
+
+        </button>
+
+
+        <button
+          type="button"
+          class="notification-filter"
+          data-filter="announcement"
+          aria-pressed="false"
+        >
+
+          <i class="fa-solid fa-bullhorn"></i>
+
+          Announcements
+
+        </button>
+
+
+        <button
+          type="button"
+          class="notification-filter"
+          data-filter="account"
+          aria-pressed="false"
+        >
+
+          <i class="fa-solid fa-shield-halved"></i>
+
+          Account
+
+        </button>
+
+      </div>
+
+    </section>
+
+
+    <!-- ===============================================
+         NOTIFICATION CENTER
+    ================================================ -->
+
+    <section class="announcement-layout notification-layout">
+
+
+      <!-- =============================================
+           LEFT PANEL - NOTIFICATION LIST
+      ============================================== -->
+
+      <div class="announcement-list-panel notification-list-panel">
+
+
+        <!-- PANEL HEADER -->
+
+        <div class="panel-header notification-panel-header">
+
+          <div>
+
+            <p class="panel-eyebrow">
+
+              YOUR ACTIVITY
+
+            </p>
+
+            <h2>All Notifications</h2>
+
+          </div>
+
+          <div class="notification-header-actions">
+
+            <span
+              id="announcementCount"
+              class="notification-count-label"
+            >
+
+              0
+
+            </span>
+
+            <button
+              type="button"
+              id="refreshNotificationsBtn"
+              class="refresh-btn"
+              aria-label="Refresh notifications"
+              title="Refresh notifications"
+            >
+
+              <i class="fa-solid fa-rotate-right"></i>
+
+            </button>
+
+          </div>
+
+        </div>
+
+
+        <!-- SEARCH NOTIFICATIONS -->
+
+        <div class="notification-search">
+
+          <i class="fa-solid fa-magnifying-glass"></i>
+
+          <input
+            type="search"
+            id="notificationSearch"
+            placeholder="Search notifications..."
+            autocomplete="off"
+            aria-label="Search notifications"
+          >
+
+        </div>
+
+
+        <!-- ===========================================
+             SIMPLE ROTATING DOT LOADER
+        ============================================ -->
+
+        <div
+          id="notificationLoader"
+          class="notification-loading"
+          role="status"
+          aria-label="Loading notifications"
+        >
+
+          <div class="jcn-dot-spinner" aria-hidden="true">
+
+            <span style="--i: 0"></span>
+
+            <span style="--i: 1"></span>
+
+            <span style="--i: 2"></span>
+
+            <span style="--i: 3"></span>
+
+            <span style="--i: 4"></span>
+
+            <span style="--i: 5"></span>
+
+            <span style="--i: 6"></span>
+
+            <span style="--i: 7"></span>
+
+          </div>
+
+        </div>
+
+
+        <!-- ===========================================
+             DYNAMIC NOTIFICATION LIST
+
+             Existing ID retained for compatibility.
+        ============================================ -->
+
+        <div
+          id="announcementList"
+          class="announcement-list notification-list"
+          aria-live="polite"
+          aria-busy="true"
+        ></div>
+
+
+        <!-- ===========================================
+             EMPTY STATE
+        ============================================ -->
+
+        <div
+          id="notificationEmpty"
+          class="notification-empty hidden"
+        >
+
+          <div class="empty-notification-icon">
+
+            <i class="fa-regular fa-bell-slash"></i>
+
+          </div>
+
+          <h3>You're all caught up!</h3>
+
+          <p id="notificationEmptyText">
+
+            You have no notifications to display.
+
+          </p>
+
+        </div>
+
+
+        <!-- ===========================================
+             CONNECTION ERROR
+        ============================================ -->
+
+        <div
+          id="notificationError"
+          class="notification-error hidden"
+          role="alert"
+        >
+
+          <div class="empty-notification-icon">
+
+            <i class="fa-solid fa-wifi"></i>
+
+          </div>
+
+          <h3>Unable to load notifications</h3>
+
+          <p id="notificationErrorText">
+
+            Please check your internet connection.
+
+          </p>
+
+          <button
+            type="button"
+            id="retryNotificationsBtn"
+            class="outline-btn"
+          >
+
+            <i class="fa-solid fa-rotate-right"></i>
+
+            Try Again
+
+          </button>
+
+        </div>
+
+
+        <!-- LOAD MORE -->
+
+        <div
+          id="notificationPagination"
+          class="notification-pagination hidden"
+        >
+
+          <button
+            type="button"
+            id="loadMoreNotificationsBtn"
+            class="outline-btn"
+          >
+
+            Load More Notifications
+
+            <i class="fa-solid fa-chevron-down"></i>
+
+          </button>
+
+        </div>
+
+      </div>
+
+
+      <!-- =============================================
+           RIGHT PANEL - NOTIFICATION DETAILS
+      ============================================== -->
+
+      <div
+        class="details-panel notification-details-panel"
+        id="notificationDetailsPanel"
+      >
+
+
+        <!-- DETAILS HEADER -->
+
+        <div class="details-panel-header">
+
+          <div>
+
+            <p class="panel-eyebrow">
+
+              NOTIFICATION CENTER
+
+            </p>
+
+            <h2>Notification Details</h2>
+
+          </div>
+
+
+          <!-- MOBILE BACK BUTTON -->
+
+          <button
+            type="button"
+            id="closeNotificationDetailsBtn"
+            class="details-close-btn"
+            aria-label="Close notification details"
+          >
+
+            <i class="fa-solid fa-xmark"></i>
+
+          </button>
+
+        </div>
+
+
+        <!-- ===========================================
+             DYNAMIC DETAILS CONTENT
+
+             Existing ID retained for compatibility.
+        ============================================ -->
+
+        <div
+          id="announcementDetails"
+          class="notification-details-content"
+          aria-live="polite"
+        >
+
+          <div class="details-placeholder">
+
+            <div class="details-placeholder-icon">
+
+              <i class="fa-regular fa-bell"></i>
+
+            </div>
+
+            <h3>Select a notification</h3>
+
+            <p>
+
+              Choose a notification from the list
+              to view its complete details.
+
+            </p>
+
+          </div>
+
+        </div>
+
+
+        <!-- ===========================================
+             RELATED TRANSACTION ACTIONS
+        ============================================ -->
+
+        <div
+          id="notificationDetailActions"
+          class="notification-detail-actions hidden"
+        >
+
+          <button
+            type="button"
+            id="markNotificationUnreadBtn"
+            class="outline-btn"
+          >
+
+            <i class="fa-regular fa-envelope"></i>
+
+            Mark as Unread
+
+          </button>
+
+          <a
+            id="notificationActionBtn"
+            class="primary-btn"
+            hidden
+          >
+
+            <span id="notificationActionLabel">
+
+              View Details
+
+            </span>
+
+            <i class="fa-solid fa-arrow-right"></i>
+
+          </a>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- MOBILE NOTIFICATION DETAILS OVERLAY -->
+
+    <div
+      id="notificationDetailsOverlay"
+      class="notification-details-overlay hidden"
+    ></div>
+
+
+    <!-- ===============================================
+         FOOTER
+    ================================================ -->
+
+    <footer class="notification-footer">
+
+      <p>
+
+        &copy; JCN Apparel Printing Services.
+        All rights reserved.
+
+      </p>
+
+    </footer>
+
+  </main>
+
+
+  <!-- =================================================
+       CUSTOMER LOGOUT MODAL
+  ================================================== -->
+
+  <div
+    id="customerLogoutModal"
+    class="customer-logout-modal hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="logoutModalTitle"
+    aria-hidden="true"
+  >
+
+    <div class="modal-overlay"></div>
+
+    <div class="modal-box">
+
+      <div class="logout-modal-icon">
+
+        <i class="fa-solid fa-right-from-bracket"></i>
+
+      </div>
+
+      <h4 id="logoutModalTitle">
+
+        Confirm Logout
+
+      </h4>
+
+      <p>
+
+        Are you sure you want to log out?
+
+      </p>
+
+      <div class="logout-modal-actions">
+
+        <button
+          type="button"
+          id="customerConfirmLogout"
+          class="modal-confirm-btn"
+        >
+
+          Yes, Logout
+
+        </button>
+
+        <button
+          type="button"
+          id="customerCancelLogout"
+          class="modal-cancel-btn"
+        >
+
+          Cancel
+
+        </button>
+
+      </div>
+
+    </div>
+
   </div>
-</div>
-
-<script>
-document.addEventListener("DOMContentLoaded", () => {
-  const logoutBtn = document.getElementById("customerLogoutBtn");
-  const logoutModal = document.getElementById("customerLogoutModal");
-  const confirmBtn = document.getElementById("customerConfirmLogout");
-  const cancelBtn = document.getElementById("customerCancelLogout");
-
-  logoutBtn.addEventListener("click", function (e) {
-    e.preventDefault();
-    logoutModal.classList.remove("hidden");
-  });
-
-  cancelBtn.addEventListener("click", function () {
-    logoutModal.classList.add("hidden");
-  });
-
-  confirmBtn.addEventListener("click", function () {
-    localStorage.removeItem("customerToken");
-    localStorage.removeItem("customerUser");
-
-    window.location.href = "../../index.html";
-  });
-});
-</script>
 
 
-<script src="../js/customer-notifications.js"></script>
+  <!-- =================================================
+       JAVASCRIPT
+  ================================================== -->
+
+  <script src="../js/customer-notifications.js"></script>
+
+  <script src="../js/chatbot.js"></script>
+
+
+  <!-- =================================================
+       CUSTOMER LOGOUT CONTROLLER
+  ================================================== -->
+
+  <script>
+
+    document.addEventListener("DOMContentLoaded", () => {
+
+      const logoutBtn =
+        document.getElementById("customerLogoutBtn");
+
+      const logoutModal =
+        document.getElementById("customerLogoutModal");
+
+      const confirmBtn =
+        document.getElementById("customerConfirmLogout");
+
+      const cancelBtn =
+        document.getElementById("customerCancelLogout");
+
+
+      function openLogoutModal() {
+
+        if (!logoutModal) return;
+
+        logoutModal.classList.remove("hidden");
+
+        logoutModal.setAttribute(
+          "aria-hidden",
+          "false"
+        );
+
+        cancelBtn?.focus();
+
+      }
+
+
+      function closeLogoutModal() {
+
+        if (!logoutModal) return;
+
+        logoutModal.classList.add("hidden");
+
+        logoutModal.setAttribute(
+          "aria-hidden",
+          "true"
+        );
+
+        logoutBtn?.focus();
+
+      }
+
+
+      logoutBtn?.addEventListener("click", event => {
+
+        event.preventDefault();
+
+        openLogoutModal();
+
+      });
+
+
+      cancelBtn?.addEventListener(
+        "click",
+        closeLogoutModal
+      );
+
+
+      logoutModal
+        ?.querySelector(".modal-overlay")
+        ?.addEventListener(
+          "click",
+          closeLogoutModal
+        );
+
+
+      document.addEventListener("keydown", event => {
+
+        if (
+          event.key === "Escape" &&
+          logoutModal &&
+          !logoutModal.classList.contains("hidden")
+        ) {
+
+          closeLogoutModal();
+
+        }
+
+      });
+
+
+      confirmBtn?.addEventListener("click", () => {
+
+        localStorage.removeItem("customerToken");
+
+        localStorage.removeItem("customerUser");
+
+        localStorage.removeItem("checkoutItems");
+
+        window.location.replace("../../index.html");
+
+      });
+
+    });
+
+  </script>
+
 </body>
+
 </html>

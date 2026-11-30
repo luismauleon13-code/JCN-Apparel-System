@@ -30,6 +30,10 @@ let purchaseBusy = false;
 let orderCountLoading = false;
 let notificationsLoading = false;
 
+let notificationRevision = 0;
+
+const notificationReadPending = new Set();
+
 
 /* ==========================================================
    CUSTOMER SESSION
@@ -1563,196 +1567,633 @@ function initializeProductModal() {
 }
 
 
-/* ==========================================================
-   NOTIFICATION READ STORAGE
 
-   Retains compatibility with the existing
-   customer-notifications.js storage key.
+/* ==========================================================
+   JCN CENTRALIZED CUSTOMER NOTIFICATIONS
+   DASHBOARD INTEGRATION
 ========================================================== */
 
-function getReadNotifications() {
-  try {
-    return parseArray(
-      localStorage.getItem("readNotifications")
-    ).map(String);
 
-  } catch {
-    return [];
+/* ==========================================================
+   NOTIFICATION API REQUEST
+========================================================== */
+
+async function dashboardNotificationRequest(
+  path = "",
+  options = {}
+) {
+
+  const token =
+    localStorage.getItem("customerToken");
+
+  if (!token) {
+
+    throw new Error(
+      "Please sign in again."
+    );
+
   }
+
+  return requestAPI(
+
+    `/api/customer/notifications${path}`,
+
+    {
+
+      ...options,
+
+      headers: {
+
+        ...options.headers,
+
+        Authorization: `Bearer ${token}`
+
+      }
+
+    }
+
+  );
+
 }
 
 
 /* ==========================================================
-   LOAD ANNOUNCEMENTS
+   PHILIPPINE TIMEZONE PARSER
+========================================================== */
+
+function parseDashboardNotificationDate(value) {
+
+  if (!value) return null;
+
+  let timestamp = String(value)
+    .trim()
+    .replace(" ", "T");
+
+  if (
+
+    timestamp.includes("T") &&
+
+    /[+-]\d{2}$/.test(timestamp)
+
+  ) {
+
+    timestamp += ":00";
+
+  }
+
+  const hasTimezone =
+    /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp);
+
+  if (!hasTimezone && timestamp.includes("T")) {
+
+    timestamp += "Z";
+
+  }
+
+  if (window.JCNTime?.parse) {
+
+    return window.JCNTime.parse(timestamp);
+
+  }
+
+  const date = new Date(timestamp);
+
+  return Number.isNaN(date.getTime())
+    ? null
+    : date;
+
+}
+
+
+/* ==========================================================
+   NORMALIZE DASHBOARD ANNOUNCEMENT
+========================================================== */
+
+function normalizeDashboardAnnouncement(item) {
+
+  return {
+
+    id: String(item.id),
+
+    category: "announcement",
+
+    title:
+      String(item.title || "Shop Announcement"),
+
+    message:
+      String(item.message || ""),
+
+    created_at:
+      item.created_at || null,
+
+    reference_id:
+      item.reference_id || null,
+
+    reference_type:
+      item.reference_type || null,
+
+    is_read:
+      item.is_read === true,
+
+    read_at:
+      item.read_at || null
+
+  };
+
+}
+
+
+/* ==========================================================
+   LOAD LATEST ANNOUNCEMENTS
+
+   Only the latest three announcements are displayed
+   on the dashboard.
+
+   All notification categories are available inside
+   the Customer Notification Center.
 ========================================================== */
 
 async function loadNotifications() {
-  if (notificationsLoading) return;
+
+  if (
+
+    notificationsLoading ||
+
+    notificationReadPending.size > 0
+
+  ) {
+
+    return;
+
+  }
+
+  if (!checkCustomerLogin()) return;
+
+  const accountId =
+    String(getCustomer().id);
+
+  const token =
+    localStorage.getItem("customerToken");
+
+  const revision =
+    notificationRevision;
 
   notificationsLoading = true;
 
   try {
-    const data = await requestAPI(
-      "/api/announcements"
-    );
 
-    allAnnouncements = Array.isArray(
-      data.announcements
-    )
-      ? data.announcements
-      : [];
+    const data =
+      await dashboardNotificationRequest(
 
-    allAnnouncements.sort((a, b) => {
-      return (
-        (Date.parse(b.created_at) || 0) -
-        (Date.parse(a.created_at) || 0)
+        "?category=announcement&limit=3&offset=0"
+
       );
-    });
+
+
+    /* VERIFY CURRENT CUSTOMER SESSION */
+
+    if (
+
+      String(getCustomer().id) !== accountId ||
+
+      localStorage.getItem("customerToken") !== token ||
+
+      revision !== notificationRevision
+
+    ) {
+
+      return;
+
+    }
+
+
+    /* VALIDATE RESPONSE */
+
+    if (!Array.isArray(data.notifications)) {
+
+      throw new Error(
+
+        "Invalid notification response."
+
+      );
+
+    }
+
+
+    /* NORMALIZE DATABASE RECORDS */
+
+    allAnnouncements = data.notifications
+
+      .filter(item =>
+
+        item &&
+
+        item.id != null &&
+
+        item.category === "announcement"
+
+      )
+
+      .map(normalizeDashboardAnnouncement)
+
+      .sort((a, b) => {
+
+        const dateA =
+          parseDashboardNotificationDate(a.created_at);
+
+        const dateB =
+          parseDashboardNotificationDate(b.created_at);
+
+        return (
+
+          (dateB?.getTime() || 0) -
+
+          (dateA?.getTime() || 0)
+
+        );
+
+      });
+
+
+    /* DISPLAY LATEST ANNOUNCEMENTS */
 
     renderNotifications();
 
   } catch (error) {
+
     console.error(
-      "NOTIFICATIONS ERROR:",
+
+      "JCN DASHBOARD NOTIFICATIONS ERROR:",
+
       error.message
+
     );
 
-    showEmptyState(
-      $("notificationList"),
-      "Unable to load announcements."
-    );
+    // Preserve existing announcements when
+    // a background request temporarily fails.
+
+    if (!allAnnouncements.length) {
+
+      showEmptyState(
+
+        $("notificationList"),
+
+        "Unable to load announcements."
+
+      );
+
+    }
 
   } finally {
+
     notificationsLoading = false;
+
   }
+
 }
 
 
 /* ==========================================================
-   RENDER ANNOUNCEMENTS AND UNREAD COUNT
+   RENDER DASHBOARD ANNOUNCEMENTS
+
+   Sidebar unread count is handled exclusively
+   by global-notifications.js.
 ========================================================== */
 
 function renderNotifications() {
+
   const notificationList =
     $("notificationList");
-
-  const readNotifications =
-    getReadNotifications();
-
-  const unreadCount =
-    allAnnouncements.filter(item =>
-      !readNotifications.includes(
-        String(item.id)
-      )
-    ).length;
-
-  setSidebarCount(
-    "totalPromos",
-    unreadCount
-  );
 
   if (!notificationList) return;
 
   notificationList.replaceChildren();
 
+
+  /* EMPTY ANNOUNCEMENT STATE */
+
   if (!allAnnouncements.length) {
+
     showEmptyState(
+
       notificationList,
+
       "No announcements yet."
+
     );
 
     return;
+
   }
 
+
+  /* DISPLAY LATEST THREE ANNOUNCEMENTS */
+
   allAnnouncements.slice(0, 3)
+
     .forEach(item => {
 
       const isRead =
-        readNotifications.includes(
-          String(item.id)
-        );
+        item.is_read === true;
 
-      const row = document.createElement("div");
+      const row =
+        document.createElement("div");
 
       row.className =
+
         `notification-item ${isRead ? "read" : ""}`;
 
       row.tabIndex = 0;
+
       row.style.cursor = "pointer";
 
+      row.setAttribute(
+
+        "role",
+
+        "button"
+
+      );
+
+      row.setAttribute(
+
+        "aria-label",
+
+        `${isRead ? "Read" : "Unread"} announcement: ${item.title}`
+
+      );
+
+
+      /* ANNOUNCEMENT CARD */
+
       row.innerHTML = `
+
         <i class="fa-solid fa-bell"></i>
 
         <div>
 
           <h4>
+
             ${escapeHTML(
               item.title || "Announcement"
             )}
+
           </h4>
 
           <p>
-            ${escapeHTML(item.message || "")}
+
+            ${escapeHTML(
+              item.message || ""
+            )}
+
           </p>
 
         </div>
 
         ${
+
           !isRead
+
             ? `
+
               <span
+
                 class="sidebar-count"
+
                 title="Unread announcement"
+
               >
+
                 New
+
               </span>
+
             `
+
             : ""
+
         }
+
       `;
 
-      row.addEventListener("click", () => {
-        openAnnouncementModal(item);
-      });
 
-      row.addEventListener("keydown", event => {
-        if (
-          event.key === "Enter" ||
-          event.key === " "
-        ) {
-          event.preventDefault();
+      /* OPEN ANNOUNCEMENT */
 
-          openAnnouncementModal(item);
+      row.addEventListener(
+
+        "click",
+
+        () => openAnnouncementModal(item)
+
+      );
+
+
+      /* KEYBOARD ACCESSIBILITY */
+
+      row.addEventListener(
+
+        "keydown",
+
+        event => {
+
+          if (
+
+            event.key === "Enter" ||
+
+            event.key === " "
+
+          ) {
+
+            event.preventDefault();
+
+            openAnnouncementModal(item);
+
+          }
+
         }
-      });
+
+      );
 
       notificationList.appendChild(row);
+
     });
+
 }
 
 
 /* ==========================================================
    MARK ANNOUNCEMENT AS READ
+
+   Read status is saved directly to Supabase.
+   No localStorage read status is used.
 ========================================================== */
 
-function markAsRead(notificationId) {
+async function markAsRead(notificationId) {
+
   const id = String(notificationId);
 
-  const readNotifications =
-    getReadNotifications();
+  const accountId =
+    String(getCustomer().id || "");
 
-  if (!readNotifications.includes(id)) {
-    readNotifications.push(id);
+  const token =
+    localStorage.getItem("customerToken");
 
-    localStorage.setItem(
-      "readNotifications",
-      JSON.stringify(readNotifications)
-    );
+  if (!accountId || !token) {
+
+    return false;
+
   }
 
-  renderNotifications();
-}
 
+  /* FIND NOTIFICATION */
+
+  const notification =
+    allAnnouncements.find(
+
+      item => String(item.id) === id
+
+    );
+
+  if (!notification) {
+
+    return false;
+
+  }
+
+  if (notification.is_read === true) {
+
+    return true;
+
+  }
+
+
+  /* PREVENT DUPLICATE REQUESTS */
+
+  if (notificationReadPending.has(id)) {
+
+    return false;
+
+  }
+
+  notificationReadPending.add(id);
+
+  notificationRevision++;
+
+
+  try {
+
+    /* UPDATE SUPABASE READ STATUS */
+
+    const data =
+      await dashboardNotificationRequest(
+
+        `/${encodeURIComponent(id)}/read`,
+
+        {
+
+          method: "PATCH"
+
+        }
+
+      );
+
+
+    /* VERIFY CUSTOMER SESSION */
+
+    if (
+
+      String(getCustomer().id) !== accountId ||
+
+      localStorage.getItem("customerToken") !== token
+
+    ) {
+
+      return false;
+
+    }
+
+
+    /* VALIDATE DATABASE RESPONSE */
+
+    if (
+
+      !data.notification ||
+
+      data.notification.is_read !== true
+
+    ) {
+
+      throw new Error(
+
+        "Unable to confirm notification read status."
+
+      );
+
+    }
+
+
+    /* UPDATE LOCAL DISPLAY */
+
+    notification.is_read = true;
+
+    notification.read_at =
+      data.notification.read_at || null;
+
+
+    /* REFRESH ANNOUNCEMENT CARDS */
+
+    renderNotifications();
+
+
+    /* SYNCHRONIZE GLOBAL SIDEBAR COUNT */
+
+    if (window.JCNNotifications?.refresh) {
+
+      window.JCNNotifications.refresh();
+
+    }
+
+    return true;
+
+  } catch (error) {
+
+    console.error(
+
+      "JCN NOTIFICATION READ ERROR:",
+
+      error.message
+
+    );
+
+    if (
+
+      String(getCustomer().id) === accountId &&
+
+      localStorage.getItem("customerToken") === token
+
+    ) {
+
+      showToast(
+
+        "Unable to update notification read status.",
+
+        "error"
+
+      );
+
+    }
+
+    return false;
+
+  } finally {
+
+    notificationReadPending.delete(id);
+
+    notificationRevision++;
+
+  }
+
+}
 
 /* ==========================================================
    ANNOUNCEMENT QUICK VIEW
@@ -2364,16 +2805,38 @@ function refreshDashboardBadges() {
 ========================================================== */
 
 window.addEventListener("storage", event => {
+
+  // CART SYNCHRONIZATION
+
   if (
+
     event.key === getHomeCartKey() ||
+
     event.key === null
+
   ) {
+
     updateCartCount();
+
   }
 
-  if (event.key === "readNotifications") {
-    renderNotifications();
+
+  // CUSTOMER SESSION SYNCHRONIZATION
+
+  if (
+
+    event.key === "customerToken" ||
+
+    event.key === "customerUser" ||
+
+    event.key === null
+
+  ) {
+
+    window.location.reload();
+
   }
+
 });
 
 

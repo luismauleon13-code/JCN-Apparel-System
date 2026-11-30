@@ -8,7 +8,13 @@
 
   /* 01. CONFIGURATION */
 
-  const API_BASE = "";
+  const isLocal = ["localhost", "127.0.0.1"]
+  .includes(window.location.hostname);
+
+const API_BASE =
+  isLocal && window.location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
   const LOGIN_PAGE = "admin-login.html";
 
   const $ = id => document.getElementById(id);
@@ -456,45 +462,36 @@
         item.title || "Untitled announcement";
 
 
-      /* ANNOUNCEMENT DATE */
+      /* =====================================================
+   ANNOUNCEMENT DATE
+   CORRECT PHILIPPINE TIMEZONE
+===================================================== */
 
-      const date = document.createElement("time");
+const date = document.createElement("time");
 
-      date.className = "announcement-date";
+date.className = "announcement-date";
 
-      const createdAt = item.created_at
-        ? new Date(item.created_at)
-        : null;
+const createdAt = window.JCNTime.parse(
+  item.created_at
+);
 
-      if (
-        createdAt &&
-        !Number.isNaN(createdAt.getTime())
-      ) {
+if (createdAt) {
 
-        date.dateTime = createdAt.toISOString();
+  date.dateTime = createdAt.toISOString();
 
-        date.textContent =
+  date.textContent =
+    window.JCNTime.dateTime(createdAt) + " PHT";
 
-          createdAt.toLocaleString("en-PH", {
+  date.title =
+    window.JCNTime.dateTime(createdAt) + " PHT";
 
-            timeZone: "Asia/Manila",
+} else {
 
-            year: "numeric",
-            month: "short",
-            day: "numeric",
+  date.textContent = "Date unavailable";
 
-            hour: "numeric",
-            minute: "2-digit"
+}
 
-          }) + " PHT";
-
-      } else {
-
-        date.textContent = "Date unavailable";
-
-      }
-
-      headingGroup.append(title, date);
+headingGroup.append(title, date);
 
 
       /* DELETE BUTTON */
@@ -603,21 +600,21 @@
       }
 
 
-      /* SORT NEWEST ANNOUNCEMENTS FIRST */
+     /* SORT NEWEST ANNOUNCEMENTS FIRST */
 
-      announcements = [...data.announcements]
+announcements = [...data.announcements]
 
-        .sort((a, b) => {
+  .sort((a, b) => {
 
-          const aTime =
-            Date.parse(a.created_at) || 0;
+    const aTime =
+      window.JCNTime.parse(a.created_at)?.getTime() || 0;
 
-          const bTime =
-            Date.parse(b.created_at) || 0;
+    const bTime =
+      window.JCNTime.parse(b.created_at)?.getTime() || 0;
 
-          return bTime - aTime;
+    return bTime - aTime;
 
-        });
+  });
 
       renderAnnouncements();
 

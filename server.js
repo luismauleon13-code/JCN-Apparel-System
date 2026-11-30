@@ -388,6 +388,20 @@ const transporter = nodemailer.createTransport({
 });
 
 // =========================================================
+// CENTRALIZED NOTIFICATION SERVICE
+// =========================================================
+
+const createNotificationService = require(
+  "./backend/services/notification-service"
+);
+
+const notificationService = createNotificationService({
+  supabase,
+  transporter,
+  siteUrl: JCN_SITE_URL
+});
+
+// =========================================================
 // CUSTOMER — REGISTRATION OTP
 // =========================================================
 
@@ -2614,6 +2628,159 @@ app.get("/api/admin/overview", async (req, res) => {
 });
 
 // =========================================================
+// ADMIN EMAIL NOTIFICATION TEST
+// =========================================================
+
+app.post(
+  "/api/admin/notifications/test-email",
+
+  verifyStaffToken,
+
+  allowRoles("admin"),
+
+  async (req, res) => {
+
+    try {
+
+      const adminId = req.staff?.id;
+
+      if (!adminId) {
+        return res.status(401).json({
+          success: false,
+          message: "Invalid admin session."
+        });
+      }
+
+      const result =
+        await notificationService.notifyStaff(
+          adminId,
+          {
+            category: "system",
+
+            eventType: "email_system_test",
+
+            title: "JCN Email Notification Test",
+
+            message:
+              "Your JCN automatic email notification system is working.",
+
+            status: "success",
+
+            version: "email-test-v2",
+
+            sendEmail: true
+          }
+        );
+
+      const { data: queued, error } =
+        await supabase
+          .from("jcn_email_queue")
+          .select("id, status")
+          .eq(
+            "notification_id",
+            result.notification.id
+          )
+          .maybeSingle();
+
+      if (error) throw error;
+
+      if (!queued) {
+        return res.status(400).json({
+          success: false,
+          message: "No valid admin email found."
+        });
+      }
+
+      if (queued.status === "sent") {
+        return res.json({
+          success: true,
+          message: "Test email was already sent."
+        });
+      }
+
+      const delivery =
+        await notificationService.processEmail(
+          queued.id
+        );
+
+      return res.json({
+        success: delivery.sent === true,
+
+        message: delivery.sent
+          ? "Test email accepted by Gmail."
+          : "Email not sent. Check the email queue.",
+
+        delivery
+      });
+
+    } catch (error) {
+
+      console.error(
+        "EMAIL TEST ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to send test email."
+      });
+
+    }
+
+  }
+);
+
+// =========================================================
+// AUTOMATIC EMAIL QUEUE PROCESSOR
+// =========================================================
+
+app.get("/api/internal/process-email-queue", async (req, res) => {
+
+  try {
+
+    const secret = process.env.CRON_SECRET;
+
+    if (
+      !secret ||
+      req.headers.authorization !== `Bearer ${secret}`
+    ) {
+
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized request."
+      });
+
+    }
+
+    const result =
+      await notificationService.processEmailQueue(5);
+
+    console.log("JCN EMAIL QUEUE:", result);
+
+    res.set("Cache-Control", "no-store");
+
+    return res.json({
+      success: true,
+      ...result
+    });
+
+  } catch (error) {
+
+    console.error(
+      "EMAIL QUEUE ERROR:",
+      error.message
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to process email queue."
+    });
+
+  }
+
+});
+
+// =========================================================
 // SALES SUMMARY
 // =========================================================
 
@@ -4643,107 +4810,543 @@ app.delete(
   deleteProduct
 );
 
+
+/* =========================================================
+   JCN APPAREL PRINTING SERVICES
+   ANNOUNCEMENTS WITH NOTIFICATION INTEGRATION
+========================================================= */
+
+
+/* =========================================================
+   01. ADMIN: POST ANNOUNCEMENT
+========================================================= */
+
+app.post(
+  "/api/admin/announcements",
+
+  verifyStaffToken,
+
+  allowRoles("admin"),
+
+  async (req, res) => {
+
+    try {
+
+      const title = String(
+        req.body.title || ""
+      ).trim();
+
+      const message = String(
+        req.body.message || ""
+      ).trim();
+
+
+      /* VALIDATE ANNOUNCEMENT */
+
+      if (!title || !message) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Title and message are required."
+        });
+      }
+
+      if (title.length > 200) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Title must not exceed 200 characters."
+        });
+      }
+
+      if (message.length > 10000) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Message must not exceed 10000 characters."
+        });
+      }
+
+
+      /* SAVE ANNOUNCEMENT */
+
+      const { data: announcement, error } =
+        await supabase
+
+          .from("announcements")
+
+          .insert({
+
+            title,
+
+            message
+          })
+
+          .select("*")
+
+          .single();
+
+
+      if (error) {
+
+        console.error(
+          "POST ANNOUNCEMENT ERROR:",
+          error.message
+        );
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Unable to post announcement."
+        });
+      }
+
+
+     /* ================================================
+   AUTOMATIC CUSTOMER NOTIFICATIONS
+================================================ */
+
+const notificationResult =
+  await notificationService.safely(
+    async () => {
+
+      return await notificationService
+        .broadcastAnnouncement(
+          announcement,
+          {
+            sendEmail: true
+          }
+        );
+
+    }
+  );
+
+
+      /* ================================================
+         NOTIFICATION SUMMARY
+      ================================================ */
+
+      const results = Array.isArray(
+        notificationResult
+      )
+
+        ? notificationResult
+
+        : [];
+
+      const notificationCount =
+        results.filter(
+
+          item => item.success
+
+        ).length;
+
+      const emailQueuedCount =
+        results.filter(
+
+          item =>
+            item.success &&
+            item.emailQueued
+
+        ).length;
+
+      const failedCount =
+        results.filter(
+
+          item => !item.success
+
+        ).length;
+
+      const notificationFailed =
+
+        !Array.isArray(notificationResult) ||
+
+        failedCount > 0;
+
+
+      /* SERVER LOG */
+
+      console.log(
+
+        "JCN ANNOUNCEMENT PUBLISHED:",
+
+        announcement.id
+      );
+
+      console.log(
+
+        "JCN NOTIFICATION SUMMARY:",
+
+        {
+          notifications: notificationCount,
+
+          emailsQueued: emailQueuedCount,
+
+          failed: failedCount,
+
+          broadcastFailed:
+            !Array.isArray(notificationResult)
+        }
+      );
+
+      /* ================================================
+   AUTOMATIC EMAIL DELIVERY
+================================================ */
+
+const emailDelivery =
+  await notificationService.safely(
+    () => notificationService.processEmailQueue(3)
+  );
+
+console.log(
+  "ANNOUNCEMENT EMAIL DELIVERY:",
+  emailDelivery
+);
+
+
+      /* SUCCESS RESPONSE */
+
+      return res.json({
+
+        success: true,
+
+        message: notificationFailed
+
+          ? "Announcement posted, but some notifications could not be created."
+
+          : "Announcement posted successfully.",
+
+        announcement,
+
+        notification_summary: {
+
+          notifications_created:
+            notificationCount,
+
+          emails_queued:
+            emailQueuedCount,
+
+          failed:
+            failedCount,
+
+          broadcast_failed:
+            !Array.isArray(notificationResult)
+        }
+      });
+
+    } catch (error) {
+
+      console.error(
+
+        "ANNOUNCEMENT SERVER ERROR:",
+
+        error.message
+      );
+
+      return res.status(500).json({
+
+        success: false,
+
+        message:
+          "Server error while posting announcement."
+      });
+    }
+  }
+);
+
+
+/* =========================================================
+   02. ADMIN: DELETE ANNOUNCEMENT
+========================================================= */
+
+app.delete(
+
+  "/api/admin/announcements/:id",
+
+  verifyStaffToken,
+
+  allowRoles("admin"),
+
+  async (req, res) => {
+
+    try {
+
+      const { id } = req.params;
+
+
+      /* VALIDATE ANNOUNCEMENT ID */
+
+      const validId =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+          .test(String(id || ""));
+
+      if (!validId) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Invalid announcement ID."
+        });
+      }
+
+
+      /* DELETE ANNOUNCEMENT */
+
+      const { data, error } =
+        await supabase
+
+          .from("announcements")
+
+          .delete()
+
+          .eq("id", id)
+
+          .select("id");
+
+
+      if (error) {
+
+        console.error(
+
+          "DELETE ANNOUNCEMENT ERROR:",
+
+          error.message
+        );
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Unable to delete announcement."
+        });
+      }
+
+
+      /* CHECK ANNOUNCEMENT EXISTS */
+
+      if (!data || data.length === 0) {
+
+        return res.status(404).json({
+
+          success: false,
+
+          message:
+            "Announcement not found."
+        });
+      }
+
+
+      /* ================================================
+         REMOVE RELATED IN-APP NOTIFICATIONS
+
+         Related email queue records are also removed
+         through the existing ON DELETE CASCADE.
+      ================================================ */
+
+      let cleanupFailed = false;
+
+      try {
+
+        const { error: notificationError } =
+          await supabase
+
+            .from("jcn_notifications")
+
+            .delete()
+
+            .eq("category", "announcement")
+
+            .eq(
+              "reference_type",
+              "announcement"
+            )
+
+            .eq("reference_id", id);
+
+
+        if (notificationError) {
+
+          cleanupFailed = true;
+
+          console.error(
+
+            "ANNOUNCEMENT NOTIFICATION CLEANUP ERROR:",
+
+            notificationError.message
+          );
+        }
+
+      } catch (cleanupError) {
+
+        cleanupFailed = true;
+
+        console.error(
+
+          "ANNOUNCEMENT CLEANUP ERROR:",
+
+          cleanupError.message
+        );
+      }
+
+
+      /* SUCCESS RESPONSE */
+
+      return res.json({
+
+        success: true,
+
+        message: cleanupFailed
+
+          ? "Announcement deleted, but notification cleanup failed."
+
+          : "Announcement deleted successfully.",
+
+        notification_cleanup_failed:
+          cleanupFailed
+      });
+
+    } catch (error) {
+
+      console.error(
+
+        "DELETE ANNOUNCEMENT SERVER ERROR:",
+
+        error.message
+      );
+
+      return res.status(500).json({
+
+        success: false,
+
+        message:
+          "Server error while deleting announcement."
+      });
+    }
+  }
+);
+
 // =========================================================
-// ANNOUNCEMENTS
+// NORMALIZE DATABASE UTC TIMESTAMPS
 // =========================================================
 
-app.post("/api/admin/announcements", async (req, res) => {
-  try {
-    const { title, message } = req.body;
+function normalizeUTCTimestamp(value) {
+  if (!value) return null;
 
-    if (!title || !message) {
-      return res.status(400).json({
-        success: false,
-        message: "Title and message are required."
-      });
-    }
+  let timestamp = String(value)
+    .trim()
+    .replace(" ", "T");
 
-    const { data, error } = await supabase
-      .from("announcements")
-      .insert([{ title, message }])
-      .select();
+  const hasTimezone =
+    /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp);
 
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: error.message
-      });
-    }
-
-    res.json({
-      success: true,
-      message: "Announcement posted successfully.",
-      announcement: data[0]
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+  if (!hasTimezone) {
+    timestamp += "Z";
   }
-});
 
-app.delete("/api/admin/announcements/:id", async (req, res) => {
-  try {
-    const { id } = req.params;
+  const date = new Date(timestamp);
 
-    const { data, error } = await supabase
-      .from("announcements")
-      .delete()
-      .eq("id", id)
-      .select();
+  return Number.isNaN(date.getTime())
+    ? null
+    : date.toISOString();
+}
 
-    if (error) {
-      return res.status(400).json({
+
+/* =========================================================
+   03. PUBLIC: GET ANNOUNCEMENTS
+
+   Retained for Dashboard and existing modules.
+========================================================= */
+
+app.get(
+
+  "/api/announcements",
+
+  async (req, res) => {
+
+    try {
+
+      const { data, error } =
+        await supabase
+
+          .from("announcements")
+
+          .select("*")
+
+          .order("created_at", {
+
+            ascending: false
+          });
+
+
+      if (error) {
+
+        console.error(
+
+          "LOAD ANNOUNCEMENTS ERROR:",
+
+          error.message
+        );
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Unable to load announcements."
+        });
+      }
+
+
+      /* PREVENT STALE ANNOUNCEMENTS */
+
+      res.set(
+        "Cache-Control",
+        "no-store"
+      );
+
+
+      /* SUCCESS RESPONSE */
+
+      return res.json({
+
+        success: true,
+
+        announcements: data || []
+      });
+
+    } catch (error) {
+
+      console.error(
+
+        "ANNOUNCEMENTS SERVER ERROR:",
+
+        error.message
+      );
+
+      return res.status(500).json({
+
         success: false,
-        message: error.message
+
+        message:
+          "Server error while loading announcements."
       });
     }
-
-    if (!data || data.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Announcement not found."
-      });
-    }
-
-    res.json({
-      success: true,
-      message: "Announcement deleted successfully."
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Server error while deleting announcement."
-    });
   }
-});
-
-app.get("/api/announcements", async (req, res) => {
-  try {
-    const { data, error } = await supabase
-      .from("announcements")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: error.message
-      });
-    }
-
-    res.json({
-      success: true,
-      announcements: data || []
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-  }
-});
+);
 
 // =========================================================
 // REPORTS
@@ -4889,6 +5492,8 @@ const JCN_ADMIN_SETTINGS_FIELDS = [
   "ai_style",
   "ai_design_suggestions",
 
+  
+  
   // ANNOUNCEMENTS
 
   "announcement_title",
@@ -6586,7 +7191,8 @@ registerGraphicDesignerRoutes({
   supabase,
   verifyStaffToken,
   allowRoles,
-  verifyCustomerToken
+  verifyCustomerToken,
+  notificationService
 });
 
 // =========================================================
@@ -6603,6 +7209,323 @@ registerGraphicDesignerRoutes({
   app,
   supabase
 });
+
+
+/* ==========================================================
+   JCN CENTRALIZED NOTIFICATION API
+========================================================== */
+
+function registerNotificationAPI(
+  prefix,
+  recipientType,
+  authentication
+) {
+
+  function getRecipientId(req) {
+
+    return recipientType === "customer"
+
+      ? req.customer.id
+
+      : req.staff.id;
+  }
+
+  function handleError(res, error) {
+
+    console.error(
+      "NOTIFICATION API ERROR:",
+      error.message
+    );
+
+    return res.status(500).json({
+
+      success: false,
+
+      message:
+        "Unable to process notifications."
+    });
+  }
+
+
+  /* GET NOTIFICATIONS */
+
+  app.get(
+
+    `${prefix}/notifications`,
+
+    authentication,
+
+    async (req, res) => {
+
+      try {
+
+        const categories = new Set([
+          "all",
+          "design",
+          "order",
+          "payment",
+          "shipping",
+          "announcement",
+          "account",
+          "inventory",
+          "system"
+        ]);
+
+        const category = String(
+          req.query.category || "all"
+        );
+
+        if (!categories.has(category)) {
+
+          return res.status(400).json({
+
+            success: false,
+
+            message: "Invalid category."
+          });
+        }
+
+        const result =
+          await notificationService.getNotifications({
+
+            recipientType,
+
+            recipientId:
+              getRecipientId(req),
+
+            category,
+
+            unreadOnly:
+              req.query.unread === "true",
+
+            limit:
+              req.query.limit,
+
+            offset:
+              req.query.offset
+          });
+
+        res.set("Cache-Control", "no-store");
+
+        return res.json({
+
+          success: true,
+
+          ...result
+        });
+
+      } catch (error) {
+
+        return handleError(res, error);
+      }
+    }
+  );
+
+
+  /* GET UNREAD COUNT */
+
+  app.get(
+
+    `${prefix}/notifications/unread-count`,
+
+    authentication,
+
+    async (req, res) => {
+
+      try {
+
+        const count =
+          await notificationService.getUnreadCount(
+
+            recipientType,
+
+            getRecipientId(req)
+          );
+
+        res.set("Cache-Control", "no-store");
+
+        return res.json({
+
+          success: true,
+
+          count
+        });
+
+      } catch (error) {
+
+        return handleError(res, error);
+      }
+    }
+  );
+
+
+  /* MARK ALL AS READ */
+
+  app.patch(
+
+    `${prefix}/notifications/read-all`,
+
+    authentication,
+
+    async (req, res) => {
+
+      try {
+
+        await notificationService.markAllAsRead(
+
+          recipientType,
+
+          getRecipientId(req)
+        );
+
+        return res.json({
+
+          success: true,
+
+          message:
+            "All notifications marked as read."
+        });
+
+      } catch (error) {
+
+        return handleError(res, error);
+      }
+    }
+  );
+
+
+  /* MARK SINGLE NOTIFICATION AS READ */
+
+  app.patch(
+
+    `${prefix}/notifications/:id/read`,
+
+    authentication,
+
+    async (req, res) => {
+
+      try {
+
+        const notification =
+          await notificationService.setReadStatus({
+
+            recipientType,
+
+            recipientId:
+              getRecipientId(req),
+
+            notificationId:
+              req.params.id,
+
+            isRead: true
+          });
+
+        if (!notification) {
+
+          return res.status(404).json({
+
+            success: false,
+
+            message:
+              "Notification not found."
+          });
+        }
+
+        return res.json({
+
+          success: true,
+
+          notification
+        });
+
+      } catch (error) {
+
+        return handleError(res, error);
+      }
+    }
+  );
+
+
+  /* MARK SINGLE NOTIFICATION AS UNREAD */
+
+  app.patch(
+
+    `${prefix}/notifications/:id/unread`,
+
+    authentication,
+
+    async (req, res) => {
+
+      try {
+
+        const notification =
+          await notificationService.setReadStatus({
+
+            recipientType,
+
+            recipientId:
+              getRecipientId(req),
+
+            notificationId:
+              req.params.id,
+
+            isRead: false
+          });
+
+        if (!notification) {
+
+          return res.status(404).json({
+
+            success: false,
+
+            message:
+              "Notification not found."
+          });
+        }
+
+        return res.json({
+
+          success: true,
+
+          notification
+        });
+
+      } catch (error) {
+
+        return handleError(res, error);
+      }
+    }
+  );
+}
+
+
+/* ==========================================================
+   REGISTER CUSTOMER NOTIFICATION API
+========================================================== */
+
+registerNotificationAPI(
+
+  "/api/customer",
+
+  "customer",
+
+  verifyCustomerToken
+);
+
+
+/* ==========================================================
+   REGISTER STAFF NOTIFICATION API
+========================================================== */
+
+registerNotificationAPI(
+
+  "/api/staff",
+
+  "staff",
+
+  verifyStaffToken
+);
+
 
 // =========================================================
 // UNKNOWN API ROUTES

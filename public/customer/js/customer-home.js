@@ -1571,9 +1571,15 @@ function initializeProductModal() {
 ========================================================== */
 
 function getReadNotifications() {
+  const customer = getCustomer();
+
+  if (!customer.id) return [];
+
   try {
+    const key = `readAnnouncements_${customer.id}`;
+
     return parseArray(
-      localStorage.getItem("readNotifications")
+      localStorage.getItem(key)
     ).map(String);
 
   } catch {
@@ -1736,23 +1742,28 @@ function renderNotifications() {
 ========================================================== */
 
 function markAsRead(notificationId) {
+  const customer = getCustomer();
+
+  if (!customer.id) return;
+
+  const key = `readAnnouncements_${customer.id}`;
+
   const id = String(notificationId);
 
-  const readNotifications =
-    getReadNotifications();
+  const readNotifications = getReadNotifications();
 
   if (!readNotifications.includes(id)) {
+
     readNotifications.push(id);
 
     localStorage.setItem(
-      "readNotifications",
+      key,
       JSON.stringify(readNotifications)
     );
   }
 
   renderNotifications();
 }
-
 
 /* ==========================================================
    ANNOUNCEMENT QUICK VIEW
@@ -2371,7 +2382,9 @@ window.addEventListener("storage", event => {
     updateCartCount();
   }
 
-  if (event.key === "readNotifications") {
+  if (
+  event.key === `readAnnouncements_${getCustomer().id}`
+) {
     renderNotifications();
   }
 });
