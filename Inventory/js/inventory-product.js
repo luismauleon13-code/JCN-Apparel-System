@@ -1864,18 +1864,6 @@ async function adjustInventoryStock(id) {
           value="1"
         >
 
-        <label for="jcnAdjustReason">
-          Reason
-        </label>
-
-        <textarea
-          id="jcnAdjustReason"
-          class="form-control custom-input"
-          maxlength="300"
-          rows="2"
-          required
-        ></textarea>
-
         <p
           id="jcnAdjustPreview"
           aria-live="polite"
@@ -1952,24 +1940,27 @@ async function adjustInventoryStock(id) {
       const raw = getValue("jcnAdjustAmount");
       const amount = Number(raw);
 
-      const reason = getValue(
-        "jcnAdjustReason"
-      ).trim();
+      const reasons = {
+  add: "Restocking",
+  remove: "Stock deduction",
+  set: "Physical inventory count"
+};
+
+const reason = reasons[mode];
 
       if (
-        !size ||
-        !raw ||
-        !Number.isSafeInteger(amount) ||
-        amount < 0 ||
-        amount > 1000000 ||
-        (mode !== "set" && amount === 0) ||
-        !reason ||
-        reason.length > 300
-      ) {
-        return Swal.showValidationMessage(
-          "Enter a valid quantity and reason."
-        );
-      }
+  !size ||
+  !raw ||
+  !["add", "remove", "set"].includes(mode) ||
+  !Number.isSafeInteger(amount) ||
+  amount < 0 ||
+  amount > 1000000 ||
+  (mode !== "set" && amount === 0)
+) {
+  return Swal.showValidationMessage(
+    "Enter a valid stock quantity."
+  );
+}
 
       const after =
         mode === "set"
