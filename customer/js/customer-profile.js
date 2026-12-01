@@ -1,5 +1,9 @@
 
-const API_URL = "";
+const API_URL =
+  ["localhost", "127.0.0.1"].includes(location.hostname) &&
+  location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
 
 document.addEventListener("DOMContentLoaded", () => {
   if (!checkLogin()) return;
@@ -98,26 +102,31 @@ function checkLogin() {
   return true;
 }
 
-// =============================================
-// DISPLAY CUSTOMER PROFILE
-// =============================================
+/* =============================================
+   DISPLAY CUSTOMER PROFILE
+============================================= */
 
 function displayProfile(user) {
+
   const name =
     user.full_name ||
     user.fullname ||
     user.username ||
     "Customer";
 
-  const profileName = document.getElementById("profileName");
-  const profileEmail = document.getElementById("profileEmail");
+  const profileName =
+    document.getElementById("profileName");
+
+  const profileEmail =
+    document.getElementById("profileEmail");
 
   if (profileName) {
     profileName.textContent = name;
   }
 
   if (profileEmail) {
-    profileEmail.textContent = user.email || "No email";
+    profileEmail.textContent =
+      user.email || "No email";
   }
 
   setField("fullName", name);
@@ -125,217 +134,325 @@ function displayProfile(user) {
   setField("phone", user.phone);
   setField("username", user.username);
 
-  setField("houseStreet", user.house_street);
-  setField("barangay", user.barangay);
-  setField("city", user.city);
-  setField("province", user.province);
 }
 
-// =============================================
-// LOAD PROFILE FROM SUPABASE THROUGH BACKEND
-// =============================================
+/* =============================================
+   LOAD PROFILE FROM BACKEND
+============================================= */
 
 async function loadProfile() {
+
   const savedUser = getCustomer();
 
-  // Display cached data immediately.
+  const form =
+    document.getElementById("profileForm");
+
+  let currentUser = savedUser;
+
+  form.dataset.profileLoading = "true";
+
+  window.JCNProfileAddress.updateSubmit();
+
   displayProfile(savedUser);
 
-  if (!savedUser.id) return;
-
   try {
+
+    if (!savedUser.id) {
+      throw new Error("Customer session is missing.");
+    }
+
     const response = await fetch(
+
       `${API_URL}/api/customer/profile/${encodeURIComponent(savedUser.id)}`,
+
       {
         method: "GET",
+
         headers: {
-          "Authorization": `Bearer ${getToken()}`
+          Authorization: `Bearer ${getToken()}`
         },
+
         cache: "no-store"
       }
+
     );
 
     const data = await readResponse(response);
 
     if (!data.user) {
-      throw new Error("Customer profile was not returned.");
+      throw new Error(
+        "Customer profile was not returned."
+      );
     }
 
-    const updatedUser = {
+    currentUser = {
+
       ...savedUser,
+
       ...data.user,
+
       full_name:
         data.user.full_name ||
-        data.user.fullname ||
         savedUser.full_name ||
         "",
+
       fullname:
         data.user.full_name ||
-        data.user.fullname ||
         savedUser.fullname ||
         ""
+
     };
 
     localStorage.setItem(
+
       "customerUser",
-      JSON.stringify(updatedUser)
+
+      JSON.stringify(currentUser)
+
     );
 
-    displayProfile(updatedUser);
-
-    console.log("Customer profile loaded successfully.");
+    displayProfile(currentUser);
 
   } catch (error) {
-    console.error("LOAD PROFILE ERROR:", error);
 
-    // Cached profile stays visible if the server fails.
-    // Do not overwrite saved values with blank fields.
-    notify(
+    console.error(
+      "LOAD PROFILE ERROR:",
+      error
+    );
+
+    await notify(
       "warning",
       "Profile Loading Issue",
       error.message
     );
+
+  } finally {
+
+    await window.JCNProfileAddress.restore(
+      currentUser
+    );
+
+    form.dataset.profileLoading = "false";
+
+    window.JCNProfileAddress.updateSubmit();
+
   }
+
 }
 
-// =============================================
-// UPDATE CUSTOMER PROFILE
-// =============================================
+/* =============================================
+   UPDATE CUSTOMER PROFILE
+============================================= */
 
 async function updateProfile(event) {
+
   event.preventDefault();
 
   const user = getCustomer();
 
-  if (!user.id) {
+  const form =
+    document.getElementById("profileForm");
+
+  if (form.dataset.profileSaving === "true") {
+    return;
+  }
+
+  if (!user.id || !getToken()) {
+
     await notify(
       "error",
       "Session Error",
       "Please login again."
     );
+
     return;
+
   }
 
-  const houseStreet = getField("houseStreet");
-  const barangay = getField("barangay");
-  const city = getField("city");
-  const province = getField("province");
+
+  // VALIDATE COMPLETE ADDRESS
+
+  if (!window.JCNProfileAddress.isComplete()) {
+
+    await notify(
+      "warning",
+      "Incomplete Address",
+      "Please complete your delivery address."
+    );
+
+    return;
+
+  }
+
+
+  // GET SELECTED ADDRESS NAMES
+
+  const addressDetails =
+    window.JCNProfileAddress.getValues();
+
+
+  // BUILD PROFILE UPDATE
 
   const updatedUser = {
+
     full_name: getField("fullName"),
+
     email: getField("email").toLowerCase(),
+
     username: getField("username"),
+
     phone: getField("phone"),
 
-    house_street: houseStreet,
-    barangay: barangay,
-    city: city,
-    province: province,
+    ...addressDetails
 
-    address: [
-      houseStreet,
-      barangay,
-      city,
-      province
-    ].filter(Boolean).join(", ")
   };
+
+
+  // VALIDATE ACCOUNT INFORMATION
 
   if (
     !updatedUser.full_name ||
     !updatedUser.email ||
     !updatedUser.username
   ) {
+
     await notify(
       "warning",
       "Missing Information",
       "Full name, email, and username are required."
     );
+
     return;
+
   }
+
+
+  // VALIDATE PHONE NUMBER
 
   if (
     updatedUser.phone &&
     !/^09\d{9}$/.test(updatedUser.phone)
   ) {
+
     await notify(
       "warning",
       "Invalid Phone Number",
-      "Enter a valid 11-digit Philippine mobile number starting with 09."
+      "Enter a valid 11-digit Philippine mobile number."
     );
+
     return;
+
   }
 
-  const saveButton =
-    document.querySelector('#profileForm [type="submit"]');
 
-  if (saveButton) {
-    saveButton.disabled = true;
-  }
+  // PREVENT DUPLICATE SUBMISSION
+
+  form.dataset.profileSaving = "true";
+
+  window.JCNProfileAddress.updateSubmit();
 
   try {
+
     const response = await fetch(
+
       `${API_URL}/api/customer/profile/${encodeURIComponent(user.id)}`,
+
       {
+
         method: "PUT",
+
         headers: {
+
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${getToken()}`
+
+          Authorization: `Bearer ${getToken()}`
+
         },
+
         body: JSON.stringify(updatedUser)
+
       }
+
     );
 
     const data = await readResponse(response);
 
     if (!data.user) {
-      throw new Error("Updated profile was not returned.");
+
+      throw new Error(
+        "Updated profile was not returned."
+      );
+
     }
 
+
+    // VERIFY THAT THE REGION WAS SAVED
+
+    if (data.user.region !== updatedUser.region) {
+
+      throw new Error(
+        "Region was not saved correctly. Please check the profile backend."
+      );
+
+    }
+
+
+    // UPDATE CUSTOMER LOCAL STORAGE
+
     const newLocalUser = {
+
       ...user,
+
+      ...updatedUser,
+
       ...data.user,
 
       full_name:
-        data.user.full_name || updatedUser.full_name,
+        data.user.full_name ||
+        updatedUser.full_name,
 
       fullname:
-        data.user.full_name || updatedUser.full_name,
+        data.user.full_name ||
+        updatedUser.full_name
 
-      email: data.user.email ?? updatedUser.email,
-      username: data.user.username ?? updatedUser.username,
-      phone: data.user.phone ?? updatedUser.phone,
-
-      house_street:
-        data.user.house_street ?? updatedUser.house_street,
-
-      barangay:
-        data.user.barangay ?? updatedUser.barangay,
-
-      city:
-        data.user.city ?? updatedUser.city,
-
-      province:
-        data.user.province ?? updatedUser.province,
-
-      address:
-        data.user.address ?? updatedUser.address
     };
 
     localStorage.setItem(
+
       "customerUser",
+
       JSON.stringify(newLocalUser)
+
     );
 
     displayProfile(newLocalUser);
 
+
+    // REFRESH ADDRESS DROPDOWNS
+
+    await window.JCNProfileAddress.restore(
+      newLocalUser
+    );
+
+
+    // SUCCESS MESSAGE
+
     await notify(
+
       "success",
+
       "Profile Updated",
-      "Your profile has been updated successfully."
+
+      "Your account and delivery address have been updated successfully."
+
     );
 
   } catch (error) {
-    console.error("UPDATE PROFILE ERROR:", error);
+
+    console.error(
+      "UPDATE PROFILE ERROR:",
+      error
+    );
 
     await notify(
       "error",
@@ -344,10 +461,13 @@ async function updateProfile(event) {
     );
 
   } finally {
-    if (saveButton) {
-      saveButton.disabled = false;
-    }
+
+    form.dataset.profileSaving = "false";
+
+    window.JCNProfileAddress.updateSubmit();
+
   }
+
 }
 
 // =============================================

@@ -3372,20 +3372,88 @@ app.get("/api/customer/orders/:userId", verifyCustomerToken, async (req, res) =>
   }
 });
 
-// Existing cancellation route from the supplied server.
-app.patch("/api/customer/orders/:id/cancel", verifyCustomerToken, async (req, res) => {
-  try {
-    const { data, error } = await supabase.from("orders").update({ status: "Cancelled" })
-      .eq("id", req.params.id).eq("user_id", req.customer.id).eq("payment_method", "COD")
-      .in("status", ["Pending", "Preparing", "Processing"]).select("id").maybeSingle();
-    if (error) throw error;
-    if (!data) return res.status(409).json({ success: false, message: "Order cannot be cancelled here. Contact JCN support for PayPal payments." });
-    return res.json({ success: true, message: "Order cancelled successfully." });
-  } catch (error) {
-    console.error("CANCEL ORDER ERROR", error.code, error.message);
-    return res.status(500).json({ success: false, message: "Unable to cancel order." });
+/* =========================================================
+   CUSTOMER ORDER CANCELLATION
+   ALLOWED BEFORE PROCESSING ONLY
+========================================================= */
+
+app.patch(
+  "/api/customer/orders/:id/cancel",
+
+  verifyCustomerToken,
+
+  async (req, res) => {
+
+    try {
+
+      const { data, error } = await supabase
+
+        .from("orders")
+
+        .update({
+          status: "Cancelled"
+        })
+
+        .eq("id", req.params.id)
+
+        .eq("user_id", req.customer.id)
+
+        .eq("payment_method", "COD")
+
+        .in("payment_status", ["Pending", "Unpaid"])
+
+        // ONLY PENDING ORDERS CAN BE CANCELLED
+
+        .eq("status", "Pending")
+
+        .select("id")
+
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!data) {
+
+        return res.status(409).json({
+
+          success: false,
+
+          message:
+            "This order is no longer eligible for cancellation. Please contact JCN customer support."
+
+        });
+
+      }
+
+      return res.json({
+
+        success: true,
+
+        message: "Order cancelled successfully."
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "CANCEL ORDER ERROR:",
+        error.code,
+        error.message
+      );
+
+      return res.status(500).json({
+
+        success: false,
+
+        message: "Unable to cancel order."
+
+      });
+
+    }
+
   }
-});
+
+);
 
 
 /* =========================================================
@@ -6993,6 +7061,7 @@ app.get("/api/customer/profile/:id", async (req, res) => {
         barangay,
         city,
         province,
+        region,
         address
       `)
       .eq("id", decoded.id)
@@ -7029,59 +7098,311 @@ app.get("/api/customer/profile/:id", async (req, res) => {
   }
 });
 
-// app.put//
+/* =========================================================
+   UPDATE CUSTOMER PROFILE AND DELIVERY ADDRESS
+========================================================= */
 
-app.put("/api/customer/profile/:id", async (req, res) => {
-  try {
-    const { id } = req.params;
+app.put(
 
-    const {
-      full_name,
-      email,
-      phone,
-      username,
-      address,
-      house_street,
-      barangay,
-      city,
-      province
-    } = req.body;
+  "/api/customer/profile/:id",
 
-    const { data, error } = await supabase
-      .from("customer_users")
-      .update({
-        full_name,
-        email,
-        phone,
-        username,
-        address,
+  verifyCustomerToken,
+
+  async (req, res) => {
+
+    try {
+
+      // VERIFY CUSTOMER OWNERSHIP
+
+      if (
+        String(req.customer.id) !==
+        String(req.params.id)
+      ) {
+
+        return res.status(403).json({
+          success: false,
+          message: "Access denied."
+        });
+
+      }
+
+      const clean = value =>
+        String(value ?? "").trim();
+
+      const body = req.body || {};
+
+      const full_name = clean(body.full_name);
+
+      const email = clean(body.email).toLowerCase();
+
+      const username = clean(body.username);
+
+      const phone = clean(body.phone);
+
+      const house_street = clean(body.house_street);
+
+      const barangay = clean(body.barangay);
+
+      const city = clean(body.city);
+
+      const province = clean(body.province);
+
+      const region = clean(body.region);
+
+
+      // VALIDATE ACCOUNT INFORMATION
+
+      if (
+        !full_name ||
+        !email ||
+        !username
+      ) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Full name, email and username are required."
+
+        });
+
+      }
+
+
+      // VALIDATE EMAIL
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message: "Invalid email address."
+
+        });
+
+      }
+
+
+      // VALIDATE PHONE NUMBER
+
+      if (phone && !/^09\d{9}$/.test(phone)) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message: "Invalid Philippine mobile number."
+
+        });
+
+      }
+
+
+      // VALIDATE DELIVERY ADDRESS
+
+      if (
+
+        !house_street ||
+
+        !barangay ||
+
+        !city ||
+
+        !province ||
+
+        !region
+
+      ) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Please complete your delivery address."
+
+        });
+
+      }
+
+
+      // VALIDATE ADDRESS LENGTH
+
+      if (
+
+        house_street.length > 200 ||
+
+        [region, province, city, barangay]
+          .some(value => value.length > 200)
+
+      ) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message: "Address information is too long."
+
+        });
+
+      }
+
+
+      // BUILD COMPLETE ADDRESS ON SERVER
+
+      const independentArea =
+
+        province.toLowerCase() ===
+          "independent city / no province" ||
+
+        province.toLowerCase() ===
+          region.toLowerCase();
+
+      const address = [
+
         house_street,
-        barangay,
-        city,
-        province
-      })
-      .eq("id", id)
-      .select();
 
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: error.message
+        barangay,
+
+        city,
+
+        independentArea ? "" : province,
+
+        region,
+
+        "Philippines"
+
+      ].filter(Boolean).join(", ");
+
+
+      // UPDATE CUSTOMER DATABASE
+
+      const { data, error } = await supabase
+
+        .from("customer_users")
+
+        .update({
+
+          full_name,
+
+          email,
+
+          username,
+
+          phone,
+
+          house_street,
+
+          barangay,
+
+          city,
+
+          province,
+
+          region,
+
+          address
+
+        })
+
+        .eq("id", req.customer.id)
+
+        .select(`
+
+          id,
+
+          full_name,
+
+          email,
+
+          username,
+
+          phone,
+
+          house_street,
+
+          barangay,
+
+          city,
+
+          province,
+
+          region,
+
+          address
+
+        `)
+
+        .maybeSingle();
+
+
+      if (error) {
+
+        if (error.code === "23505") {
+
+          return res.status(409).json({
+
+            success: false,
+
+            message:
+              "Email or username is already in use."
+
+          });
+
+        }
+
+        throw error;
+
+      }
+
+
+      if (!data) {
+
+        return res.status(404).json({
+
+          success: false,
+
+          message: "Customer account not found."
+
+        });
+
+      }
+
+
+      // RETURN UPDATED CUSTOMER
+
+      return res.json({
+
+        success: true,
+
+        message: "Profile updated successfully.",
+
+        user: data
+
       });
+
+    } catch (error) {
+
+      console.error(
+        "UPDATE CUSTOMER PROFILE ERROR:",
+        error
+      );
+
+      return res.status(500).json({
+
+        success: false,
+
+        message: "Unable to update customer profile."
+
+      });
+
     }
 
-    res.json({
-      success: true,
-      message: "Profile updated successfully.",
-      user: data[0]
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
   }
-});
+
+);
 
 app.put("/api/customer/change-password/:id", async (req, res) => {
   try {
@@ -7350,7 +7671,8 @@ async function loadAftershipTrackingForOrder(order) {
   const { error } = await supabase.from("orders")
     .update(updatePayload)
     .eq("id", order.id)
-    .eq("tracking_number", order.tracking_number);
+    .eq("tracking_number", order.tracking_number)
+    .eq("status", order.status);
   if (error) throw error;
   return tracking;
 }
@@ -7570,27 +7892,222 @@ app.get("/api/orders/:id/sync-tracking", verifyStaffToken, allowRoles("admin"), 
 // COMPLETE ORDER
 // =========================================================
 
-app.patch("/api/customer/orders/:id/complete", verifyCustomerToken, async (req, res) => {
-  try {
-    const { data: order, error } = await supabase.from("orders").select("*")
-      .eq("id", req.params.id).eq("user_id", req.customer.id).maybeSingle();
-    if (error) throw error;
-    if (!order || !["To Receive", "To Deliver", "Shipped", "Delivered", "In Transit", "Out for Delivery"].includes(order.status) ||
-      (order.payment_method === "PayPal" && (order.payment_status !== "Paid" || !order.paypal_capture_id))) {
-      return res.status(409).json({ success: false, message: "Order is not eligible for completion." });
+/* =========================================================
+   COMPLETE CUSTOMER ORDER
+   VERIFIED COURIER DELIVERY REQUIRED
+========================================================= */
+
+app.patch(
+
+  "/api/customer/orders/:id/complete",
+
+  verifyCustomerToken,
+
+  async (req, res) => {
+
+    try {
+
+      // 01. FIND CUSTOMER ORDER
+
+      const { data: order, error } = await supabase
+
+        .from("orders")
+
+        .select("*")
+
+        .eq("id", req.params.id)
+
+        .eq("user_id", req.customer.id)
+
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!order) {
+
+        return res.status(404).json({
+          success: false,
+          message: "Order not found."
+        });
+
+      }
+
+
+      // 02. VALIDATE CURRENT ORDER STATUS
+
+      const eligibleStatuses = [
+
+        "To Receive",
+
+        "To Deliver",
+
+        "Shipped",
+
+        "Delivered",
+
+        "In Transit",
+
+        "Out for Delivery"
+
+      ];
+
+      if (!eligibleStatuses.includes(order.status)) {
+
+        return res.status(409).json({
+
+          success: false,
+
+          message:
+            "This order is not eligible for receipt confirmation."
+
+        });
+
+      }
+
+
+      // 03. VERIFY PAYPAL PAYMENT
+
+      if (
+
+        order.payment_method === "PayPal" &&
+
+        (
+          order.payment_status !== "Paid" ||
+          !order.paypal_capture_id
+        )
+
+      ) {
+
+        return res.status(409).json({
+
+          success: false,
+
+          message: "Payment has not been verified."
+
+        });
+
+      }
+
+
+      // 04. REQUIRE ACTUAL TRACKING NUMBER
+
+      if (!order.tracking_number) {
+
+        return res.status(409).json({
+
+          success: false,
+
+          message:
+            "Delivery tracking is not available yet."
+
+        });
+
+      }
+
+
+      // 05. VERIFY ACTUAL J&T DELIVERY
+
+      const tracking =
+        await loadAftershipTrackingForOrder(order);
+
+      const courierStatus = String(
+        tracking?.status || ""
+      ).trim().toLowerCase();
+
+      if (courierStatus !== "delivered") {
+
+        return res.status(409).json({
+
+          success: false,
+
+          message:
+            "Your parcel has not been confirmed as delivered."
+
+        });
+
+      }
+
+
+      // 06. COMPLETE VERIFIED ORDER
+
+      const { data, error: updateError } =
+        await supabase
+
+          .from("orders")
+
+          .update({
+            status: "Completed"
+          })
+
+          .eq("id", order.id)
+
+          .eq("user_id", req.customer.id)
+
+          .eq("status", "To Receive")
+
+          .eq("tracking_number", order.tracking_number)
+
+          .eq("tracking_status", tracking.status)
+
+          .eq("payment_status", order.payment_status)
+
+          .select("id")
+
+          .maybeSingle();
+
+      if (updateError) throw updateError;
+
+      if (!data) {
+
+        return res.status(409).json({
+
+          success: false,
+
+          message:
+            "Order information changed. Please refresh My Orders."
+
+        });
+
+      }
+
+
+      // 07. SUCCESS RESPONSE
+
+      return res.json({
+
+        success: true,
+
+        message:
+          "Order received and completed successfully."
+
+      });
+
+    } catch (error) {
+
+      console.error(
+
+        "COMPLETE ORDER ERROR:",
+
+        error.code,
+
+        error.message
+
+      );
+
+      return res.status(500).json({
+
+        success: false,
+
+        message:
+          "Unable to verify delivery or complete the order."
+
+      });
+
     }
-    const { data, error: updateError } = await supabase.from("orders")
-      .update({ status: "Completed", ...(order.payment_method === "COD" ? { payment_status: "Paid" } : {}) })
-      .eq("id", order.id).eq("user_id", req.customer.id).eq("status", order.status)
-      .eq("payment_status", order.payment_status).select("id").maybeSingle();
-    if (updateError) throw updateError;
-    if (!data) return res.status(409).json({ success: false, message: "Order changed. Refresh My Orders." });
-    return res.json({ success: true, message: "Order completed successfully." });
-  } catch (error) {
-    console.error("COMPLETE ORDER ERROR", error.code, error.message);
-    return res.status(500).json({ success: false, message: "Unable to complete order." });
+
   }
-});
+
+);
 
 
 // =========================================================

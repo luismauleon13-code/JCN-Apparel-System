@@ -1,5 +1,13 @@
 
-const API_URL = "";
+/* ============================================
+   API CONFIGURATION — LOCAL AND VERCEL
+============================================ */
+
+const API_URL =
+  ["localhost", "127.0.0.1"].includes(window.location.hostname) &&
+  window.location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
 
 let allOrders = [];
 let myOrders = [];
@@ -325,33 +333,108 @@ function getDisplayStatus(order) {
   return normalizeStatus(order.status);
 }
 
-function matchesFilter(order) {
+/* ============================================
+   ORDER STATUS FILTER
+============================================ */
+
+function matchesFilter(order, filter = currentFilter) {
+
   const status = normalizeStatus(order.status);
+
   const cancelled = isCancelledOrder(order);
+
   const waitingPayment = isWaitingPayment(order);
 
-  switch (currentFilter) {
+  switch (filter) {
+
     case "Pending":
       return waitingPayment;
 
     case "Processing":
-      return !cancelled && !waitingPayment && status === "Processing";
+      return !cancelled &&
+        !waitingPayment &&
+        status === "Processing";
 
     case "ToShip":
-      return !cancelled && !waitingPayment && status === "To Ship";
+      return !cancelled &&
+        !waitingPayment &&
+        status === "To Ship";
 
     case "ToReceive":
-      return !cancelled && !waitingPayment && status === "To Receive";
+      return !cancelled &&
+        !waitingPayment &&
+        status === "To Receive";
 
     case "Completed":
-      return !cancelled && !waitingPayment && status === "Completed";
+      return !cancelled &&
+        !waitingPayment &&
+        status === "Completed";
 
     case "Cancelled":
       return cancelled;
 
     default:
       return true;
+
   }
+
+}
+
+/* ============================================
+   AUTOMATIC ORDER TAB COUNTERS
+============================================ */
+
+function updateOrderTabCounts() {
+
+  const labels = {
+    All: "All",
+    Pending: "To Pay",
+    Processing: "Processing",
+    ToShip: "To Ship",
+    ToReceive: "To Receive",
+    Completed: "Completed",
+    Cancelled: "Cancelled"
+  };
+
+  document.querySelectorAll(".tab-btn").forEach(button => {
+
+    const filter = button.dataset.filter || "All";
+
+    const label = labels[filter] || filter;
+
+    const count = allOrders.filter(order =>
+      matchesFilter(order, filter)
+    ).length;
+
+    const labelElement = document.createElement("span");
+
+    labelElement.className = "tab-label";
+
+    labelElement.textContent = label;
+
+    const countElement = document.createElement("span");
+
+    countElement.className = "tab-count";
+
+    countElement.textContent = `(${count})`;
+
+    button.replaceChildren(
+      labelElement,
+      countElement
+    );
+
+    button.classList.toggle(
+      "has-orders",
+      count > 0
+    );
+
+    button.setAttribute(
+      "aria-label",
+      `${label}, ${count} orders`
+    );
+
+  });
+
 }
 
 /* ============================================
@@ -359,11 +442,18 @@ function matchesFilter(order) {
 ============================================ */
 
 function displayOrders() {
+
+  // UPDATE ALL ORDER TAB COUNTERS
+
+  updateOrderTabCounts();
+
   const ordersList = document.getElementById("ordersList");
 
   if (!ordersList) return;
 
-  myOrders = allOrders.filter(matchesFilter);
+  myOrders = allOrders.filter(order =>
+    matchesFilter(order)
+  );
 
   if (!myOrders.length) {
     ordersList.innerHTML = `
@@ -386,7 +476,7 @@ function displayOrders() {
 
     return `
       <div
-        class="order-card ${isSelected ? "selected" : ""}"
+        class="order-card ${isSelected ? "selected" : ""} ${isCancelledOrder(order) ? "cancelled-card" : ""}"
         data-order-id="${escapeHtml(order.id)}"
         role="button"
         tabindex="0"
@@ -551,10 +641,17 @@ function selectOrder(orderId) {
         true
       )}
 
-      ${detailRow(
-        "Order Status",
-        displayStatus
-      )}
+      <div class="detail-row">
+
+      <span>Order Status</span>
+
+      <strong class="${cancelled ? "cancelled-status-text" : ""}">
+
+        ${escapeHtml(displayStatus)}
+
+      </strong>
+
+</div>
 
     </div>
 
@@ -578,6 +675,29 @@ function selectOrder(orderId) {
       </div>
 
     </div>
+
+    ${cancelled ? `
+
+  <div class="cancelled-order-notice">
+
+    <div class="cancelled-notice-icon">
+      <i class="fa-solid fa-circle-xmark"></i>
+    </div>
+
+    <div>
+
+      <strong>Order Cancelled</strong>
+
+      <p>
+        This order has been cancelled and will
+        no longer be processed or shipped.
+      </p>
+
+    </div>
+
+  </div>
+
+` : ""}
 
     <!-- ORDER ACTIONS -->
     <div class="order-actions">
@@ -613,19 +733,58 @@ function selectOrder(orderId) {
       }
 
       ${
-        !cancelled && !waitingPayment && status === "To Receive"
-          ? `
-            <button
-              type="button"
-              class="complete-btn"
-              data-action="complete"
-            >
-              <i class="fa-solid fa-circle-check"></i>
-              Order Received / Complete Order
-            </button>
-          `
-          : ""
-      }
+  shouldShowDeliveryActions(order)
+    ? `
+      <div class="delivery-actions-section">
+
+        <div class="delivery-actions-grid">
+
+          ${
+            status !== "Completed"
+              ? `
+                <button
+                  type="button"
+                  id="orderReceivedBtn"
+                  class="complete-btn"
+                  data-action="complete"
+                  disabled
+                >
+                  <i class="fa-solid fa-circle-check"></i>
+                  Order Received
+                </button>
+              `
+              : ""
+          }
+
+          <button
+            type="button"
+            id="returnRefundBtn"
+            class="return-refund-btn"
+            data-action="return-refund"
+            disabled
+          >
+            <i class="fa-solid fa-rotate-left"></i>
+            Return / Refund
+          </button>
+
+        </div>
+
+        <div
+          id="deliveryActionNotice"
+          class="delivery-action-notice"
+        >
+          <i class="fa-solid fa-lock"></i>
+
+          <span>
+            These actions will become available
+            once your delivery has been verified.
+          </span>
+        </div>
+
+      </div>
+    `
+    : ""
+}
 
     </div>
   `;
@@ -786,7 +945,7 @@ function renderShipmentJourney(order, tracking = null, note = "") {
     : `<p class="jnt-inline-note">${trackingNumber ? "No verified J&T courier scans available yet." : "A J&T tracking number has not been assigned yet."}</p>`;
 
   return `
-    <div class="jcn-journey-card">
+    <div class="jcn-journey-card ${cancelled ? "cancelled-journey" : ""}">
       <div class="jcn-journey-heading">
         <strong><i class="fa-solid fa-truck-fast"></i> J&T Express Philippines</strong>
         <span class="jcn-journey-badge">${escapeHtml(cancelled ? "Cancelled" : currentCourier || status)}</span>
@@ -838,10 +997,95 @@ async function loadLatestJntUpdate(order) {
   }
 }
 
+/* ============================================
+   DISPLAY VERIFIED J&T TRACKING
+============================================ */
+
 function displayJntTracking(tracking, order) {
-  const container = document.getElementById("jntLatestUpdate");
+
+  const container =
+    document.getElementById("jntLatestUpdate");
+
   if (!container) return;
-  container.innerHTML = renderShipmentJourney(order, tracking);
+
+  container.innerHTML =
+    renderShipmentJourney(order, tracking);
+
+  updateDeliveryActions(order, tracking);
+
+}
+
+
+/* ============================================
+   LOCK / UNLOCK DELIVERY ACTIONS
+============================================ */
+
+function updateDeliveryActions(order, tracking) {
+
+  if (
+    String(selectedOrderId) !== String(order.id)
+  ) {
+    return;
+  }
+
+  const delivered =
+    isDeliveryVerified(order, tracking);
+
+  const orderReceivedBtn =
+    document.getElementById("orderReceivedBtn");
+
+  const returnRefundBtn =
+    document.getElementById("returnRefundBtn");
+
+  const notice =
+    document.getElementById("deliveryActionNotice");
+
+  const status = normalizeStatus(order.status);
+
+  const paymentEligible =
+    String(order.payment_method).toLowerCase() === "cod" ||
+    isVerifiedPaid(order);
+
+  if (orderReceivedBtn) {
+
+    orderReceivedBtn.disabled = !(
+      delivered &&
+      paymentEligible &&
+      status !== "Completed"
+    );
+
+  }
+
+  if (returnRefundBtn) {
+
+    // Keep locked until the return request API is installed.
+    returnRefundBtn.disabled = true;
+
+  }
+
+  if (notice) {
+
+    const message = delivered
+      ? "Delivery verified. You may confirm receipt of your order."
+      : "These actions will become available once your parcel has been delivered.";
+
+    notice.classList.toggle(
+      "delivery-verified",
+      delivered
+    );
+
+    notice.innerHTML = `
+      <i class="fa-solid ${
+        delivered
+          ? "fa-circle-check"
+          : "fa-lock"
+      }"></i>
+
+      <span>${message}</span>
+    `;
+
+  }
+
 }
 
 // Kept for compatibility with the existing click handler.
@@ -851,27 +1095,82 @@ function toggleJntHistory() {
 }
 
 /* ============================================
-   CAN CANCEL ORDER?
+   VERIFIED DELIVERY ACTIONS
 ============================================ */
 
-function canCancelOrder(order) {
-  const status = normalizeStatus(order.status);
-
-  if (isCancelledOrder(order)) return false;
-  if (String(order.payment_method).toLowerCase() === "paypal") return false;
+function isDeliveryVerified(order, tracking) {
 
   if (
-    status === "To Ship" ||
-    status === "To Receive" ||
-    status === "Completed"
+    !order ||
+    isCancelledOrder(order) ||
+    !order.tracking_number
   ) {
     return false;
   }
 
   return (
-    status === "Pending" ||
-    status === "Processing"
+    String(tracking?.status || "")
+      .trim()
+      .toLowerCase() === "delivered"
   );
+
+}
+
+function shouldShowDeliveryActions(order) {
+
+  if (
+    !order ||
+    isCancelledOrder(order) ||
+    isWaitingPayment(order)
+  ) {
+    return false;
+  }
+
+  return [
+    "Processing",
+    "To Ship",
+    "To Receive",
+    "Completed"
+  ].includes(normalizeStatus(order.status));
+
+}
+
+/* ============================================
+   CUSTOMER ORDER CANCELLATION RULES
+============================================ */
+
+function canCancelOrder(order) {
+
+  if (!order || isCancelledOrder(order)) {
+    return false;
+  }
+
+  const status = normalizeStatus(order.status);
+
+  const method = String(order.payment_method || "")
+    .trim()
+    .toLowerCase();
+
+  const payment = String(order.payment_status || "")
+    .trim()
+    .toLowerCase();
+
+  // RETAIN EXISTING PAYPAL CANCELLATION RESTRICTION
+
+  if (method !== "cod") {
+    return false;
+  }
+
+  // PREVENT CANCELLATION OF PAID ORDERS
+
+  if (payment === "paid") {
+    return false;
+  }
+
+  // ALLOW CANCELLATION BEFORE PROCESSING ONLY
+
+  return status === "Pending";
+
 }
 
 /* ============================================
