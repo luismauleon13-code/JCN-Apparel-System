@@ -233,117 +233,322 @@ async function verifyCustomerToken(req, res, next) {
   }
 }
 
-// Public login aliases must be registered before the admin token guard.
-app.post(["/api/auth/admin-login", "/api/admin/login"], async (req, res) => {
-  try {
-    const { username, password } = req.body || {};
+/* =========================================================
+   JCN UNIFIED MANAGEMENT LOGIN
+   Admin | Inventory Staff | Cashier | Graphic Designer
+========================================================= */
 
-    if (
-      typeof username !== "string" ||
-      typeof password !== "string" ||
-      !username.trim() ||
-      !password
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Username and password are required."
-      });
-    }
+app.post(
+  ["/api/auth/admin-login", "/api/admin/login"],
+  async (req, res) => {
 
-    if (!process.env.JWT_SECRET) {
-      return res.status(500).json({
-        success: false,
-        message: "Server authentication is not configured."
-      });
-    }
+    try {
 
-    const { data: admin, error } = await supabase
-      .from("admin_users")
-      .select("*")
-      .eq("username", username.trim())
-      .maybeSingle();
+      res.set("Cache-Control", "no-store");
 
-    if (error) {
-      console.error("ADMIN LOGIN DATABASE ERROR:", error.message);
+      const { username, password } = req.body || {};
 
-      return res.status(500).json({
-        success: false,
-        message: "Unable to check your account."
-      });
-    }
 
-    if (!admin) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid username or password."
-      });
-    }
+      // =================================================
+      // 01. VALIDATE LOGIN INPUTS
+      // =================================================
 
-    const storedPassword = String(admin.password || "");
+      if (
+        typeof username !== "string" ||
+        typeof password !== "string" ||
+        !username.trim() ||
+        !password
+      ) {
 
-    const passwordMatch = storedPassword.startsWith("$2")
-      ? await bcrypt.compare(password, storedPassword)
-      : storedPassword !== "" && password === storedPassword;
+        return res.status(400).json({
+          success: false,
+          message: "Username and password are required."
+        });
 
-    if (!passwordMatch) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid username or password."
-      });
-    }
-
-    const role = String(admin.role || "").trim().toLowerCase();
-    const status = String(admin.status || "").trim().toLowerCase();
-
-    if (role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "Staff accounts must use the Staff Login."
-      });
-    }
-
-    if (status !== "active") {
-      return res.status(403).json({
-        success: false,
-        message: "Your admin account is inactive or restricted."
-      });
-    }
-
-    const token = jwt.sign(
-      {
-        id: admin.id,
-        username: admin.username,
-        role
-      },
-      process.env.JWT_SECRET,
-      {
-        algorithm: "HS256",
-        expiresIn: "8h"
       }
-    );
 
-    return res.status(200).json({
-      success: true,
-      message: "Admin login successful.",
-      token,
-      user: {
-        id: admin.id,
-        username: admin.username,
-        full_name: admin.full_name,
-        email: admin.email,
-        role,
-        status
+
+      // =================================================
+      // 02. CHECK SERVER AUTHENTICATION
+      // =================================================
+
+      if (!process.env.JWT_SECRET) {
+
+        return res.status(500).json({
+          success: false,
+          message: "Server authentication is not configured."
+        });
+
       }
-    });
-  } catch (error) {
-    console.error("ADMIN LOGIN ERROR:", error.message);
 
-    return res.status(500).json({
-      success: false,
-      message: "Unable to log in. Please try again."
-    });
-  }
-});
+
+      // =================================================
+      // 03. FIND MANAGEMENT ACCOUNT
+      // =================================================
+
+      const { data: admin, error } = await supabase
+
+        .from("admin_users")
+
+        .select("*")
+
+        .eq("username", username.trim())
+
+        .maybeSingle();
+
+
+      if (error) {
+
+        console.error(
+          "MANAGEMENT LOGIN DATABASE ERROR:",
+          error.message
+        );
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to check your account."
+        });
+
+      }
+
+
+      if (!admin) {
+
+        return res.status(401).json({
+          success: false,
+          message: "Invalid username or password."
+        });
+
+      }
+
+
+      // =================================================
+      // 04. DETERMINE ACCOUNT ROLE AND STATUS
+      // =================================================
+
+      const role = String(admin.role || "")
+        .trim()
+        .toLowerCase();
+
+      const status = String(admin.status || "")
+        .trim()
+        .toLowerCase();
+
+
+      // =================================================
+      // 05. VERIFY PASSWORD
+      // =================================================
+
+      const storedPassword =
+        String(admin.password || "");
+
+      const isHashedPassword =
+        storedPassword.startsWith("$2");
+
+      // Staff accounts must use bcrypt-hashed passwords.
+      // Legacy plaintext compatibility is retained
+      // temporarily for existing admin accounts.
+
+      const passwordMatch = isHashedPassword
+
+        ? await bcrypt.compare(
+            password,
+            storedPassword
+          )
+
+        : role === "admin" &&
+          storedPassword !== "" &&
+          password === storedPassword;
+
+
+      if (!passwordMatch) {
+
+        return res.status(401).json({
+          success: false,
+          message: "Invalid username or password."
+        });
+
+      }
+
+
+      // =================================================
+      // 06. ALLOWED MANAGEMENT ROLES
+      // =================================================
+
+      const allowedRoles = [
+
+        "admin",
+
+        "inventory_staff",
+
+        "cashier",
+
+        "graphic_designer"
+
+      ];
+
+
+      if (!allowedRoles.includes(role)) {
+
+        return res.status(403).json({
+          success: false,
+          message: "Unauthorized management account."
+        });
+
+      }
+
+
+      // =================================================
+      // 07. VALIDATE ACCOUNT STATUS
+      // =================================================
+
+      if (status !== "active") {
+
+        return res.status(403).json({
+          success: false,
+          message: "Your account is inactive or restricted."
+        });
+
+      }
+
+
+      // =================================================
+      // 08. GENERATE JWT TOKEN
+      // =================================================
+
+      const token = jwt.sign(
+        {
+          id: admin.id,
+          username: admin.username,
+          role
+        },
+        process.env.JWT_SECRET,
+        {
+          algorithm: "HS256",
+          expiresIn: "8h"
+        }
+      );
+
+
+      // =================================================
+      // 09. PRESERVE STAFF LOGIN ACTIVITY
+      // =================================================
+
+      let loginTime = null;
+
+      if (role !== "admin") {
+
+        loginTime = new Date().toISOString();
+
+
+        // =================================================
+        // SAVE PERMANENT STAFF LOGIN HISTORY
+        // =================================================
+
+        const { error: historyError } = await supabase
+          .from("staff_login_history")
+          .insert({
+            staff_id: admin.id,
+
+            staff_name:
+              String(admin.full_name || "").trim() ||
+              admin.username,
+
+            role,
+
+            login_at: loginTime
+          });
+
+        if (historyError) {
+
+          console.error(
+            "STAFF LOGIN HISTORY ERROR:",
+            historyError.message
+          );
+
+          return res.status(503).json({
+            success: false,
+            message: "Unable to record your login. Please try again."
+          });
+
+        }
+
+
+        // =================================================
+        // UPDATE STAFF LAST LOGIN
+        // =================================================
+
+        const { error: updateError } = await supabase
+          .from("admin_users")
+          .update({
+            last_login_at: loginTime
+          })
+          .eq("id", admin.id);
+
+        if (updateError) {
+
+          console.error(
+            "LAST LOGIN UPDATE ERROR:",
+            updateError.message
+          );
+
+        }
+
+      }
+
+
+      // =================================================
+      // 10. SUCCESSFUL MANAGEMENT LOGIN
+      // =================================================
+
+      return res.status(200).json({
+
+        success: true,
+
+        message: "Management login successful.",
+
+        token,
+
+        user: {
+
+          id: admin.id,
+
+          username: admin.username,
+
+          full_name: admin.full_name,
+
+          email: admin.email,
+
+          role,
+
+          status,
+
+          last_login_at:
+            loginTime ||
+            admin.last_login_at ||
+            null
+
+        }
+
+      });
+
+
+      } catch (error) {
+
+        console.error(
+          "MANAGEMENT LOGIN ERROR:",
+          error.message
+        );
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to log in. Please try again."
+        });
+
+      }
+
+      });
+        
 
 // Protect admin routes, while keeping the current dashboard/product
 // compatibility endpoints working with the existing frontend.

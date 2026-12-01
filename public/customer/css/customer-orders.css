@@ -1996,6 +1996,93 @@ body {
 
 }
 
+/* =========================================================
+   JCN ORDER STATUS BAR WITH COUNTERS
+========================================================= */
+
+.order-tabs {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold) transparent;
+}
+
+.order-tabs .tab-btn {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 14px 18px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.order-tabs .tab-label {
+  font-weight: 700;
+}
+
+.order-tabs .tab-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-tabs .tab-btn.has-orders .tab-count {
+  color: var(--gold);
+}
+
+.order-tabs .tab-btn:hover {
+  background: rgba(244, 197, 66, 0.06);
+  color: var(--gold);
+}
+
+.order-tabs .tab-btn.active {
+  color: var(--gold);
+  background: rgba(244, 197, 66, 0.10);
+  border-bottom-color: var(--gold);
+}
+
+.order-tabs .tab-btn.active .tab-count {
+  color: var(--gold);
+}
+
+/* MOBILE RESPONSIVE */
+
+@media (max-width: 768px) {
+
+  .order-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    border-radius: 10px;
+  }
+
+  .order-tabs .tab-btn {
+    flex: 0 0 auto;
+    min-height: 46px;
+    padding: 12px 15px;
+    font-size: 12px;
+  }
+
+  .order-tabs .tab-count {
+    font-size: 11px;
+  }
+
+}
+
 
 /* =========================================================
    JCN ORDERS — COMPACT MOBILE REFINEMENTS
@@ -2181,4 +2268,320 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .sidebar { transition: none; }
+}
+
+/* =========================================================
+   JCN DELIVERY ACTION BUTTONS
+========================================================= */
+
+.delivery-actions-section {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.delivery-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.delivery-actions-grid > button:only-child {
+  grid-column: 1 / -1;
+}
+
+.delivery-actions-grid .complete-btn,
+.delivery-actions-grid .return-refund-btn {
+  width: 100%;
+  min-height: 45px;
+  margin: 0;
+  padding: 12px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+/* ORDER RECEIVED */
+
+.delivery-actions-grid .complete-btn {
+  color: #111;
+  background: var(--gold);
+  border: 1px solid var(--gold);
+}
+
+.delivery-actions-grid .complete-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+/* RETURN / REFUND */
+
+.delivery-actions-grid .return-refund-btn {
+  color: #ef6464;
+  background: transparent;
+  border: 1px solid #ef6464;
+}
+
+.delivery-actions-grid .return-refund-btn:hover:not(:disabled) {
+  background: rgba(239, 100, 100, 0.1);
+}
+
+/* LOCKED BUTTONS */
+
+.delivery-actions-grid .complete-btn:disabled,
+.delivery-actions-grid .return-refund-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+  filter: none;
+}
+
+/* DELIVERY INFORMATION */
+
+.delivery-action-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.04);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.delivery-action-notice i {
+  color: var(--gold);
+}
+
+.delivery-action-notice.delivery-verified {
+  border-color: rgba(34, 197, 94, 0.25);
+  background: rgba(34, 197, 94, 0.06);
+  color: #22c55e;
+}
+
+.delivery-action-notice.delivery-verified i {
+  color: #22c55e;
+}
+
+/* =========================================================
+   JCN CANCELLED ORDER DESIGN
+========================================================= */
+
+:root {
+  --order-danger: #ef6464;
+  --order-danger-bg: rgba(239, 68, 68, 0.08);
+  --order-danger-border: rgba(239, 68, 68, 0.35);
+}
+
+
+/* =========================================================
+   01. CANCELLED STATUS BADGE
+========================================================= */
+
+.order-card .status.cancelled {
+  color: var(--order-danger);
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid var(--order-danger-border);
+  font-weight: 700;
+}
+
+
+/* =========================================================
+   02. CANCELLED ORDER CARD
+========================================================= */
+
+.order-card.cancelled-card {
+  border: 1px solid var(--order-danger-border);
+  background: var(--order-danger-bg);
+}
+
+.order-card.cancelled-card:hover {
+  border-color: var(--order-danger);
+  background: rgba(239, 68, 68, 0.10);
+}
+
+.order-card.cancelled-card.selected {
+  border-color: var(--order-danger);
+  background: rgba(239, 68, 68, 0.12);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.08);
+}
+
+
+/* =========================================================
+   03. CANCELLED ORDER STATUS TEXT
+========================================================= */
+
+.detail-row .cancelled-status-text {
+  color: var(--order-danger);
+  font-weight: 800;
+}
+
+
+/* =========================================================
+   04. CANCELLED TRACKING CARD
+========================================================= */
+
+.jcn-journey-card.cancelled-journey {
+  border-color: var(--order-danger-border);
+  background: var(--order-danger-bg);
+}
+
+.cancelled-journey .jcn-journey-badge {
+  color: var(--order-danger);
+  background: rgba(239, 68, 68, 0.12);
+  border-color: var(--order-danger-border);
+}
+
+.cancelled-journey .jcn-journey-subtitle {
+  color: var(--order-danger);
+}
+
+
+/* =========================================================
+   05. CANCELLED ORDER PROGRESS
+========================================================= */
+
+.cancelled-journey
+.jcn-journey-step.current
+.jcn-journey-dot {
+  color: var(--order-danger);
+  border-color: var(--order-danger);
+  background: rgba(239, 68, 68, 0.12);
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.08);
+}
+
+.cancelled-journey
+.jcn-journey-step.current strong {
+  color: var(--order-danger);
+}
+
+.cancelled-journey
+.jcn-journey-step.current p {
+  color: var(--muted);
+}
+
+
+/* =========================================================
+   06. CANCELLED ORDER NOTICE
+========================================================= */
+
+.cancelled-order-notice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--order-danger-border);
+  border-radius: 12px;
+  background: var(--order-danger-bg);
+}
+
+.cancelled-notice-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  color: var(--order-danger);
+  background: rgba(239, 68, 68, 0.12);
+  font-size: 20px;
+}
+
+.cancelled-order-notice strong {
+  display: block;
+  color: var(--order-danger);
+  font-size: 14px;
+  font-weight: 800;
+  margin-bottom: 5px;
+}
+
+.cancelled-order-notice p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+
+/* =========================================================
+   07. CANCELLED TAB COUNTER
+========================================================= */
+
+.order-tabs
+.tab-btn[data-filter="Cancelled"].has-orders
+.tab-count {
+  color: var(--order-danger);
+}
+
+.order-tabs
+.tab-btn[data-filter="Cancelled"].active {
+  color: var(--order-danger);
+  background: var(--order-danger-bg);
+  border-bottom-color: var(--order-danger);
+}
+
+.order-tabs
+.tab-btn[data-filter="Cancelled"]:hover {
+  color: var(--order-danger);
+}
+
+
+/* =========================================================
+   08. MOBILE RESPONSIVE
+========================================================= */
+
+@media (max-width: 550px) {
+
+  .cancelled-order-notice {
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .cancelled-notice-icon {
+    width: 35px;
+    height: 35px;
+    font-size: 17px;
+  }
+
+  .cancelled-order-notice strong {
+    font-size: 13px;
+  }
+
+  .cancelled-order-notice p {
+    font-size: 11px;
+  }
+
+}
+
+/* MOBILE RESPONSIVE */
+
+@media (max-width: 550px) {
+
+  .delivery-actions-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .delivery-actions-grid button {
+    font-size: 12px;
+  }
+
+  .delivery-action-notice {
+    align-items: flex-start;
+    text-align: left;
+  }
+
 }

@@ -1,124 +1,122 @@
+/* ==========================================
+   JCN CUSTOMER CART
+   STOCK VALIDATION AND CHECKOUT SESSION
+========================================== */
 
-/* ============================================
-   JCN APPAREL - CUSTOMER CART
-   CUSTOMER-SPECIFIC LOCAL STORAGE
-============================================ */
+const CART_API_BASE =
+  ["localhost", "127.0.0.1"].includes(location.hostname) &&
+  location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
 
-const DELIVERY_FEE = 80;
+const CART_PRODUCTS_API =
+  `${CART_API_BASE}/api/customer/products`;
 
 let cart = [];
 let selectedCartIndexes = new Set();
+let liveProducts = new Map();
 
-/* ============================================
-   GET LOGGED-IN CUSTOMER
-============================================ */
+let stockLoaded = false;
+let stockLoading = false;
+let checkoutBusy = false;
+
+
+/* ==========================================
+   CUSTOMER STORAGE
+========================================== */
 
 function getCartCustomer() {
   try {
     return JSON.parse(
       localStorage.getItem("customerUser") || "{}"
     );
-  } catch (error) {
-    console.error("CUSTOMER DATA ERROR:", error);
+  } catch {
     return {};
   }
 }
 
-/* ============================================
-   GET UNIQUE CUSTOMER CART KEY
-============================================ */
-
 function getCustomerCartKey() {
   const customer = getCartCustomer();
 
-  if (!customer.id) {
-    return null;
-  }
-
-  return `customerCart_${customer.id}`;
+  return customer.id
+    ? `customerCart_${customer.id}`
+    : null;
 }
-
-/* ============================================
-   LOAD SAVED CUSTOMER CART
-============================================ */
 
 function getSavedCart() {
-  const cartKey = getCustomerCartKey();
+  const key = getCustomerCartKey();
 
-  if (!cartKey) {
-    return [];
-  }
+  if (!key) return [];
 
   try {
-    const storedCart = JSON.parse(
-      localStorage.getItem(cartKey) || "[]"
+    const data = JSON.parse(
+      localStorage.getItem(key) || "[]"
     );
 
-    return Array.isArray(storedCart)
-      ? storedCart
-      : [];
-
-  } catch (error) {
-    console.error("CART STORAGE ERROR:", error);
+    return Array.isArray(data) ? data : [];
+  } catch {
     return [];
   }
 }
 
-/* ============================================
-   INITIALIZE
-============================================ */
+function saveCart() {
+  const key = getCustomerCartKey();
 
-document.addEventListener("DOMContentLoaded", () => {
-  if (!checkLogin()) return;
+  if (!key) return;
 
-  loadCart();
-  setupButtons();
+  localStorage.setItem(key, JSON.stringify(cart));
 
-  if (typeof setupLogoutModal === "function") {
-    setupLogoutModal();
-  }
-});
-
-/* ============================================
-   SETUP BUTTONS
-============================================ */
-
-function setupButtons() {
-  document
-    .getElementById("checkoutBtn")
-    ?.addEventListener("click", checkout);
-
-  document
-    .getElementById("selectAllCart")
-    ?.addEventListener("change", event => {
-      if (event.target.checked) {
-        selectedCartIndexes = new Set(
-          cart.map((item, index) => index)
-        );
-      } else {
-        selectedCartIndexes.clear();
-      }
-
-      renderCart();
-    });
+  renderCart();
 }
 
-/* ============================================
-   SWEETALERT
-============================================ */
+function escapeCartHTML(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function cartMoney(value) {
+  return `₱${Number(value || 0).toFixed(2)}`;
+}
+
+function cartQuantity(item) {
+  return Math.max(
+    1,
+    Math.floor(Number(item.quantity) || 1)
+  );
+}
+
+function cartArray(value) {
+  try {
+    const data = typeof value === "string"
+      ? JSON.parse(value)
+      : value;
+
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+
+/* ==========================================
+   ALERT AND SESSION
+========================================== */
 
 async function showAlert(icon, title, text) {
-  await Swal.fire({
+  return Swal.fire({
     icon,
     title,
     text,
     confirmButtonText: "OK",
     customClass: {
       popup: "jcn-popup",
-      title:
-        icon === "error"
-          ? "jcn-error-title"
-          : icon === "success"
+      title: icon === "error"
+        ? "jcn-error-title"
+        : icon === "success"
           ? "jcn-success-title"
           : "jcn-warning-title",
       confirmButton: "jcn-confirm-btn"
@@ -127,113 +125,458 @@ async function showAlert(icon, title, text) {
   });
 }
 
-/* ============================================
-   CHECK CUSTOMER LOGIN
-============================================ */
-
 function checkLogin() {
-  const token = localStorage.getItem("customerToken");
-  const customer = getCartCustomer();
-
-  if (!token || !customer.id) {
-    Swal.fire({
-      icon: "warning",
-      title: "Login Required",
-      text: "Please login first.",
-      confirmButtonText: "OK",
-      customClass: {
-        popup: "jcn-popup",
-        title: "jcn-warning-title",
-        confirmButton: "jcn-confirm-btn"
-      },
-      buttonsStyling: false
-    }).then(() => {
-      window.location.href = "user-login.html";
-    });
-
-    return false;
+  if (
+    localStorage.getItem("customerToken") &&
+    getCartCustomer().id
+  ) {
+    return true;
   }
 
-  return true;
+  showAlert(
+    "warning",
+    "Login Required",
+    "Please login first."
+  ).then(() => {
+    window.location.href = "user-login.html";
+  });
+
+  return false;
 }
 
-/* ============================================
-   LOAD CART
-============================================ */
 
-function loadCart() {
-  cart = getSavedCart();
+/* ==========================================
+   PRODUCT AVAILABILITY
+========================================== */
 
-  selectedCartIndexes = new Set(
-    cart.map((item, index) => index)
+function getCartProduct(item) {
+  return liveProducts.get(
+    String(item.product_id || item.id || "")
+  );
+}
+
+function getCartSizes(product) {
+  return cartArray(product?.sizes)
+    .filter(size =>
+      size &&
+      typeof size.size === "string" &&
+      size.qty !== null &&
+      size.qty !== "" &&
+      Number.isSafeInteger(Number(size.qty)) &&
+      Number(size.qty) >= 0
+    )
+    .map(size => ({
+      size: size.size,
+      qty: Number(size.qty)
+    }));
+}
+
+function isCustomizedCartItem(item) {
+  return (
+    item.is_customized === true ||
+    item.customized === true ||
+    Boolean(
+      item.design_id ||
+      item.custom_design ||
+      item.design_data ||
+      item.customization ||
+      item.customization_id
+    )
+  );
+}
+
+function getSizeStock(item, size = item.size) {
+  const product = getCartProduct(item);
+
+  if (!product) return 0;
+
+  const row = getCartSizes(product).find(
+    entry => String(entry.size) === String(size)
   );
 
-  renderCart();
+  return row?.qty || 0;
 }
 
-/* ============================================
-   ESCAPE HTML
-============================================ */
+function getReservedCartQty(index, size) {
+  const item = cart[index];
 
-function escapeCartHTML(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+  if (!item) return 0;
 
-/* ============================================
-   RENDER CART
-============================================ */
+  const productId = String(
+    item.product_id || item.id || ""
+  );
 
-function renderCart() {
-  const cartItems = document.getElementById("cartItems");
-  const cartCount = document.getElementById("cartCount");
-  const selectAll = document.getElementById("selectAllCart");
-
-  if (!cartItems) return;
-
-  if (cartCount) {
-    cartCount.textContent = `${cart.length} item(s)`;
-  }
-
-  if (!cart.length) {
-    cartItems.innerHTML =
-      '<p class="empty">Your cart is empty.</p>';
-
-    if (selectAll) {
-      selectAll.checked = false;
-      selectAll.disabled = true;
-      selectAll.indeterminate = false;
+  return cart.reduce((total, current, i) => {
+    if (
+      i === index ||
+      !selectedCartIndexes.has(i)
+    ) {
+      return total;
     }
 
+    const currentId = String(
+      current.product_id || current.id || ""
+    );
+
+    if (
+      currentId === productId &&
+      String(current.size) === String(size)
+    ) {
+      return total + cartQuantity(current);
+    }
+
+    return total;
+  }, 0);
+}
+
+function getCartAvailability(index) {
+  const item = cart[index];
+
+  if (!stockLoaded) {
+    return {
+      valid: false,
+      className: "unverified-stock",
+      message: "Stock not verified"
+    };
+  }
+
+  const product = getCartProduct(item);
+
+  if (!product) {
+    return {
+      valid: false,
+      className: "out-of-stock",
+      message: "Product no longer available"
+    };
+  }
+
+  const stock = getSizeStock(item);
+
+  const colors = cartArray(product.colors);
+
+  if (
+    item.color &&
+    colors.length &&
+    !colors.includes(item.color)
+  ) {
+    return {
+      valid: false,
+      className: "out-of-stock",
+      message: "Selected color is unavailable"
+    };
+  }
+
+  if (stock <= 0) {
+    return {
+      valid: false,
+      className: "out-of-stock",
+      message: "Out of stock — change size"
+    };
+  }
+
+  const reserved = getReservedCartQty(index, item.size);
+
+  if (cartQuantity(item) + reserved > stock) {
+    return {
+      valid: false,
+      className: "out-of-stock",
+      message: `Only ${stock} available for this size`
+    };
+  }
+
+  return {
+    valid: true,
+    className: stock <= 5 ? "low-stock" : "in-stock",
+    message: stock <= 5
+      ? `Low stock — ${stock} left`
+      : `In stock — ${stock} available`
+  };
+}
+
+
+/* ==========================================
+   PRODUCT PRICE
+========================================== */
+
+function syncCartProductPrices() {
+  cart.forEach(item => {
+    const product = getCartProduct(item);
+
+    if (!product) return;
+
+    item.weight_grams = product.weight_grams;
+
+    // Preserve customized pricing.
+    if (isCustomizedCartItem(item)) return;
+
+    const price = Number(product.price);
+    const percent = Number(product.sale_percent || 0);
+
+    if (!Number.isFinite(price) || price < 0) return;
+
+    let saleEnd = String(product.sale_end || "").trim();
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(saleEnd)) {
+      saleEnd += "T23:59:59.999+08:00";
+    } else if (
+      saleEnd &&
+      !/(Z|[+-]\d{2}:?\d{2})$/i.test(saleEnd)
+    ) {
+      saleEnd = saleEnd.replace(" ", "T") + "+08:00";
+    }
+
+    const saleActive =
+      percent >= 1 &&
+      percent <= 100 &&
+      Number.isFinite(Date.parse(saleEnd)) &&
+      Date.parse(saleEnd) > Date.now();
+
+    item.original_price = price;
+    item.sale_percent = saleActive ? percent : 0;
+
+    item.price = Number(
+      (
+        saleActive
+          ? price * (1 - percent / 100)
+          : price
+      ).toFixed(2)
+    );
+  });
+}
+
+async function refreshCartStock() {
+  if (stockLoading) return false;
+
+  stockLoading = true;
+  stockLoaded = false;
+
+  const button =
+    document.getElementById("refreshStockBtn");
+
+  if (button) button.disabled = true;
+
+  updateSummary();
+
+  try {
+    const response = await fetch(CART_PRODUCTS_API, {
+      headers: {
+        Authorization:
+          `Bearer ${localStorage.getItem("customerToken") || ""}`
+      },
+      cache: "no-store"
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || data.success === false) {
+      throw new Error(
+        data.message || "Unable to verify product stock."
+      );
+    }
+
+    const products = Array.isArray(data)
+      ? data
+      : data.products;
+
+    if (!Array.isArray(products)) {
+      throw new Error("Invalid product data.");
+    }
+
+    liveProducts = new Map(
+      products.map(product => [
+        String(product.id),
+        product
+      ])
+    );
+
+    stockLoaded = true;
+
+    syncCartProductPrices();
+    saveCart();
+
+    return true;
+
+  } catch (error) {
+    console.error("CART STOCK ERROR:", error);
+
+    stockLoaded = false;
+    renderCart();
+
+    return false;
+
+  } finally {
+    stockLoading = false;
+
+    if (button) button.disabled = false;
+
     updateSummary();
+  }
+}
+
+
+/* ==========================================
+   CART SIZE SELECTOR
+========================================== */
+
+function renderCartSizeOptions(item) {
+  const product = getCartProduct(item);
+  const sizes = getCartSizes(product);
+
+  const currentSize = String(item.size || "N/A");
+
+  if (!sizes.some(size => size.size === currentSize)) {
+    sizes.unshift({
+      size: currentSize,
+      qty: 0
+    });
+  }
+
+  return sizes.map(size => `
+    <option
+      value="${escapeCartHTML(size.size)}"
+      ${size.size === currentSize ? "selected" : ""}
+      ${size.qty <= 0 && size.size !== currentSize
+        ? "disabled"
+        : ""}
+    >
+      ${escapeCartHTML(size.size)}
+      ${size.qty <= 0 ? " — Out of stock" : ` (${size.qty})`}
+    </option>
+  `).join("");
+}
+
+async function changeCartSize(index, newSize) {
+  const item = cart[index];
+
+  if (!item || !stockLoaded) return;
+
+  // Customized sizes may require artwork revalidation.
+  if (isCustomizedCartItem(item)) {
+    renderCart();
+
+    return showAlert(
+      "warning",
+      "Customized Product",
+      "Please edit the size in the customization studio."
+    );
+  }
+
+  const stock = getSizeStock(item, newSize);
+
+  const reserved = getReservedCartQty(index, newSize);
+
+  const available = stock - reserved;
+
+  if (available <= 0) {
+    renderCart();
+
+    return showAlert(
+      "warning",
+      "Out of Stock",
+      "Please select another available size."
+    );
+  }
+
+  const newQty = Math.min(
+    cartQuantity(item),
+    available
+  );
+
+  const productId = item.product_id || item.id;
+
+  const existingIndex = cart.findIndex((current, i) =>
+    i !== index &&
+    !isCustomizedCartItem(current) &&
+    String(current.product_id || current.id) ===
+      String(productId) &&
+    current.size === newSize &&
+    current.color === item.color
+  );
+
+  if (existingIndex !== -1) {
+    const existing = cart[existingIndex];
+
+    if (cartQuantity(existing) + newQty > stock) {
+      renderCart();
+
+      return showAlert(
+        "warning",
+        "Insufficient Stock",
+        "The combined quantity exceeds available stock."
+      );
+    }
+
+    existing.quantity =
+      cartQuantity(existing) + newQty;
+
+    if (selectedCartIndexes.has(index)) {
+      selectedCartIndexes.add(existingIndex);
+    }
+
+    removeItem(index);
     return;
   }
 
-  cartItems.innerHTML = "";
+  item.size = newSize;
+  item.quantity = newQty;
+
+  item.cartKey =
+    `${productId}-${newSize}-${item.color}`;
+
+  saveCart();
+}
+
+
+/* ==========================================
+   RENDER CART
+========================================== */
+
+function renderCart() {
+  const container = document.getElementById("cartItems");
+  const count = document.getElementById("cartCount");
+
+  if (!container) return;
+
+  if (count) {
+    count.textContent = `${cart.length} item(s)`;
+  }
+
+  container.innerHTML = "";
+
+  if (!cart.length) {
+    container.innerHTML =
+      '<p class="empty">Your cart is empty.</p>';
+
+    updateSelectAll();
+scheduleShippingQuote();
+
+    return;
+  }
 
   cart.forEach((item, index) => {
-    const image =
-      item.image ||
-      item.product_image ||
-      "https://placehold.co/120x120?text=JCN";
+    const availability = getCartAvailability(index);
+    const stock = getSizeStock(item);
+    const quantity = cartQuantity(item);
 
-    const quantity = Math.max(
-      1,
-      Math.floor(Number(item.quantity) || 1)
-    );
+    const weight = Number(item.weight_grams);
 
-    const itemElement = document.createElement("div");
-    itemElement.className = "cart-item";
+    const weightText =
+      Number.isSafeInteger(weight) && weight > 0
+        ? `${(weight / 1000).toFixed(3)} kg / piece`
+        : "Weight not set";
 
-    itemElement.innerHTML = `
+    const element = document.createElement("div");
+
+    element.className = availability.valid
+      ? "cart-item"
+      : "cart-item cart-unavailable";
+
+    element.innerHTML = `
       <input
         type="checkbox"
         class="cart-select"
         data-index="${index}"
+        aria-label="Select product"
         ${selectedCartIndexes.has(index) ? "checked" : ""}
       >
 
@@ -243,64 +586,102 @@ function renderCart() {
       >
 
       <div class="item-info">
-        <h3>${escapeCartHTML(item.title || "Untitled Product")}</h3>
 
-        <p>
-          Size: ${escapeCartHTML(item.size || "N/A")}
-        </p>
+        <h3>
+          ${escapeCartHTML(item.title || "Untitled Product")}
+        </h3>
+
+        <div class="cart-size-field">
+
+          <label for="cartSize${index}">Size:</label>
+
+          <select
+            id="cartSize${index}"
+            class="cart-size-select"
+            ${!stockLoaded ||
+              !getCartProduct(item) ||
+              isCustomizedCartItem(item)
+              ? "disabled"
+              : ""}
+          >
+            ${renderCartSizeOptions(item)}
+          </select>
+
+        </div>
 
         <p>
           Color: ${escapeCartHTML(item.color || "N/A")}
         </p>
 
-        <p class="item-price">
-          ₱${Number(item.price || 0).toFixed(2)}
+        <p class="stock-status ${availability.className}">
+          ${escapeCartHTML(availability.message)}
         </p>
+
+        <p class="cart-item-weight">
+          ${weightText}
+        </p>
+
+        <p class="item-price">
+          ${cartMoney(item.price)}
+        </p>
+
       </div>
 
       <div class="item-actions">
+
         <div class="qty-box">
+
           <button
             type="button"
             class="qty-minus"
+            aria-label="Decrease quantity"
+            ${quantity <= 1 ? "disabled" : ""}
           >−</button>
 
           <input
             type="number"
             class="qty-input"
+            aria-label="Quantity"
             value="${quantity}"
             min="1"
             step="1"
+            ${stock > 0 ? `max="${stock}"` : ""}
           >
 
           <button
             type="button"
             class="qty-plus"
+            aria-label="Increase quantity"
+            ${!stockLoaded || quantity >= stock
+              ? "disabled"
+              : ""}
           >+</button>
+
         </div>
 
-        <button
-          type="button"
-          class="remove-btn"
-        >
+        <button type="button" class="remove-btn">
           <i class="fa-solid fa-trash"></i>
           Remove
         </button>
+
       </div>
     `;
 
-    const imageElement =
-      itemElement.querySelector(".cart-product-image");
+    const image = element.querySelector(
+      ".cart-product-image"
+    );
 
-    imageElement.src = image;
-    imageElement.onerror = () => {
-      imageElement.onerror = null;
-      imageElement.src =
-        "https://placehold.co/120x120?text=JCN";
+    image.src =
+      item.image ||
+      item.product_image ||
+      "https://placehold.co/120x120?text=JCN";
+
+    image.onerror = () => {
+      image.onerror = null;
+      image.src = "https://placehold.co/120x120?text=JCN";
     };
 
-    itemElement
-      .querySelector(".cart-select")
+    element.querySelector(".cart-select")
       .addEventListener("change", event => {
         if (event.target.checked) {
           selectedCartIndexes.add(index);
@@ -308,152 +689,94 @@ function renderCart() {
           selectedCartIndexes.delete(index);
         }
 
-        updateSelectAll();
-        updateSummary();
+        renderCart();
       });
 
-    itemElement
-      .querySelector(".qty-minus")
+    element.querySelector(".cart-size-select")
+      .addEventListener("change", event => {
+        changeCartSize(index, event.target.value);
+      });
+
+    element.querySelector(".qty-minus")
       .addEventListener("click", () => {
         changeQty(index, -1);
       });
 
-    itemElement
-      .querySelector(".qty-plus")
+    element.querySelector(".qty-plus")
       .addEventListener("click", () => {
         changeQty(index, 1);
       });
 
-    itemElement
-      .querySelector(".qty-input")
+    element.querySelector(".qty-input")
       .addEventListener("change", event => {
         setQty(index, event.target.value);
       });
 
-    itemElement
-      .querySelector(".remove-btn")
+    element.querySelector(".remove-btn")
       .addEventListener("click", () => {
         removeItem(index);
       });
 
-    cartItems.appendChild(itemElement);
-  });
+    container.appendChild(element);
+});
 
-  updateSelectAll();
-  updateSummary();
+updateSelectAll();
+scheduleShippingQuote();
 }
 
-/* ============================================
-   SELECT ALL CART ITEMS
-============================================ */
 
-function updateSelectAll() {
-  const selectAll = document.getElementById("selectAllCart");
-
-  if (!selectAll) return;
-
-  const selectedCount = selectedCartIndexes.size;
-
-  selectAll.disabled = cart.length === 0;
-
-  selectAll.checked =
-    cart.length > 0 &&
-    selectedCount === cart.length;
-
-  selectAll.indeterminate =
-    selectedCount > 0 &&
-    selectedCount < cart.length;
-}
-
-/* ============================================
-   GET SELECTED ITEMS
-============================================ */
-
-function getSelectedItems() {
-  return cart.filter((item, index) => {
-    return selectedCartIndexes.has(index);
-  });
-}
-
-/* ============================================
-   UPDATE SUMMARY
-============================================ */
-
-function updateSummary() {
-  const selectedItems = getSelectedItems();
-
-  const subtotal = selectedItems.reduce((sum, item) => {
-    return sum +
-      Number(item.price || 0) *
-      Number(item.quantity || 1);
-  }, 0);
-
-  const deliveryFee =
-    selectedItems.length > 0 ? DELIVERY_FEE : 0;
-
-  const total = subtotal + deliveryFee;
-
-  const subtotalElement =
-    document.getElementById("subtotal");
-
-  const deliveryElement =
-    document.getElementById("deliveryFee");
-
-  const totalElement =
-    document.getElementById("grandTotal");
-
-  if (subtotalElement) {
-    subtotalElement.textContent =
-      `₱${subtotal.toFixed(2)}`;
-  }
-
-  if (deliveryElement) {
-    deliveryElement.textContent =
-      `₱${deliveryFee.toFixed(2)}`;
-  }
-
-  if (totalElement) {
-    totalElement.textContent =
-      `₱${total.toFixed(2)}`;
-  }
-}
-
-/* ============================================
-   CHANGE QUANTITY
-============================================ */
+/* ==========================================
+   QUANTITY AND REMOVE ITEMS
+========================================== */
 
 function changeQty(index, amount) {
   if (!cart[index]) return;
 
-  const currentQty = Math.max(
-    1,
-    Math.floor(Number(cart[index].quantity) || 1)
+  setQty(
+    index,
+    cartQuantity(cart[index]) + amount
   );
-
-  cart[index].quantity = Math.max(
-    1,
-    currentQty + amount
-  );
-
-  saveCart();
 }
 
-function setQty(index, value) {
-  if (!cart[index]) return;
+async function setQty(index, value) {
+  const item = cart[index];
 
-  const qty = Number(value);
+  if (!item) return;
 
-  cart[index].quantity =
-    Number.isFinite(qty) && qty >= 1
-      ? Math.floor(qty)
-      : 1;
+  const quantity = Number(value);
+  const current = cartQuantity(item);
 
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity < 1
+  ) {
+    renderCart();
+    return;
+  }
+
+  const stock = getSizeStock(item);
+  const reserved = getReservedCartQty(index, item.size);
+
+  // Allow reducing quantities even if stock changed.
+  if (
+    quantity > current &&
+    (
+      !stockLoaded ||
+      quantity + reserved > stock
+    )
+  ) {
+    renderCart();
+
+    return showAlert(
+      "warning",
+      "Insufficient Stock",
+      "The requested quantity is not available."
+    );
+  }
+
+  item.quantity = quantity;
   saveCart();
 }
-
-/* ============================================
-   REMOVE PRODUCT
-============================================ */
 
 function removeItem(index) {
   if (!cart[index]) return;
@@ -462,11 +785,11 @@ function removeItem(index) {
 
   const newSelection = new Set();
 
-  selectedCartIndexes.forEach(selectedIndex => {
-    if (selectedIndex < index) {
-      newSelection.add(selectedIndex);
-    } else if (selectedIndex > index) {
-      newSelection.add(selectedIndex - 1);
+  selectedCartIndexes.forEach(i => {
+    if (i < index) {
+      newSelection.add(i);
+    } else if (i > index) {
+      newSelection.add(i - 1);
     }
   });
 
@@ -475,76 +798,593 @@ function removeItem(index) {
   saveCart();
 }
 
-/* ============================================
-   SAVE CUSTOMER-SPECIFIC CART
-============================================ */
-
-function saveCart() {
-  const cartKey = getCustomerCartKey();
-
-  if (!cartKey) {
-    console.error(
-      "Unable to save cart: No logged-in customer."
-    );
-    return;
-  }
-
-  localStorage.setItem(
-    cartKey,
-    JSON.stringify(cart)
+function getSelectedItems() {
+  return cart.filter((item, index) =>
+    selectedCartIndexes.has(index)
   );
+}
 
-  renderCart();
+function updateSelectAll() {
+  const selectAll = document.getElementById("selectAllCart");
+
+  if (!selectAll) return;
+
+  selectAll.disabled = !cart.length;
+
+  selectAll.checked =
+    cart.length > 0 &&
+    selectedCartIndexes.size === cart.length;
+
+  selectAll.indeterminate =
+    selectedCartIndexes.size > 0 &&
+    selectedCartIndexes.size < cart.length;
 }
 
 
+/* ==========================================
+   SHIPPING ADDRESS
+========================================== */
 
-/* ============================================
+function getCartShippingAddress() {
+  const customer = getCartCustomer();
+
+  const address = customer.address;
+
+  if (typeof address === "string") {
+    return address;
+  }
+
+  const details =
+    address && typeof address === "object"
+      ? address
+      : customer;
+
+  return [
+    details.house_street,
+    details.barangay,
+    details.city,
+    details.province
+  ].filter(Boolean).join(", ");
+}
+
+
+/* ==========================================
+   SHIPPING QUOTE
+
+   Backend shipping quote integration is
+   required before checkout is enabled.
+========================================== */
+
+let cartShippingQuote = null;
+let shippingQuoteKey = "";
+
+let shippingLoading = false;
+let shippingErrorMessage = "";
+let shippingRequestId = 0;
+let shippingRefreshTimer = null;
+
+function getShippingQuoteKey() {
+  return JSON.stringify({
+    address: getCartShippingAddress(),
+    items: getSelectedItems().map(item => ({
+      product_id: item.product_id || item.id,
+      size: item.size,
+      color: item.color,
+      quantity: cartQuantity(item)
+    }))
+  });
+}
+
+/* ==========================================
+   FETCH J&T SHIPPING QUOTE
+========================================== */
+
+async function refreshShippingQuote() {
+  const requestId = ++shippingRequestId;
+
+  cartShippingQuote = null;
+  shippingQuoteKey = "";
+  shippingErrorMessage = "";
+
+  const items = getSelectedItems();
+
+  if (!items.length || !stockLoaded) {
+    shippingLoading = false;
+    updateSummary();
+    return false;
+  }
+
+  const invalid = [...selectedCartIndexes].some(
+    index => !getCartAvailability(index).valid
+  );
+
+  if (invalid) {
+    shippingLoading = false;
+    updateSummary();
+    return false;
+  }
+
+  const requestKey = getShippingQuoteKey();
+
+  shippingLoading = true;
+
+  updateSummary();
+
+  try {
+
+    const response = await fetch(
+      `${CART_API_BASE}/api/customer/shipping-quote`,
+      {
+        method: "POST",
+        cache: "no-store",
+
+        headers: {
+          "Content-Type": "application/json",
+
+          Authorization:
+            `Bearer ${localStorage.getItem("customerToken") || ""}`
+        },
+
+        body: JSON.stringify({
+          items: items.map(item => ({
+            product_id: item.product_id || item.id,
+            size: item.size,
+            quantity: cartQuantity(item)
+          }))
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    // Ignore outdated responses.
+
+    if (
+      requestId !== shippingRequestId ||
+      requestKey !== getShippingQuoteKey()
+    ) {
+      return false;
+    }
+
+    if (
+      !response.ok ||
+      !data.success ||
+      !data.quote
+    ) {
+      throw new Error(
+        data.message ||
+        "Cannot calculate shipping fee."
+      );
+    }
+
+    const fee = Number(data.quote.delivery_fee);
+
+    if (
+      !Number.isFinite(fee) ||
+      fee < 0
+    ) {
+      throw new Error("Invalid shipping quote.");
+    }
+
+    cartShippingQuote = data.quote;
+    shippingQuoteKey = requestKey;
+
+    return true;
+
+  } catch (error) {
+
+    if (requestId === shippingRequestId) {
+
+      shippingErrorMessage = error.message;
+
+      cartShippingQuote = null;
+      shippingQuoteKey = "";
+
+    }
+
+    console.error(
+      "SHIPPING QUOTE ERROR:",
+      error
+    );
+
+    return false;
+
+  } finally {
+
+    if (requestId === shippingRequestId) {
+
+      shippingLoading = false;
+
+      updateSummary();
+
+    }
+
+  }
+}
+
+
+/* ==========================================
+   AUTOMATIC SHIPPING REFRESH
+========================================== */
+
+function scheduleShippingQuote() {
+
+  clearTimeout(shippingRefreshTimer);
+
+  shippingRequestId++;
+
+  cartShippingQuote = null;
+  shippingQuoteKey = "";
+  shippingErrorMessage = "";
+
+  shippingLoading =
+    stockLoaded &&
+    getSelectedItems().length > 0;
+
+  updateSummary();
+
+  shippingRefreshTimer = setTimeout(() => {
+    refreshShippingQuote();
+  }, 300);
+
+}
+
+function updateSummary() {
+  const selectedItems = getSelectedItems();
+
+  const subtotal = selectedItems.reduce(
+    (total, item) =>
+      total + Number(item.price || 0) * cartQuantity(item),
+    0
+  );
+
+  const totalGrams = selectedItems.reduce(
+    (total, item) =>
+      total + Number(item.weight_grams || 0) * cartQuantity(item),
+    0
+  );
+
+  const hasMissingWeight = selectedItems.some(item => {
+    const weight = Number(item.weight_grams);
+
+    return !Number.isSafeInteger(weight) || weight <= 0;
+  });
+
+  const invalidItems = [...selectedCartIndexes].some(
+    index => !getCartAvailability(index).valid
+  );
+
+  const quoteValid =
+    cartShippingQuote !== null &&
+    shippingQuoteKey === getShippingQuoteKey() &&
+    Number.isFinite(Number(cartShippingQuote.delivery_fee)) &&
+    Number(cartShippingQuote.delivery_fee) >= 0;
+
+  const fee = quoteValid
+    ? Number(cartShippingQuote.delivery_fee)
+    : 0;
+
+  const setText = (id, value) => {
+    const element = document.getElementById(id);
+
+    if (element) element.textContent = value;
+  };
+
+  setText("subtotal", cartMoney(subtotal));
+
+  setText(
+    "totalWeight",
+    hasMissingWeight
+      ? "Weight unavailable"
+      : `${(totalGrams / 1000).toFixed(3)} kg`
+  );
+
+  setText(
+  "shippingAddress",
+
+  quoteValid
+    ? cartShippingQuote.address
+    : getCartShippingAddress() ||
+      "No delivery address"
+);
+
+  setText(
+    "shippingRegion",
+    quoteValid ? cartShippingQuote.region : "—"
+  );
+
+  setText(
+  "deliveryFee",
+
+  shippingLoading
+    ? "Calculating..."
+    : quoteValid
+      ? cartMoney(fee)
+      : selectedItems.length
+        ? "—"
+        : "₱0.00"
+);
+
+  setText(
+    "grandTotal",
+    quoteValid
+      ? cartMoney(subtotal + fee)
+      : selectedItems.length ? "—" : "₱0.00"
+  );
+
+  const stockNotice = document.getElementById("cartStockNotice");
+
+  if (stockNotice) {
+    stockNotice.classList.toggle(
+      "hidden",
+      !selectedItems.length || !invalidItems
+    );
+
+    stockNotice.textContent = !stockLoaded
+      ? "Product availability must be verified."
+      : "Some selected products are unavailable. Change size or quantity, or unselect them.";
+  }
+
+  const shippingNotice = document.getElementById("shippingNotice");
+
+  if (shippingNotice) {
+    let message = "";
+
+    if (selectedItems.length) {
+
+  if (hasMissingWeight) {
+
+    message =
+      "Some products do not have a configured shipping weight.";
+
+  } else if (shippingLoading) {
+
+    message = "Calculating J&T delivery fee...";
+
+  } else if (shippingErrorMessage) {
+
+    message = shippingErrorMessage;
+
+  } else if (!quoteValid) {
+
+    message =
+      "Delivery fee must be verified before checkout.";
+
+  }
+
+}
+
+    shippingNotice.textContent = message;
+    shippingNotice.classList.toggle("hidden", !message);
+  }
+
+  const checkoutButton =
+    document.getElementById("checkoutBtn");
+
+  if (checkoutButton) {
+    checkoutButton.disabled =
+      checkoutBusy ||
+      stockLoading ||
+      shippingLoading ||
+      !stockLoaded ||
+      !selectedItems.length ||
+      invalidItems ||
+      hasMissingWeight ||
+      !quoteValid;
+  }
+}
+
+
+/* ==========================================
+   PAYMENT METHOD
+========================================== */
+
+function getCartPaymentKey() {
+  return `checkoutPayment_${getCartCustomer().id}`;
+}
+
+function setupPaymentMethod() {
+  const select = document.getElementById("paymentMethod");
+
+  if (!select) return;
+
+  const saved = sessionStorage.getItem(
+    getCartPaymentKey()
+  );
+
+  select.value = saved === "PayPal"
+    ? "PayPal"
+    : "COD";
+
+  select.addEventListener("change", () => {
+    sessionStorage.setItem(
+      getCartPaymentKey(),
+      select.value
+    );
+  });
+}
+
+
+/* ==========================================
    CHECKOUT
-============================================ */
+========================================== */
 
 async function checkout() {
-  const cartKey = getCustomerCartKey();
+  if (checkoutBusy || !checkLogin()) return;
 
-  if (!cartKey || !localStorage.getItem("customerToken")) {
-    await showAlert(
-      "warning",
-      "Login Required",
-      "Please login first."
+  checkoutBusy = true;
+  updateSummary();
+
+  try {
+
+    // 01. VERIFY PRODUCT STOCK
+
+    const verified = await refreshCartStock();
+
+    if (!verified) {
+      return showAlert(
+        "error",
+        "Stock Verification Failed",
+        "Please refresh the cart and try again."
+      );
+    }
+
+    // 02. CHECK SELECTED PRODUCTS
+
+    const items = getSelectedItems();
+
+    if (!items.length) {
+      return showAlert(
+        "warning",
+        "No Product Selected",
+        "Please select a product first."
+      );
+    }
+
+    // 03. VALIDATE AVAILABLE STOCK
+
+    const invalid = [...selectedCartIndexes].some(
+      index => !getCartAvailability(index).valid
     );
-    return;
+
+    if (invalid) {
+      return showAlert(
+        "warning",
+        "Stock Changed",
+        "Please review the available stock."
+      );
+    }
+
+    // 04. REVALIDATE J&T SHIPPING FEE
+    // NEW SHIPPING INTEGRATION
+
+    clearTimeout(shippingRefreshTimer);
+
+    const shippingVerified =
+      await refreshShippingQuote();
+
+    if (!shippingVerified) {
+      return showAlert(
+        "warning",
+        "Shipping Verification Failed",
+        shippingErrorMessage ||
+        "Please verify your delivery address and selected products."
+      );
+    }
+
+    // 05. VALIDATE SHIPPING QUOTE
+
+    if (
+      !cartShippingQuote ||
+      shippingQuoteKey !== getShippingQuoteKey()
+    ) {
+      return showAlert(
+        "warning",
+        "Shipping Verification Required",
+        "A verified delivery fee is required."
+      );
+    }
+
+    // 06. GET CUSTOMER INFORMATION
+
+    const customer = getCartCustomer();
+
+    // 07. PRESERVE SELECTED PAYMENT METHOD
+
+    const paymentMethod =
+      document.getElementById("paymentMethod")?.value === "PayPal"
+        ? "PayPal"
+        : "COD";
+
+    // 08. CREATE CUSTOMER CHECKOUT SESSION
+
+    const checkoutSession = {
+      customer_id: customer.id,
+      source: "cart",
+      items: getSelectedItems(),
+      payment_method: paymentMethod,
+      shipping_quote: cartShippingQuote,
+      created_at: new Date().toISOString()
+    };
+
+    // 09. SAVE CHECKOUT SESSION
+
+    sessionStorage.setItem(
+      `checkoutSession_${customer.id}`,
+      JSON.stringify(checkoutSession)
+    );
+
+    // COMPATIBILITY WITH EXISTING CHECKOUT
+
+    localStorage.setItem(
+      "checkoutItems",
+      JSON.stringify(checkoutSession.items)
+    );
+
+    // SAVE SELECTED PAYMENT METHOD
+
+    sessionStorage.setItem(
+      getCartPaymentKey(),
+      paymentMethod
+    );
+
+    // 10. REDIRECT TO CHECKOUT PAGE
+
+    window.location.href = "customer-checkout.html";
+
+  } catch (error) {
+
+    console.error("CHECKOUT ERROR:", error);
+
+    await showAlert(
+      "error",
+      "Checkout Failed",
+      error.message || "Unable to proceed to checkout."
+    );
+
+  } finally {
+
+    checkoutBusy = false;
+    updateSummary();
+
   }
+}
+
+
+/* ==========================================
+   PAGE INITIALIZATION
+========================================== */
+
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!checkLogin()) return;
 
   cart = getSavedCart();
 
-  if (!cart.length) {
-    await showAlert(
-      "warning",
-      "Cart Empty",
-      "Your shopping cart is currently empty."
-    );
-    return;
-  }
-
-  const selectedItems = getSelectedItems();
-
-  if (!selectedItems.length) {
-    await showAlert(
-      "warning",
-      "No Product Selected",
-      "Please select at least one product before checkout."
-    );
-    return;
-  }
-
-  localStorage.setItem(
-    "checkoutItems",
-    JSON.stringify(selectedItems)
+  selectedCartIndexes = new Set(
+    cart.map((item, index) => index)
   );
 
-  window.location.href = "customer-checkout.html";
-}
+  setupPaymentMethod();
 
+  document.getElementById("checkoutBtn")
+    ?.addEventListener("click", checkout);
+
+  document.getElementById("refreshStockBtn")
+    ?.addEventListener("click", refreshCartStock);
+
+  document.getElementById("selectAllCart")
+    ?.addEventListener("change", event => {
+      selectedCartIndexes = event.target.checked
+        ? new Set(cart.map((item, index) => index))
+        : new Set();
+
+      renderCart();
+    });
+
+  renderCart();
+
+  await refreshCartStock();
+});
 
 
 /* ==========================================

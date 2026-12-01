@@ -12,7 +12,7 @@ const API_BASE_URL =
     : "";
 
 const PRODUCTS_API = `${API_BASE_URL}/api/admin/products`;
-const STAFF_LOGIN_URL = "../../staff/html/staff-login.html";
+const STAFF_LOGIN_URL = "../../admin/html/admin-login.html";
 const SHOP_TIMEZONE = "Asia/Manila";
 
 const ALERT_THEME = {

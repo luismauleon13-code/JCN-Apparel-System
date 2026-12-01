@@ -4,40 +4,123 @@
    LIVE PAYPAL AND CASH ON DELIVERY
 ========================================================= */
 
-const API_URL = "";
-const DELIVERY_FEE = 80;
+/* =========================================================
+   CHECKOUT CONFIGURATION
+========================================================= */
+
+const API_URL =
+  ["localhost", "127.0.0.1"].includes(location.hostname) &&
+  location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
+
+const PAYPAL_TEST_AMOUNT = 1;
 
 let checkoutSubmitting = false;
 let checkoutNavigating = false;
 
-let cart =
-  JSON.parse(localStorage.getItem("checkoutItems")) ||
-  JSON.parse(localStorage.getItem("customerCart")) ||
-  [];
+let checkoutShippingQuote = null;
+let checkoutShippingLoading = false;
+let checkoutShippingError = "";
+
+
+/* =========================================================
+   CUSTOMER CHECKOUT STORAGE
+========================================================= */
+
+function readCheckoutStorage(storage, key, fallback = null) {
+  try {
+    return JSON.parse(storage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function getCheckoutCustomer() {
+  return readCheckoutStorage(
+    localStorage,
+    "customerUser",
+    {}
+  );
+}
+
+function getCheckoutCartKey() {
+  const user = getCheckoutCustomer();
+
+  return user.id
+    ? `customerCart_${user.id}`
+    : null;
+}
+
+function getCheckoutSessionKey() {
+  return `checkoutSession_${getCheckoutCustomer().id}`;
+}
+
+function getCheckoutSession() {
+  const session = readCheckoutStorage(
+    sessionStorage,
+    getCheckoutSessionKey()
+  );
+
+  const user = getCheckoutCustomer();
+
+  if (
+    !session ||
+    !user.id ||
+    String(session.customer_id) !== String(user.id) ||
+    !Array.isArray(session.items)
+  ) {
+    return null;
+  }
+
+  return session;
+}
+
+function getCheckoutItems() {
+  const session = getCheckoutSession();
+
+  if (session) {
+    return session.items;
+  }
+
+  return [];
+}
+
+let cart = getCheckoutItems();
 
 
 /* =========================================================
    01. PAGE LOAD
 ========================================================= */
 
-document.addEventListener("DOMContentLoaded", async () => {
-  console.log("CHECKOUT JS LOADED");
+/* =========================================================
+   PAGE INITIALIZATION
+========================================================= */
 
-  initializeCheckoutMobileSidebar();
+document.addEventListener(
+  "DOMContentLoaded",
+  async () => {
 
-  const loggedIn = await checkLogin();
+    initializeCheckoutMobileSidebar();
 
-  if (!loggedIn) return;
+    const loggedIn = await checkLogin();
 
-  if (await handlePayPalReturn()) return;
+    if (!loggedIn) return;
 
-  fillCustomerInfo();
-  setupPaymentMethod();
-  loadOrderSummary();
-  setupCheckoutForm();
-  setupLogoutButton();
-  setupOrderButton();
-});
+    if (await handlePayPalReturn()) return;
+
+    fillCustomerInfo();
+
+    setupPaymentMethod();
+    loadOrderSummary();
+    setupCheckoutForm();
+    setupLogoutButton();
+    setupOrderButton();
+
+    await refreshCheckoutShipping();
+
+  }
+);
 
 
 /* =========================================================
@@ -255,52 +338,239 @@ function calculateSubtotal() {
   }, 0);
 }
 
+/* =========================================================
+   VERIFY J&T SHIPPING FEE
+========================================================= */
+
+async function refreshCheckoutShipping() {
+  if (checkoutShippingLoading) return false;
+
+  checkoutShippingLoading = true;
+  checkoutShippingQuote = null;
+  checkoutShippingError = "";
+
+  updateTotals();
+
+  try {
+    const token = localStorage.getItem("customerToken");
+
+    if (!token || !cart.length) {
+      throw new Error("No valid checkout items.");
+    }
+
+    const response = await fetch(
+      `${API_URL}/api/customer/shipping-quote`,
+      {
+        method: "POST",
+        cache: "no-store",
+
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+
+        body: JSON.stringify({
+          items: cart.map(item => ({
+            product_id: item.product_id || item.id,
+            size: item.size,
+            quantity: Number(item.quantity || 1)
+          }))
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (
+      !response.ok ||
+      !data.success ||
+      !data.quote
+    ) {
+      throw new Error(
+        data.message || "Unable to calculate shipping."
+      );
+    }
+
+    const quote = data.quote;
+
+    if (
+      !Number.isFinite(Number(quote.delivery_fee)) ||
+      Number(quote.delivery_fee) < 0 ||
+      !Number.isSafeInteger(Number(quote.total_weight_grams)) ||
+      Number(quote.total_weight_grams) <= 0 ||
+      !quote.address ||
+      !quote.region
+    ) {
+      throw new Error("Invalid shipping information.");
+    }
+
+    checkoutShippingQuote = quote;
+
+    const addressInput =
+      document.getElementById("address");
+
+    if (addressInput) {
+      addressInput.value = quote.address;
+    }
+
+    return true;
+
+  } catch (error) {
+
+    checkoutShippingError =
+      error.message || "Shipping verification failed.";
+
+    checkoutShippingQuote = null;
+
+    console.error("SHIPPING ERROR:", error);
+
+    return false;
+
+  } finally {
+
+    checkoutShippingLoading = false;
+
+    updateTotals();
+
+  }
+}
+
 
 /* =========================================================
-   08. UPDATE CHECKOUT TOTALS
+   UPDATE CHECKOUT TOTALS
 ========================================================= */
 
 function updateTotals() {
   const subtotal = calculateSubtotal();
 
-  const deliveryFee =
-    cart.length ? DELIVERY_FEE : 0;
+  const quote = checkoutShippingQuote;
 
-  const regularTotal = subtotal + deliveryFee;
-  const isPayPal = document.getElementById("paymentMethod")?.value === "PayPal";
-  const grandTotal = isPayPal && cart.length ? 1 : regularTotal;
+  const deliveryFee = quote
+    ? Number(quote.delivery_fee)
+    : null;
 
-  const subtotalElement =
-    document.getElementById("subtotal");
+  const paymentMethod =
+    document.getElementById("paymentMethod")?.value;
 
-  const deliveryElement =
-    document.getElementById("deliveryFee");
+  const isPayPal = paymentMethod === "PayPal";
+
+  const regularTotal = deliveryFee !== null
+    ? subtotal + deliveryFee
+    : null;
+
+  // Retain existing PayPal test amount.
+
+  const grandTotal = regularTotal !== null
+    ? isPayPal
+      ? PAYPAL_TEST_AMOUNT
+      : regularTotal
+    : null;
+
+  const setText = (id, value) => {
+    const element = document.getElementById(id);
+
+    if (element) {
+      element.textContent = value;
+    }
+  };
+
+  setText(
+    "subtotal",
+    `₱${subtotal.toFixed(2)}`
+  );
+
+  setText(
+    "shippingRegion",
+    quote?.region || "—"
+  );
+
+  setText(
+    "totalWeight",
+    quote
+      ? `${(Number(quote.total_weight_grams) / 1000).toFixed(3)} kg`
+      : "—"
+  );
+
+  setText(
+    "deliveryFee",
+    checkoutShippingLoading
+      ? "Calculating..."
+      : deliveryFee !== null
+        ? `₱${deliveryFee.toFixed(2)}`
+        : "—"
+  );
+
+  setText(
+    "grandTotal",
+    grandTotal !== null
+      ? `₱${grandTotal.toFixed(2)}`
+      : "—"
+  );
+
+  // SHIPPING STATUS
+
+  const notice = document.getElementById(
+    "checkoutShippingNotice"
+  );
+
+  if (notice) {
+    const message = checkoutShippingLoading
+      ? "Verifying J&T shipping fee..."
+      : checkoutShippingError;
+
+    notice.textContent = message;
+
+    notice.classList.toggle(
+      "hidden",
+      !message
+    );
+
+    notice.classList.toggle(
+      "shipping-error",
+      Boolean(checkoutShippingError)
+    );
+  }
+
+  // PAYPAL TEST MODE NOTICE
 
   const grandTotalElement =
     document.getElementById("grandTotal");
 
-  if (subtotalElement) {
-    subtotalElement.textContent =
-      `₱${subtotal.toFixed(2)}`;
-  }
-
-  if (deliveryElement) {
-    deliveryElement.textContent =
-      `₱${deliveryFee.toFixed(2)}`;
-  }
-
   if (grandTotalElement) {
-    grandTotalElement.textContent = `₱${grandTotal.toFixed(2)}`;
-    let note = document.getElementById("jcnPayPalPricingNote");
+    let note = document.getElementById(
+      "jcnPayPalPricingNote"
+    );
+
     if (!note) {
       note = document.createElement("small");
+
       note.id = "jcnPayPalPricingNote";
-      note.style.display = "block";
-      grandTotalElement.insertAdjacentElement("afterend", note);
+
+      grandTotalElement.insertAdjacentElement(
+        "afterend",
+        note
+      );
     }
-    note.hidden = !isPayPal;
-    note.style.display = isPayPal ? "block" : "none";
-    note.textContent = isPayPal ? `PayPal discount: ₱${Math.max(0, regularTotal - 1).toFixed(2)}. Amount due: ₱1.00.` : "";
+
+    note.style.display =
+      isPayPal && quote ? "block" : "none";
+
+    note.textContent =
+      "PayPal test mode: ₱1.00 payment.";
+  }
+
+  // CHECKOUT BUTTON
+
+  const confirmButton =
+    document.getElementById("confirmOrderBtn");
+
+  if (confirmButton) {
+    confirmButton.disabled =
+      checkoutSubmitting ||
+      checkoutNavigating ||
+      checkoutShippingLoading ||
+      !quote ||
+      !cart.length;
   }
 
   return grandTotal;
@@ -333,55 +603,90 @@ function generateOrderNumber() {
 
 
 /* =========================================================
-   10. PAYMENT METHOD SELECTION
+   RESTORE SELECTED PAYMENT METHOD
 ========================================================= */
 
 function setupPaymentMethod() {
-  const paymentCards =
+  const cards =
     document.querySelectorAll(".payment-card");
 
   const paymentInput =
     document.getElementById("paymentMethod");
 
-  const confirmBtn =
-    document.querySelector(".confirm-btn");
+  const confirmButton =
+    document.getElementById("confirmOrderBtn");
 
-  if (!paymentInput) {
-    console.error("paymentMethod input not found");
-    return;
+  const customer = getCheckoutCustomer();
+
+  if (!paymentInput) return;
+
+  const session = getCheckoutSession();
+
+  const savedMethod =
+    session?.payment_method ||
+    sessionStorage.getItem(
+      `checkoutPayment_${customer.id}`
+    );
+
+  function selectMethod(method) {
+    const selectedMethod =
+      method === "PayPal" ? "PayPal" : "COD";
+
+    paymentInput.value = selectedMethod;
+
+    cards.forEach(card => {
+      const active =
+        card.dataset.method === selectedMethod;
+
+      card.classList.toggle("active", active);
+
+      card.setAttribute(
+        "aria-pressed",
+        String(active)
+      );
+    });
+
+    sessionStorage.setItem(
+      `checkoutPayment_${customer.id}`,
+      selectedMethod
+    );
+
+    const currentSession = getCheckoutSession();
+
+    if (currentSession) {
+      currentSession.payment_method =
+        selectedMethod;
+
+      sessionStorage.setItem(
+        getCheckoutSessionKey(),
+        JSON.stringify(currentSession)
+      );
+    }
+
+    if (confirmButton) {
+      confirmButton.textContent =
+        selectedMethod === "PayPal"
+          ? "Pay with PayPal"
+          : "Confirm Order";
+    }
+
+    updateTotals();
   }
 
-  if (!paymentInput.value) {
-    paymentInput.value = "COD";
-  }
-
-  paymentCards.forEach(card => {
+  cards.forEach(card => {
     card.addEventListener("click", () => {
-      if (checkoutSubmitting || checkoutNavigating) {
+      if (
+        checkoutSubmitting ||
+        checkoutNavigating
+      ) {
         return;
       }
 
-      paymentCards.forEach(current => {
-        current.classList.remove("active");
-      });
-
-      card.classList.add("active");
-
-      const method = card.dataset.method;
-
-      console.log("PAYMENT SELECTED:", method);
-
-      paymentInput.value = method;
-      updateTotals();
-
-      if (!confirmBtn) return;
-
-      confirmBtn.textContent =
-        method === "PayPal"
-          ? "Pay with PayPal"
-          : "Confirm Order";
+      selectMethod(card.dataset.method);
     });
   });
+
+  selectMethod(savedMethod);
 }
 
 
@@ -408,20 +713,62 @@ function setupCheckoutForm() {
 
 
 /* =========================================================
-   12. CONFIRM ORDER
-   PREVENT REPEATED SUBMISSIONS
+   CONFIRM ORDER
 ========================================================= */
 
 async function confirmOrder(event) {
   event.preventDefault();
 
-  if (checkoutSubmitting || checkoutNavigating) {
+  if (
+    checkoutSubmitting ||
+    checkoutNavigating
+  ) {
     return;
   }
 
   checkoutSubmitting = true;
 
+  setCheckoutLoading(
+    true,
+    "Verifying Order..."
+  );
+
   try {
+    const previousQuote =
+      checkoutShippingQuote;
+
+    const verified =
+      await refreshCheckoutShipping();
+
+    if (!verified) {
+      await showAlert(
+        "error",
+        "Shipping Verification Failed",
+        checkoutShippingError ||
+        "Unable to verify your order."
+      );
+
+      return;
+    }
+
+    // Require review if the shipping fee changed.
+
+    if (
+      !previousQuote ||
+      Number(previousQuote.delivery_fee) !==
+        Number(checkoutShippingQuote.delivery_fee) ||
+      previousQuote.address !==
+        checkoutShippingQuote.address
+    ) {
+      await showAlert(
+        "warning",
+        "Shipping Information Updated",
+        "Please review your updated order total before continuing."
+      );
+
+      return;
+    }
+
     const paymentMethod =
       document.getElementById("paymentMethod")?.value ||
       "COD";
@@ -432,11 +779,24 @@ async function confirmOrder(event) {
       await createCODOrder();
     }
 
+  } catch (error) {
+
+    await showAlert(
+      "error",
+      "Checkout Failed",
+      error.message || "Unable to place your order."
+    );
+
   } finally {
+
     if (!checkoutNavigating) {
       checkoutSubmitting = false;
+
       setCheckoutLoading(false);
+
+      updateTotals();
     }
+
   }
 }
 
@@ -483,7 +843,11 @@ async function createCODOrder() {
 
     removeCheckedOutItemsFromCart();
 
-    localStorage.removeItem("checkoutItems");
+localStorage.removeItem("checkoutItems");
+
+sessionStorage.removeItem(
+  getCheckoutSessionKey()
+);
 
     const orderNumber =
       data.order?.order_number ||
@@ -674,23 +1038,108 @@ async function createPayPalOrder() {
       previous = { fingerprint, requestId: crypto.randomUUID() };
       sessionStorage.setItem(key, JSON.stringify(previous));
     }
-    payload.request_id = previous.requestId;
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = `${API_URL}/api/paypal/checkout`;
-    form.hidden = true;
-    for (const [name, value] of Object.entries({ customer_token: token, payload: JSON.stringify(payload) })) {
-      const input = document.createElement("input");
-      input.type = "hidden"; input.name = name; input.value = value;
-      form.appendChild(input);
+        payload.request_id = previous.requestId;
+
+    // =========================================
+    // SAVE PAYPAL CART SNAPSHOT
+    // =========================================
+
+    const checkoutSession = getCheckoutSession();
+
+    if (checkoutSession?.source === "cart") {
+
+      const snapshotKey =
+        `jcnPayPalCart_${user.id}_${previous.requestId}`;
+
+      const existingSnapshot =
+        localStorage.getItem(snapshotKey);
+
+      if (!existingSnapshot) {
+
+        const snapshot = {
+
+          customer_id: user.id,
+
+          request_id: previous.requestId,
+
+          source: "cart",
+
+          items: cart.map(item => ({
+            cartKey: item.cartKey ||
+              `${item.product_id || item.id}-${item.size}-${item.color}`,
+
+            product_id: item.product_id || item.id,
+
+            size: item.size,
+
+            color: item.color,
+
+            quantity: Number(item.quantity || 1)
+          })),
+
+          created_at: new Date().toISOString()
+
+        };
+
+        localStorage.setItem(
+          snapshotKey,
+          JSON.stringify(snapshot)
+        );
+
+      }
+
     }
+
+    // =========================================
+    // DIRECT PAYPAL FORM SUBMISSION
+    // =========================================
+
+    const form = document.createElement("form");
+
+    form.method = "POST";
+
+    form.action = `${API_URL}/api/paypal/checkout`;
+
+    form.hidden = true;
+
+    for (
+      const [name, value] of Object.entries({
+        customer_token: token,
+        payload: JSON.stringify(payload)
+      })
+    ) {
+
+      const input = document.createElement("input");
+
+      input.type = "hidden";
+      input.name = name;
+      input.value = value;
+
+      form.appendChild(input);
+
+    }
+
     document.body.appendChild(form);
+
     checkoutNavigating = true;
-    setCheckoutLoading(true, "Connecting to PayPal...");
+
+    setCheckoutLoading(
+      true,
+      "Connecting to PayPal..."
+    );
+
     form.submit();
+
   } catch (error) {
+
     checkoutNavigating = false;
-    await showAlert("error", "PayPal Error", error.message);
+
+    await showAlert(
+      "error",
+      "PayPal Error",
+      error.message
+    );
+
   }
 }
 
@@ -702,10 +1151,7 @@ async function createSystemOrder(
 
   // RETRIEVE CHECKOUT ITEMS
 
-  cart =
-    JSON.parse(localStorage.getItem("checkoutItems")) ||
-    JSON.parse(localStorage.getItem("customerCart")) ||
-    [];
+  cart = getCheckoutItems();
 
 
   // VALIDATE CHECKOUT ITEMS
@@ -862,7 +1308,21 @@ async function createSystemOrder(
 
   // VALIDATE TOTAL AMOUNT
 
-  const totalAmount = paymentMethod === "PayPal" ? 1 : calculateSubtotal() + DELIVERY_FEE;
+  if (!checkoutShippingQuote) {
+  await showAlert(
+    "warning",
+    "Shipping Required",
+    "Please verify your shipping information."
+  );
+
+  return null;
+}
+
+const totalAmount =
+  paymentMethod === "PayPal"
+    ? PAYPAL_TEST_AMOUNT
+    : calculateSubtotal() +
+      Number(checkoutShippingQuote.delivery_fee);
 
   if (
     !Number.isFinite(totalAmount) ||
@@ -1074,29 +1534,79 @@ async function handlePayPalReturn() {
 ========================================================= */
 
 function removeCheckedOutItemsFromCart() {
-  const customerCart =
-    JSON.parse(localStorage.getItem("customerCart")) ||
-    [];
+  const session = getCheckoutSession();
 
-  const purchasedKeys = cart.map(item =>
-    item.cartKey ||
-    `${item.product_id || item.id}-${item.size}-${item.color}`
+  if (!session || session.source !== "cart") {
+    return;
+  }
+
+  const cartKey = getCheckoutCartKey();
+
+  if (!cartKey) return;
+
+  const customerCart = readCheckoutStorage(
+    localStorage,
+    cartKey,
+    []
   );
 
-  const remainingCart = customerCart.filter(item => {
-    const key =
-      item.cartKey ||
-      `${item.product_id || item.id}-${item.size}-${item.color}`;
+  if (!Array.isArray(customerCart)) return;
 
-    return !purchasedKeys.includes(key);
+  function getItemKey(item) {
+    return item.cartKey ||
+      `${item.product_id || item.id}-${item.size}-${item.color}`;
+  }
+
+  const purchasedQuantities = new Map();
+
+  cart.forEach(item => {
+    const key = getItemKey(item);
+
+    const quantity =
+      Number(item.quantity || 1);
+
+    purchasedQuantities.set(
+      key,
+      (purchasedQuantities.get(key) || 0) +
+      quantity
+    );
+  });
+
+  const remainingCart = [];
+
+  customerCart.forEach(item => {
+    const key = getItemKey(item);
+
+    const purchased =
+      purchasedQuantities.get(key) || 0;
+
+    const quantity =
+      Number(item.quantity || 1);
+
+    const removed =
+      Math.min(quantity, purchased);
+
+    const remaining =
+      quantity - removed;
+
+    purchasedQuantities.set(
+      key,
+      purchased - removed
+    );
+
+    if (remaining > 0) {
+      remainingCart.push({
+        ...item,
+        quantity: remaining
+      });
+    }
   });
 
   localStorage.setItem(
-    "customerCart",
+    cartKey,
     JSON.stringify(remainingCart)
   );
 }
-
 
 /* =========================================================
    22. CHECKOUT BUTTON LOADING

@@ -18,37 +18,81 @@ const API_ROOT = isLocal && window.location.port === "5500"
     ? new URL("../../", source)
     : new URL("./", window.location.href);
 
-  const pages = {
-    customerLogin: new URL(
-      "customer/html/user-login.html",
-      projectRoot
-    ).href,
+  /* =====================================================
+   PAGE DESTINATIONS
+===================================================== */
 
-    customerDashboard: new URL(
-      "customer/html/dashboard.html",
-      projectRoot
-    ).href,
+const pages = {
 
-    adminLogin: new URL(
-      "admin/html/admin-login.html",
-      projectRoot
-    ).href,
+  // CUSTOMER
 
-    adminDashboard: new URL(
-      "admin/html/admin-dashboard.html",
-      projectRoot
-    ).href,
+  customerLogin: new URL(
+    "customer/html/user-login.html",
+    projectRoot
+  ).href,
 
-    register: new URL(
-      "user-register.html",
-      projectRoot
-    ).href,
+  customerDashboard: new URL(
+    "customer/html/dashboard.html",
+    projectRoot
+  ).href,
 
-    verification: new URL(
-      "email-verification.html",
-      projectRoot
-    ).href
-  };
+
+  // MANAGEMENT LOGIN
+
+  adminLogin: new URL(
+    "admin/html/admin-login.html",
+    projectRoot
+  ).href,
+
+
+  // ADMIN DASHBOARD
+
+  adminDashboard: new URL(
+    "admin/html/admin-dashboard.html",
+    projectRoot
+  ).href,
+
+
+  // INVENTORY STAFF DASHBOARD
+
+  inventoryDashboard: new URL(
+    "Inventory/html/inventory-product.html",
+    projectRoot
+  ).href,
+
+
+  // CASHIER DASHBOARD
+
+  cashierDashboard: new URL(
+    "Cashier/cashier-dashboard.html",
+    projectRoot
+  ).href,
+
+
+  // GRAPHIC DESIGNER DASHBOARD
+
+  designerDashboard: new URL(
+    "graphic-designer/html/designer-dashboard.html",
+    projectRoot
+  ).href,
+
+
+  // CUSTOMER REGISTRATION
+
+  register: new URL(
+    "user-register.html",
+    projectRoot
+  ).href,
+
+
+  // EMAIL VERIFICATION
+
+  verification: new URL(
+    "email-verification.html",
+    projectRoot
+  ).href
+
+};
 
   const $ = id => document.getElementById(id);
 
@@ -162,10 +206,18 @@ function formatDate(value) {
 }
 
   function clearAdminSession() {
-    ["adminToken", "adminUser", "admin"].forEach(key => {
-      localStorage.removeItem(key);
-    });
-  }
+
+  [
+    "adminToken",
+    "adminUser",
+    "admin",
+    "staffToken",
+    "staffUser"
+  ].forEach(key => {
+    localStorage.removeItem(key);
+  });
+
+}
 
   function goToAdminLogin() {
     clearAdminSession();
@@ -367,157 +419,403 @@ function formatDate(value) {
       });
   }
 
-  // =====================================================
-  // ADMIN / CUSTOMER LOGIN
-  // =====================================================
+  /* =====================================================
+   UNIFIED MANAGEMENT AND CUSTOMER LOGIN
+===================================================== */
 
-  function setupLogin(form, accountType) {
+function setupLogin(form, accountType) {
 
-    const isCustomer = accountType === "customer";
+  const isCustomer = accountType === "customer";
 
-    const usernameInput = findField(
-      form,
-      "username",
-      isCustomer
-        ? ["loginUsername", "userUsername", "customerUsername"]
-        : ["adminUsername"]
+  const managementPages = {
+
+    admin: pages.adminDashboard,
+
+    inventory_staff: pages.inventoryDashboard,
+
+    cashier: pages.cashierDashboard,
+
+    graphic_designer: pages.designerDashboard
+
+  };
+
+
+  // ===================================================
+  // LOGIN FORM ELEMENTS
+  // ===================================================
+
+  const usernameInput = findField(
+    form,
+    "username",
+    isCustomer
+      ? [
+          "loginUsername",
+          "userUsername",
+          "customerUsername"
+        ]
+      : ["adminUsername"]
+  );
+
+  const passwordInput = findField(
+    form,
+    "password",
+    isCustomer
+      ? [
+          "loginPassword",
+          "userPassword",
+          "customerPassword"
+        ]
+      : ["adminPassword"]
+  );
+
+  const messageElement = ensureMessage(
+    form,
+    isCustomer
+      ? [
+          "userLoginMessage",
+          "customerLoginMessage",
+          "loginMessage"
+        ]
+      : ["adminLoginMessage"]
+  );
+
+  const button = form.querySelector(
+    '[type="submit"]'
+  );
+
+  let busy = false;
+
+
+  // ===================================================
+  // LOGIN SUBMISSION
+  // ===================================================
+
+  form.addEventListener("submit", async event => {
+
+    event.preventDefault();
+
+    if (busy) return;
+
+    if (!usernameInput || !passwordInput) {
+
+      showMessage(
+        messageElement,
+        "Login inputs were not found."
+      );
+
+      return;
+
+    }
+
+    if (!form.reportValidity()) return;
+
+    const username = usernameInput.value.trim();
+
+    const password = passwordInput.value;
+
+
+    // VALIDATE REQUIRED FIELDS
+
+    if (!username || !password) {
+
+      showMessage(
+        messageElement,
+        "Please enter your username and password."
+      );
+
+      return;
+
+    }
+
+
+    // PREVENT DUPLICATE SUBMISSION
+
+    busy = true;
+
+    let redirecting = false;
+
+    const originalLabel = button
+      ? (
+          button.tagName === "INPUT"
+            ? button.value
+            : button.innerHTML
+        )
+      : "";
+
+    if (button) {
+      button.disabled = true;
+    }
+
+    setButtonLabel(
+      button,
+      "Signing in..."
     );
 
-    const passwordInput = findField(
-      form,
-      "password",
-      isCustomer
-        ? ["loginPassword", "userPassword", "customerPassword"]
-        : ["adminPassword"]
-    );
+    showMessage(messageElement, "");
 
-    const messageElement = ensureMessage(
-      form,
-      isCustomer
-        ? ["userLoginMessage", "customerLoginMessage", "loginMessage"]
-        : ["adminLoginMessage"]
-    );
 
-    const button = form.querySelector('[type="submit"]');
+    try {
 
-    let busy = false;
+      // =================================================
+      // AUTHENTICATE ACCOUNT
+      // =================================================
 
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
+      const data = await postAuth(
 
-      if (busy) return;
+        isCustomer
+          ? "customer-login"
+          : "admin-login",
 
-      if (!usernameInput || !passwordInput) {
-        showMessage(
-          messageElement,
-          "Login inputs were not found."
-        );
-
-        return;
-      }
-
-      if (!form.reportValidity()) return;
-
-      const username = usernameInput.value.trim();
-      const password = passwordInput.value;
-
-      if (!username || !password) {
-        showMessage(
-          messageElement,
-          "Please enter your username and password."
-        );
-
-        return;
-      }
-
-      busy = true;
-
-      const originalLabel = button
-        ? (
-            button.tagName === "INPUT"
-              ? button.value
-              : button.innerHTML
-          )
-        : "";
-
-      if (button) button.disabled = true;
-
-      setButtonLabel(button, "Signing in...");
-      showMessage(messageElement, "");
-
-      try {
-
-        const data = await postAuth(
-          isCustomer ? "customer-login" : "admin-login",
-          { username, password }
-        );
-
-        if (
-          typeof data.token !== "string" ||
-          !data.token.trim() ||
-          !data.user ||
-          data.user.role !== accountType
-        ) {
-          throw new Error(
-            "The server returned an invalid login response."
-          );
+        {
+          username,
+          password
         }
 
-        const user = {
-          ...data.user,
-          full_name:
-            data.user.full_name ||
-            data.user.fullname ||
-            ""
-        };
+      );
 
-        const prefix = isCustomer
-          ? "customer"
-          : "admin";
+
+      // VALIDATE SERVER RESPONSE
+
+      if (
+
+        typeof data.token !== "string" ||
+
+        !data.token.trim() ||
+
+        !data.user ||
+
+        !data.user.id
+
+      ) {
+
+        throw new Error(
+          "The server returned an invalid login response."
+        );
+
+      }
+
+
+      // =================================================
+      // DETERMINE ACCOUNT ROLE
+      // =================================================
+
+      const role = String(data.user.role || "")
+
+        .trim()
+
+        .toLowerCase();
+
+
+      if (isCustomer && role !== "customer") {
+
+        throw new Error(
+          "Invalid customer account."
+        );
+
+      }
+
+      if (
+        !isCustomer &&
+        !Object.hasOwn(managementPages, role)
+      ) {
+
+        throw new Error(
+          "Unauthorized management account."
+        );
+
+      }
+
+
+      // =================================================
+      // BUILD SESSION USER
+      // =================================================
+
+      const user = {
+
+        ...data.user,
+
+        role,
+
+        full_name:
+
+          data.user.full_name ||
+
+          data.user.fullname ||
+
+          data.user.username ||
+
+          ""
+
+      };
+
+
+      // =================================================
+      // CUSTOMER SESSION
+      // =================================================
+
+      let destination;
+
+      if (isCustomer) {
 
         localStorage.setItem(
-          `${prefix}Token`,
+          "customerToken",
           data.token
         );
 
         localStorage.setItem(
-          `${prefix}User`,
+          "customerUser",
           JSON.stringify(user)
         );
 
-        showMessage(
-          messageElement,
-          "Login successful. Opening dashboard...",
-          true
-        );
+        destination = pages.customerDashboard;
 
-        window.location.assign(
-          isCustomer
-            ? pages.customerDashboard
-            : pages.adminDashboard
-        );
+      } else {
 
-      } catch (error) {
+        // ===============================================
+        // CLEAR PREVIOUS MANAGEMENT SESSION
+        // ===============================================
 
-        console.error("LOGIN ERROR:", error);
-        showMessage(messageElement, error.message);
+        [
 
-      } finally {
+          "adminToken",
+
+          "adminUser",
+
+          "admin",
+
+          "staffToken",
+
+          "staffUser"
+
+        ].forEach(key => {
+
+          localStorage.removeItem(key);
+
+        });
+
+
+        // ===============================================
+        // ADMIN ACCOUNT SESSION
+        // ===============================================
+
+        if (role === "admin") {
+
+          localStorage.setItem(
+            "adminToken",
+            data.token
+          );
+
+          localStorage.setItem(
+            "adminUser",
+            JSON.stringify(user)
+          );
+
+          localStorage.setItem(
+            "admin",
+            JSON.stringify(user)
+          );
+
+          // COMPATIBILITY WITH SHARED STAFF MODULES
+
+          localStorage.setItem(
+            "staffToken",
+            data.token
+          );
+
+          localStorage.setItem(
+            "staffUser",
+            JSON.stringify(user)
+          );
+
+        } else {
+
+          // =============================================
+          // STAFF ACCOUNT SESSION
+          // =============================================
+
+          localStorage.setItem(
+            "staffToken",
+            data.token
+          );
+
+          localStorage.setItem(
+            "staffUser",
+            JSON.stringify(user)
+          );
+
+        }
+
+
+        // AUTOMATIC ROLE-BASED REDIRECTION
+
+        destination = managementPages[role];
+
+      }
+
+
+      // =================================================
+      // LOGIN SUCCESS
+      // =================================================
+
+      showMessage(
+
+        messageElement,
+
+        "Login successful. Opening dashboard...",
+
+        true
+
+      );
+
+      redirecting = true;
+
+      window.location.replace(destination);
+
+
+    } catch (error) {
+
+      redirecting = false;
+
+      console.error(
+        "LOGIN ERROR:",
+        error
+      );
+
+      showMessage(
+        messageElement,
+        error.message
+      );
+
+
+    } finally {
+
+      if (!redirecting) {
 
         busy = false;
 
         if (button) {
+
           button.disabled = false;
 
           if (button.tagName === "INPUT") {
+
             button.value = originalLabel;
+
           } else {
+
             button.innerHTML = originalLabel;
+
           }
+
         }
+
       }
-    });
-  }
+
+    }
+
+  });
+
+}
 
   // =====================================================
   // CUSTOMER REGISTRATION

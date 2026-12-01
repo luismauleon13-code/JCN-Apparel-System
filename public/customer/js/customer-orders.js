@@ -1,5 +1,13 @@
 
-const API_URL = "";
+/* ============================================
+   API CONFIGURATION — LOCAL AND VERCEL
+============================================ */
+
+const API_URL =
+  ["localhost", "127.0.0.1"].includes(window.location.hostname) &&
+  window.location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
 
 let allOrders = [];
 let myOrders = [];
@@ -217,14 +225,26 @@ async function loadOrders() {
     }
 
     allOrders = (data.orders || [])
-      .filter(order => {
-        return String(order.user_id) === String(customer.id);
-      })
-      .sort((a, b) => {
-        return new Date(b.created_at) - new Date(a.created_at);
-      });
+  .filter(order => {
+    return String(order.user_id) === String(customer.id);
+  })
+  .sort((a, b) => {
+    return new Date(b.created_at) - new Date(a.created_at);
+  });
 
-    displayOrders();
+// RECOVER VERIFIED PAYPAL CART CLEANUP
+
+for (const order of allOrders) {
+
+  if (isVerifiedPaid(order)) {
+
+    await removeVerifiedPayPalCartItems(order);
+
+  }
+
+}
+
+displayOrders();
 
     if (selectedOrderId) {
       const selected = getSelectedOrder();
@@ -313,33 +333,108 @@ function getDisplayStatus(order) {
   return normalizeStatus(order.status);
 }
 
-function matchesFilter(order) {
+/* ============================================
+   ORDER STATUS FILTER
+============================================ */
+
+function matchesFilter(order, filter = currentFilter) {
+
   const status = normalizeStatus(order.status);
+
   const cancelled = isCancelledOrder(order);
+
   const waitingPayment = isWaitingPayment(order);
 
-  switch (currentFilter) {
+  switch (filter) {
+
     case "Pending":
       return waitingPayment;
 
     case "Processing":
-      return !cancelled && !waitingPayment && status === "Processing";
+      return !cancelled &&
+        !waitingPayment &&
+        status === "Processing";
 
     case "ToShip":
-      return !cancelled && !waitingPayment && status === "To Ship";
+      return !cancelled &&
+        !waitingPayment &&
+        status === "To Ship";
 
     case "ToReceive":
-      return !cancelled && !waitingPayment && status === "To Receive";
+      return !cancelled &&
+        !waitingPayment &&
+        status === "To Receive";
 
     case "Completed":
-      return !cancelled && !waitingPayment && status === "Completed";
+      return !cancelled &&
+        !waitingPayment &&
+        status === "Completed";
 
     case "Cancelled":
       return cancelled;
 
     default:
       return true;
+
   }
+
+}
+
+/* ============================================
+   AUTOMATIC ORDER TAB COUNTERS
+============================================ */
+
+function updateOrderTabCounts() {
+
+  const labels = {
+    All: "All",
+    Pending: "To Pay",
+    Processing: "Processing",
+    ToShip: "To Ship",
+    ToReceive: "To Receive",
+    Completed: "Completed",
+    Cancelled: "Cancelled"
+  };
+
+  document.querySelectorAll(".tab-btn").forEach(button => {
+
+    const filter = button.dataset.filter || "All";
+
+    const label = labels[filter] || filter;
+
+    const count = allOrders.filter(order =>
+      matchesFilter(order, filter)
+    ).length;
+
+    const labelElement = document.createElement("span");
+
+    labelElement.className = "tab-label";
+
+    labelElement.textContent = label;
+
+    const countElement = document.createElement("span");
+
+    countElement.className = "tab-count";
+
+    countElement.textContent = `(${count})`;
+
+    button.replaceChildren(
+      labelElement,
+      countElement
+    );
+
+    button.classList.toggle(
+      "has-orders",
+      count > 0
+    );
+
+    button.setAttribute(
+      "aria-label",
+      `${label}, ${count} orders`
+    );
+
+  });
+
 }
 
 /* ============================================
@@ -347,11 +442,18 @@ function matchesFilter(order) {
 ============================================ */
 
 function displayOrders() {
+
+  // UPDATE ALL ORDER TAB COUNTERS
+
+  updateOrderTabCounts();
+
   const ordersList = document.getElementById("ordersList");
 
   if (!ordersList) return;
 
-  myOrders = allOrders.filter(matchesFilter);
+  myOrders = allOrders.filter(order =>
+    matchesFilter(order)
+  );
 
   if (!myOrders.length) {
     ordersList.innerHTML = `
@@ -374,7 +476,7 @@ function displayOrders() {
 
     return `
       <div
-        class="order-card ${isSelected ? "selected" : ""}"
+        class="order-card ${isSelected ? "selected" : ""} ${isCancelledOrder(order) ? "cancelled-card" : ""}"
         data-order-id="${escapeHtml(order.id)}"
         role="button"
         tabindex="0"
@@ -539,10 +641,17 @@ function selectOrder(orderId) {
         true
       )}
 
-      ${detailRow(
-        "Order Status",
-        displayStatus
-      )}
+      <div class="detail-row">
+
+      <span>Order Status</span>
+
+      <strong class="${cancelled ? "cancelled-status-text" : ""}">
+
+        ${escapeHtml(displayStatus)}
+
+      </strong>
+
+</div>
 
     </div>
 
@@ -566,6 +675,29 @@ function selectOrder(orderId) {
       </div>
 
     </div>
+
+    ${cancelled ? `
+
+  <div class="cancelled-order-notice">
+
+    <div class="cancelled-notice-icon">
+      <i class="fa-solid fa-circle-xmark"></i>
+    </div>
+
+    <div>
+
+      <strong>Order Cancelled</strong>
+
+      <p>
+        This order has been cancelled and will
+        no longer be processed or shipped.
+      </p>
+
+    </div>
+
+  </div>
+
+` : ""}
 
     <!-- ORDER ACTIONS -->
     <div class="order-actions">
@@ -601,19 +733,58 @@ function selectOrder(orderId) {
       }
 
       ${
-        !cancelled && !waitingPayment && status === "To Receive"
-          ? `
-            <button
-              type="button"
-              class="complete-btn"
-              data-action="complete"
-            >
-              <i class="fa-solid fa-circle-check"></i>
-              Order Received / Complete Order
-            </button>
-          `
-          : ""
-      }
+  shouldShowDeliveryActions(order)
+    ? `
+      <div class="delivery-actions-section">
+
+        <div class="delivery-actions-grid">
+
+          ${
+            status !== "Completed"
+              ? `
+                <button
+                  type="button"
+                  id="orderReceivedBtn"
+                  class="complete-btn"
+                  data-action="complete"
+                  disabled
+                >
+                  <i class="fa-solid fa-circle-check"></i>
+                  Order Received
+                </button>
+              `
+              : ""
+          }
+
+          <button
+            type="button"
+            id="returnRefundBtn"
+            class="return-refund-btn"
+            data-action="return-refund"
+            disabled
+          >
+            <i class="fa-solid fa-rotate-left"></i>
+            Return / Refund
+          </button>
+
+        </div>
+
+        <div
+          id="deliveryActionNotice"
+          class="delivery-action-notice"
+        >
+          <i class="fa-solid fa-lock"></i>
+
+          <span>
+            These actions will become available
+            once your delivery has been verified.
+          </span>
+        </div>
+
+      </div>
+    `
+    : ""
+}
 
     </div>
   `;
@@ -774,7 +945,7 @@ function renderShipmentJourney(order, tracking = null, note = "") {
     : `<p class="jnt-inline-note">${trackingNumber ? "No verified J&T courier scans available yet." : "A J&T tracking number has not been assigned yet."}</p>`;
 
   return `
-    <div class="jcn-journey-card">
+    <div class="jcn-journey-card ${cancelled ? "cancelled-journey" : ""}">
       <div class="jcn-journey-heading">
         <strong><i class="fa-solid fa-truck-fast"></i> J&T Express Philippines</strong>
         <span class="jcn-journey-badge">${escapeHtml(cancelled ? "Cancelled" : currentCourier || status)}</span>
@@ -826,10 +997,95 @@ async function loadLatestJntUpdate(order) {
   }
 }
 
+/* ============================================
+   DISPLAY VERIFIED J&T TRACKING
+============================================ */
+
 function displayJntTracking(tracking, order) {
-  const container = document.getElementById("jntLatestUpdate");
+
+  const container =
+    document.getElementById("jntLatestUpdate");
+
   if (!container) return;
-  container.innerHTML = renderShipmentJourney(order, tracking);
+
+  container.innerHTML =
+    renderShipmentJourney(order, tracking);
+
+  updateDeliveryActions(order, tracking);
+
+}
+
+
+/* ============================================
+   LOCK / UNLOCK DELIVERY ACTIONS
+============================================ */
+
+function updateDeliveryActions(order, tracking) {
+
+  if (
+    String(selectedOrderId) !== String(order.id)
+  ) {
+    return;
+  }
+
+  const delivered =
+    isDeliveryVerified(order, tracking);
+
+  const orderReceivedBtn =
+    document.getElementById("orderReceivedBtn");
+
+  const returnRefundBtn =
+    document.getElementById("returnRefundBtn");
+
+  const notice =
+    document.getElementById("deliveryActionNotice");
+
+  const status = normalizeStatus(order.status);
+
+  const paymentEligible =
+    String(order.payment_method).toLowerCase() === "cod" ||
+    isVerifiedPaid(order);
+
+  if (orderReceivedBtn) {
+
+    orderReceivedBtn.disabled = !(
+      delivered &&
+      paymentEligible &&
+      status !== "Completed"
+    );
+
+  }
+
+  if (returnRefundBtn) {
+
+    // Keep locked until the return request API is installed.
+    returnRefundBtn.disabled = true;
+
+  }
+
+  if (notice) {
+
+    const message = delivered
+      ? "Delivery verified. You may confirm receipt of your order."
+      : "These actions will become available once your parcel has been delivered.";
+
+    notice.classList.toggle(
+      "delivery-verified",
+      delivered
+    );
+
+    notice.innerHTML = `
+      <i class="fa-solid ${
+        delivered
+          ? "fa-circle-check"
+          : "fa-lock"
+      }"></i>
+
+      <span>${message}</span>
+    `;
+
+  }
+
 }
 
 // Kept for compatibility with the existing click handler.
@@ -839,27 +1095,82 @@ function toggleJntHistory() {
 }
 
 /* ============================================
-   CAN CANCEL ORDER?
+   VERIFIED DELIVERY ACTIONS
 ============================================ */
 
-function canCancelOrder(order) {
-  const status = normalizeStatus(order.status);
-
-  if (isCancelledOrder(order)) return false;
-  if (String(order.payment_method).toLowerCase() === "paypal") return false;
+function isDeliveryVerified(order, tracking) {
 
   if (
-    status === "To Ship" ||
-    status === "To Receive" ||
-    status === "Completed"
+    !order ||
+    isCancelledOrder(order) ||
+    !order.tracking_number
   ) {
     return false;
   }
 
   return (
-    status === "Pending" ||
-    status === "Processing"
+    String(tracking?.status || "")
+      .trim()
+      .toLowerCase() === "delivered"
   );
+
+}
+
+function shouldShowDeliveryActions(order) {
+
+  if (
+    !order ||
+    isCancelledOrder(order) ||
+    isWaitingPayment(order)
+  ) {
+    return false;
+  }
+
+  return [
+    "Processing",
+    "To Ship",
+    "To Receive",
+    "Completed"
+  ].includes(normalizeStatus(order.status));
+
+}
+
+/* ============================================
+   CUSTOMER ORDER CANCELLATION RULES
+============================================ */
+
+function canCancelOrder(order) {
+
+  if (!order || isCancelledOrder(order)) {
+    return false;
+  }
+
+  const status = normalizeStatus(order.status);
+
+  const method = String(order.payment_method || "")
+    .trim()
+    .toLowerCase();
+
+  const payment = String(order.payment_status || "")
+    .trim()
+    .toLowerCase();
+
+  // RETAIN EXISTING PAYPAL CANCELLATION RESTRICTION
+
+  if (method !== "cod") {
+    return false;
+  }
+
+  // PREVENT CANCELLATION OF PAID ORDERS
+
+  if (payment === "paid") {
+    return false;
+  }
+
+  // ALLOW CANCELLATION BEFORE PROCESSING ONLY
+
+  return status === "Pending";
+
 }
 
 /* ============================================
@@ -1008,25 +1319,373 @@ function isVerifiedPaid(order) {
     order.payment_status === "Paid" && Boolean(order.paypal_capture_id) && !isCancelledOrder(order);
 }
 
-function clearVerifiedAttempt(order) {
-  if (!isVerifiedPaid(order)) return;
+/* ============================================
+   REMOVE VERIFIED PAYPAL PURCHASED ITEMS
+============================================ */
+
+async function removeVerifiedPayPalCartItems(order) {
+
+  // 01. VERIFY PAYMENT
+
+  if (!isVerifiedPaid(order)) return false;
+
   const customer = getCurrentCustomer();
-  const key = `jcnPendingPayPal_${customer.id}`;
+
+  if (
+    !customer.id ||
+    String(order.user_id) !== String(customer.id) ||
+    !order.checkout_request_id
+  ) {
+    return false;
+  }
+
+  // 02. CUSTOMER-SPECIFIC STORAGE
+
+  const snapshotKey =
+    `jcnPayPalCart_${customer.id}_${order.checkout_request_id}`;
+
+  const cartKey =
+    `customerCart_${customer.id}`;
+
+  const processedKey =
+    `jcnPayPalCartProcessed_${customer.id}_${order.id}`;
+
+  function processCart() {
+
+    try {
+
+      // PREVENT REPEATED CART REMOVAL
+
+      if (localStorage.getItem(processedKey)) {
+        return false;
+      }
+
+      const snapshot = JSON.parse(
+        localStorage.getItem(snapshotKey) || "null"
+      );
+
+      if (
+        !snapshot ||
+        String(snapshot.customer_id) !== String(customer.id) ||
+        String(snapshot.request_id) !== String(order.checkout_request_id) ||
+        snapshot.source !== "cart" ||
+        !Array.isArray(snapshot.items) ||
+        !snapshot.items.length
+      ) {
+        return false;
+      }
+
+      // 03. VERIFY ACTUAL ORDER ITEMS
+
+      let orderItems = order.inventory_items;
+
+      if (typeof orderItems === "string") {
+        orderItems = JSON.parse(orderItems);
+      }
+
+      if (
+        !Array.isArray(orderItems) ||
+        !orderItems.length
+      ) {
+        return false;
+      }
+
+      function getItemKey(item) {
+        return item.cartKey ||
+          `${item.product_id || item.id}-${item.size}-${item.color}`;
+      }
+
+      function getItemSignature(items) {
+
+        const quantities = new Map();
+
+        for (const item of items) {
+
+          const quantity = Number(
+            item.quantity || item.qty || 1
+          );
+
+          if (
+            !Number.isSafeInteger(quantity) ||
+            quantity < 1
+          ) {
+            throw new Error("Invalid purchased quantity.");
+          }
+
+          const key = JSON.stringify([
+            String(item.product_id || item.id),
+            String(item.size || ""),
+            String(item.color || ""),
+            String(getItemKey(item))
+          ]);
+
+          quantities.set(
+            key,
+            (quantities.get(key) || 0) + quantity
+          );
+
+        }
+
+        return JSON.stringify(
+          [...quantities.entries()].sort(
+            ([a], [b]) => a.localeCompare(b)
+          )
+        );
+
+      }
+
+      if (
+        getItemSignature(snapshot.items) !==
+        getItemSignature(orderItems)
+      ) {
+        console.warn(
+          "PayPal cart snapshot does not match order."
+        );
+
+        return false;
+      }
+
+      // 04. LOAD CUSTOMER CART
+
+      const customerCart = JSON.parse(
+        localStorage.getItem(cartKey) || "[]"
+      );
+
+      if (!Array.isArray(customerCart)) {
+        return false;
+      }
+
+      const purchasedQuantities = new Map();
+
+      snapshot.items.forEach(item => {
+
+        const key = getItemKey(item);
+
+        const quantity = Number(item.quantity);
+
+        purchasedQuantities.set(
+          key,
+          (purchasedQuantities.get(key) || 0) +
+          quantity
+        );
+
+      });
+
+      // 05. REMOVE PURCHASED QUANTITIES ONLY
+
+      const remainingCart = [];
+
+      customerCart.forEach(item => {
+
+        const key = getItemKey(item);
+
+        const purchased =
+          purchasedQuantities.get(key) || 0;
+
+        const quantity = Number(item.quantity || 1);
+
+        if (
+          !Number.isSafeInteger(quantity) ||
+          quantity < 1
+        ) {
+          remainingCart.push(item);
+          return;
+        }
+
+        const removed =
+          Math.min(quantity, purchased);
+
+        const remaining =
+          quantity - removed;
+
+        purchasedQuantities.set(
+          key,
+          purchased - removed
+        );
+
+        if (remaining > 0) {
+
+          remainingCart.push({
+            ...item,
+            quantity: remaining
+          });
+
+        }
+
+      });
+
+      // 06. SAVE UPDATED CART
+
+      // Mark first to avoid subtracting twice if cleanup
+      // is interrupted. Roll back marker if saving fails.
+
+      localStorage.setItem(
+        processedKey,
+        new Date().toISOString()
+      );
+
+      try {
+
+        localStorage.setItem(
+          cartKey,
+          JSON.stringify(remainingCart)
+        );
+
+      } catch (error) {
+
+        localStorage.removeItem(processedKey);
+        throw error;
+
+      }
+
+      // 07. CLEAR COMPLETED SNAPSHOT
+
+      localStorage.removeItem(snapshotKey);
+
+      // ONLY CLEAR THE MATCHING CHECKOUT SESSION
+
+      const sessionKey =
+        `checkoutSession_${customer.id}`;
+
+      const session = JSON.parse(
+        sessionStorage.getItem(sessionKey) || "null"
+      );
+
+      if (
+        session?.source === "cart" &&
+        session?.payment_method === "PayPal" &&
+        Array.isArray(session.items) &&
+        getItemSignature(session.items) ===
+          getItemSignature(snapshot.items)
+      ) {
+
+        const direct = JSON.parse(
+          sessionStorage.getItem(
+            `jcnDirectPayPal_${customer.id}`
+          ) || "null"
+        );
+
+        if (
+          direct?.requestId === order.checkout_request_id
+        ) {
+          sessionStorage.removeItem(sessionKey);
+        }
+
+      }
+
+      console.log(
+        "Verified PayPal purchased items removed:",
+        order.order_number
+      );
+
+      return true;
+
+    } catch (error) {
+
+      console.error(
+        "PAYPAL CART CLEANUP ERROR:",
+        error.message
+      );
+
+      return false;
+
+    }
+
+  }
+
+  // PREVENT SIMULTANEOUS CLEANUP IN SUPPORTED BROWSERS
+
+  if (navigator.locks?.request) {
+
+    return navigator.locks.request(
+      `jcn-paypal-cart-${customer.id}`,
+      processCart
+    );
+
+  }
+
+  return processCart();
+
+}
+
+/* ============================================
+   CLEAR VERIFIED PAYPAL PAYMENT REFERENCES
+============================================ */
+
+async function clearVerifiedAttempt(order) {
+
+  if (!isVerifiedPaid(order)) return;
+
+  const customer = getCurrentCustomer();
+
+  if (
+    !customer.id ||
+    String(order.user_id) !== String(customer.id)
+  ) {
+    return;
+  }
+
+  // REMOVE PURCHASED CART ITEMS FIRST
+
+  await removeVerifiedPayPalCartItems(order);
+
+  // CLEAR EXISTING PAYMENT REFERENCES
+
+  const key =
+    `jcnPendingPayPal_${customer.id}`;
+
   try {
-    const directKey = `jcnDirectPayPal_${customer.id}`;
-    const direct = JSON.parse(sessionStorage.getItem(directKey) || "null");
-    if (order.checkout_request_id && direct?.requestId === order.checkout_request_id) {
+
+    const directKey =
+      `jcnDirectPayPal_${customer.id}`;
+
+    const direct = JSON.parse(
+      sessionStorage.getItem(directKey) || "null"
+    );
+
+    if (
+      order.checkout_request_id &&
+      direct?.requestId === order.checkout_request_id
+    ) {
+
       sessionStorage.removeItem(directKey);
+
     }
-    const saved = JSON.parse(localStorage.getItem(key) || "null");
-    if (String(saved?.orderId) === String(order.id)) localStorage.removeItem(key);
-    if (localStorage.getItem("lastOrderId") === String(order.id)) {
+
+    const saved = JSON.parse(
+      localStorage.getItem(key) || "null"
+    );
+
+    if (
+      String(saved?.orderId) === String(order.id)
+    ) {
+
+      localStorage.removeItem(key);
+
+    }
+
+    if (
+      localStorage.getItem("lastOrderId") ===
+      String(order.id)
+    ) {
+
       localStorage.removeItem("lastOrderId");
+
       localStorage.removeItem("lastOrderNumber");
+
       localStorage.removeItem("paypalOrderId");
+
     }
-  } catch (error) { console.warn("Payment reference cleanup:", error.message); }
-  // No cart deletion: the checkout does not save an order-linked cart snapshot.
+
+  } catch (error) {
+
+    console.warn(
+      "Payment reference cleanup:",
+      error.message
+    );
+
+  }
+
 }
 
 async function handlePaymentReturn() {
@@ -1038,7 +1697,7 @@ async function handlePaymentReturn() {
     if (!id) throw new Error("Payment needs review. Check My Orders and PayPal activity before paying again.");
     const order = await fetchFreshPaymentOrder(id);
     if (!isVerifiedPaid(order)) throw new Error("Payment is not yet confirmed in JCN. Do not pay again until reviewed.");
-    clearVerifiedAttempt(order);
+    await clearVerifiedAttempt(order);
     await loadOrders();
     selectOrder(order.id);
     await Swal.fire({ icon: "success", title: "Payment Verified", text: `Payment recorded for ${order.order_number || order.id}.`, confirmButtonText: "OK", customClass: { popup: "jcn-popup", confirmButton: "jcn-confirm-btn" }, buttonsStyling: false });
@@ -1054,7 +1713,7 @@ async function verifyExistingPayment(orderId) {
   paymentBusy = true;
   try {
     const order = await fetchFreshPaymentOrder(orderId);
-    if (isVerifiedPaid(order)) { clearVerifiedAttempt(order); showSuccess("Payment already verified."); await loadOrders(); return; }
+    if (isVerifiedPaid(order)) { await clearVerifiedAttempt(order); showSuccess("Payment already verified."); await loadOrders(); return; }
     if (!isWaitingPayment(order) || !order.paypal_order_id) throw new Error("Payment needs manual review. Contact JCN support.");
     const result = await Swal.fire({ icon: "question", title: "Verify Existing PayPal Payment", text: "Check the existing transaction. If already approved for the full amount, the server may complete its capture. No new PayPal order will be created.", showCancelButton: true, confirmButtonText: "Verify Existing Payment", cancelButtonText: "Cancel" });
     if (!result.isConfirmed) return;
@@ -1063,7 +1722,7 @@ async function verifyExistingPayment(orderId) {
     if (!response.ok || !data.success) throw new Error(data.message || "Payment needs review. Do not pay again.");
     const updated = await fetchFreshPaymentOrder(order.id);
     if (!isVerifiedPaid(updated)) throw new Error("Payment is not yet confirmed. Contact JCN support.");
-    clearVerifiedAttempt(updated);
+    await clearVerifiedAttempt(updated);
     await loadOrders();
     showSuccess("Payment verified successfully.");
   } catch (error) { await showError(error.message); }
@@ -1075,7 +1734,7 @@ async function continueToPay(orderId) {
   paymentBusy = true;
   try {
     const order = await fetchFreshPaymentOrder(orderId);
-    if (isVerifiedPaid(order)) { clearVerifiedAttempt(order); await loadOrders(); showSuccess("Payment already verified."); return; }
+    if (isVerifiedPaid(order)) { await clearVerifiedAttempt(order); await loadOrders(); showSuccess("Payment already verified."); return; }
     if (!isWaitingPayment(order)) throw new Error("This order is not awaiting PayPal payment.");
     if (order.paypal_order_id || order.paypal_capture_id) throw new Error("Existing payment attempt. Refresh My Orders and use Verify Existing Payment.");
     const result = await Swal.fire({ icon: "question", title: "Continue to PayPal", text: `Pay ${formatCurrency(order.total_amount)} only if you have not already paid this order. Check PayPal activity first.`, showCancelButton: true, confirmButtonText: "Continue", cancelButtonText: "Cancel" });

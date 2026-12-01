@@ -1,220 +1,987 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
+
   <title>JCN | Profile Settings</title>
 
-  <link rel="stylesheet" href="../css/customer-profile.css" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
-<link rel="stylesheet" href="../../shared/css/global-loading.css">
-<script src="../../shared/js/global-loading.js"></script>
-<!-- GLOBAL NOTIFICATION COUNTER -->
-<script defer src="../../shared/js/global-notifications.js"></script>
-  <link rel="stylesheet"href="../css/customer-theme.css">
+  <!-- FONT AWESOME -->
+
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+  >
+
+  <!-- PROFILE CSS -->
+
+  <link
+    rel="stylesheet"
+    href="../css/customer-profile.css"
+  >
+
+  <!-- GLOBAL LOADING -->
+
+  <link
+    rel="stylesheet"
+    href="../../shared/css/global-loading.css"
+  >
+
+  <script src="../../shared/js/global-loading.js"></script>
+
+  <!-- CUSTOMER THEME -->
+
+  <link
+    rel="stylesheet"
+    href="../css/customer-theme.css"
+  >
+
   <script src="../js/customer-theme.js"></script>
 
+  <!-- GLOBAL NOTIFICATION COUNTER -->
+
+  <script
+    defer
+    src="../../shared/js/global-notifications.js"
+  ></script>
+
 </head>
+
 <body>
 
-<aside class="sidebar">
-  <div class="brand">
-    <div class="logo">J</div>
-    <div>
-      <h2>JCN</h2>
-      <p>Apparel Printing</p>
+  <!-- =========================================
+       01. CUSTOMER SIDEBAR
+  ========================================== -->
+
+  <aside class="sidebar">
+
+    <div class="brand">
+
+      <div class="logo">J</div>
+
+      <div>
+        <h2>JCN</h2>
+        <p>Apparel Printing</p>
+      </div>
+
     </div>
-  </div>
 
-  <nav class="menu">
-    <a href="dashboard.html"><i class="fa-solid fa-house"></i> Home</a>
-    <a href="customer-shop.html"><i class="fa-solid fa-shirt"></i> Shop Products</a>
-    <a href="customer-customize.html"><i class="fa-solid fa-palette"></i> Customization</a>
-    <a href="customer-notifications.html"><i class="fa-solid fa-bell"></i> Notifications</a>
-    <a href="customer-cart.html"><i class="fa-solid fa-cart-shopping"></i> Cart</a>
-    <a href="customer-orders.html"><i class="fa-solid fa-box"></i> Orders</a>
-    <a href="customer-profile.html" class="active"><i class="fa-solid fa-user"></i> Profile</a>
-  </nav>
+    <!-- NAVIGATION -->
 
-<button id="customerLogoutBtn" class="logout-btn">
-  <i class="fas fa-sign-out-alt"></i>
-  Logout
-</button>
-</aside>
+    <nav class="menu" aria-label="Customer navigation">
 
-<main class="main">
-  
-<!-- PROFILE SETTINGS HEADER -->
+      <a href="dashboard.html">
+        <i class="fa-solid fa-house"></i>
+        Home
+      </a>
 
-<div class="jcn-settings-header">
+      <a href="customer-shop.html">
+        <i class="fa-solid fa-shirt"></i>
+        Shop Products
+      </a>
 
-  <div class="jcn-settings-heading">
+      <a href="customer-customize.html">
+        <i class="fa-solid fa-palette"></i>
+        Customization
+      </a>
 
-    <p class="jcn-settings-eyebrow">
-      JCN PROFILE SETTINGS
-    </p>
+      <a href="customer-notifications.html">
+        <i class="fa-solid fa-bell"></i>
+        Notifications
+      </a>
 
-    <h1>Profile Settings</h1>
+      <a href="customer-cart.html">
+        <i class="fa-solid fa-cart-shopping"></i>
+        Cart
+      </a>
 
-  </div>
+      <a href="customer-orders.html">
+        <i class="fa-solid fa-box"></i>
+        Orders
+      </a>
 
-  <!-- DARK / LIGHT MODE TOGGLE -->
+      <a
+        href="customer-profile.html"
+        class="active"
+        aria-current="page"
+      >
+        <i class="fa-solid fa-user"></i>
+        Profile
+      </a>
 
-  <div class="jcn-theme-switch-wrap">
+    </nav>
 
-    <i class="fa-regular fa-sun"></i>
+    <!-- LOGOUT BUTTON -->
 
     <button
       type="button"
-      id="jcnThemeSwitch"
-      class="jcn-theme-switch"
-      data-jcn-theme-toggle
-      role="switch"
-      aria-checked="false"
-      aria-label="Switch color theme"
+      id="customerLogoutBtn"
+      class="logout-btn"
     >
-      <span class="jcn-theme-thumb"></span>
+      <i class="fa-solid fa-right-from-bracket"></i>
+      Logout
     </button>
 
-    <i class="fa-regular fa-moon"></i>
-
-  </div>
-
-</div>
+  </aside>
 
 
-    
-  </header>
+  <!-- =========================================
+       02. MAIN CONTENT
+  ========================================== -->
 
-  <section class="profile-layout">
+  <main class="main">
 
-    <div class="profile-card">
-      <div class="avatar">
-        <i class="fa-solid fa-user"></i>
+    <!-- PROFILE SETTINGS HEADER -->
+
+    <header class="jcn-settings-header">
+
+      <div class="jcn-settings-heading">
+
+        <p class="jcn-settings-eyebrow">
+          JCN PROFILE SETTINGS
+        </p>
+
+        <h1>Profile Settings</h1>
+
+        <p class="settings-description">
+          Manage your account, delivery address, and security.
+        </p>
+
       </div>
-      <h2 id="profileName">Customer Name</h2>
-      <p id="profileEmail">customer@email.com</p>
-      <span class="status">Active Account</span>
+
+      <!-- DARK / LIGHT MODE SWITCH -->
+
+      <div class="jcn-theme-switch-wrap">
+
+        <i class="fa-regular fa-sun"></i>
+
+        <button
+          type="button"
+          id="jcnThemeSwitch"
+          class="jcn-theme-switch"
+          data-jcn-theme-toggle
+          role="switch"
+          aria-checked="false"
+          aria-label="Switch color theme"
+        >
+          <span class="jcn-theme-thumb"></span>
+        </button>
+
+        <i class="fa-regular fa-moon"></i>
+
+      </div>
+
+    </header>
+
+
+    <!-- =========================================
+         03. PROFILE SETTINGS LAYOUT
+    ========================================== -->
+
+    <section class="profile-layout">
+
+
+      <!-- =====================================
+           PROFILE CARD
+      ====================================== -->
+
+      <div class="profile-card">
+
+        <!-- PROFILE PICTURE -->
+
+        <div class="profile-avatar-wrap">
+
+          <div class="avatar">
+
+            <img
+              id="profilePicture"
+              alt="Customer profile picture"
+              hidden
+            >
+
+            <i
+              id="defaultProfileIcon"
+              class="fa-solid fa-user"
+            ></i>
+
+          </div>
+
+          <!-- CAMERA BUTTON -->
+
+          <button
+            type="button"
+            id="profileCameraBtn"
+            class="profile-camera-btn"
+            aria-label="Change profile picture"
+            title="Change profile picture"
+          >
+            <i class="fa-solid fa-camera"></i>
+          </button>
+
+        </div>
+
+
+        <!-- CUSTOMER INFORMATION -->
+
+        <h2 id="profileName">
+          Customer Name
+        </h2>
+
+        <p id="profileEmail">
+          customer@email.com
+        </p>
+
+        <span class="status">
+          <i class="fa-solid fa-circle-check"></i>
+          Active Account
+        </span>
+
+
+        <!-- PROFILE PICTURE FILE INPUT -->
+
+        <input
+          type="file"
+          id="profilePictureInput"
+          accept="image/jpeg,image/png,image/webp"
+          hidden
+        >
+
+
+        <!-- PROFILE PICTURE ACTIONS -->
+
+        <div class="profile-photo-actions">
+
+          <button
+            type="button"
+            id="uploadProfilePictureBtn"
+            class="profile-photo-btn"
+          >
+            <i class="fa-solid fa-image"></i>
+            Upload Photo
+          </button>
+
+          <button
+            type="button"
+            id="removeProfilePictureBtn"
+            class="profile-photo-remove"
+            hidden
+          >
+            <i class="fa-solid fa-trash"></i>
+            Remove Photo
+          </button>
+
+        </div>
+
+        <p class="profile-photo-note">
+          JPG, PNG or WEBP.
+          <br>
+          Maximum file size: 2 MB.
+        </p>
+
+
+        <!-- ACCOUNT SECURITY NOTE -->
+
+        <div class="profile-security-note">
+
+          <i class="fa-solid fa-shield-halved"></i>
+
+          <span>
+            Manage your personal information and
+            keep your account secure.
+          </span>
+
+        </div>
+
+      </div>
+
+
+      <!-- =====================================
+           04. ACCOUNT INFORMATION
+      ====================================== -->
+
+      <form
+        class="settings-panel"
+        id="profileForm"
+      >
+
+        <h2>
+          <i class="fa-solid fa-user"></i>
+          Account Information
+        </h2>
+
+
+        <!-- FULL NAME AND EMAIL -->
+
+        <div class="account-field-grid">
+
+          <div>
+
+            <label for="fullName">
+              Full Name
+            </label>
+
+            <input
+              type="text"
+              id="fullName"
+              placeholder="Enter full name"
+              autocomplete="name"
+              required
+            >
+
+          </div>
+
+          <div>
+
+            <label for="email">
+              Email Address
+            </label>
+
+            <input
+              type="email"
+              id="email"
+              placeholder="Enter email address"
+              autocomplete="email"
+              required
+            >
+
+          </div>
+
+        </div>
+
+
+        <!-- PHONE NUMBER AND USERNAME -->
+
+        <div class="account-field-grid">
+
+          <div>
+
+            <label for="phone">
+              Phone Number
+            </label>
+
+            <input
+              type="tel"
+              id="phone"
+              inputmode="numeric"
+              maxlength="11"
+              pattern="09[0-9]{9}"
+              autocomplete="tel"
+              placeholder="09XXXXXXXXX"
+              title="Enter an 11-digit Philippine mobile number"
+            >
+
+          </div>
+
+          <div>
+
+            <label for="username">
+              Username
+            </label>
+
+            <input
+              type="text"
+              id="username"
+              autocomplete="username"
+              placeholder="Enter username"
+              required
+            >
+
+          </div>
+
+        </div>
+
+
+        <!-- =====================================
+             05. CUSTOMER DELIVERY ADDRESS
+        ====================================== -->
+
+        <section class="profile-address-section">
+
+          <!-- ADDRESS HEADER -->
+
+          <div class="profile-address-heading">
+
+            <div class="profile-address-icon">
+              <i class="fa-solid fa-location-dot"></i>
+            </div>
+
+            <div>
+
+              <h3>Address</h3>
+
+              <p>
+                Provide your complete and accurate
+                address.
+              </p>
+
+            </div>
+
+          </div>
+
+
+          <!-- ADDRESS GRID -->
+
+          <div class="address-grid">
+
+
+            <!-- COUNTRY -->
+
+            <div class="address-field">
+
+              <label for="country">
+                Country
+              </label>
+
+              <div class="address-control">
+
+                <i class="fa-solid fa-earth-asia"></i>
+
+                <input
+                  type="text"
+                  id="country"
+                  value="Philippines"
+                  readonly
+                >
+
+              </div>
+
+            </div>
+
+
+            <!-- REGION -->
+
+            <div class="address-field">
+
+              <label for="region">
+                Region <span>*</span>
+              </label>
+
+              <div class="address-control">
+
+                <i class="fa-solid fa-map"></i>
+
+                <select
+                  id="region"
+                  required
+                >
+                  <option value="">
+                    Select region
+                  </option>
+                </select>
+
+              </div>
+
+            </div>
+
+
+            <!-- PROVINCE / INDEPENDENT CITY AREA -->
+
+            <div class="address-field">
+
+              <label for="province">
+                Province / Independent City Area
+                <span>*</span>
+              </label>
+
+              <div class="address-control">
+
+                <i class="fa-solid fa-map-location-dot"></i>
+
+                <select
+                  id="province"
+                  required
+                  disabled
+                >
+                  <option value="">
+                    Select region first
+                  </option>
+                </select>
+
+              </div>
+
+            </div>
+
+
+            <!-- CITY / MUNICIPALITY -->
+
+            <div class="address-field">
+
+              <label for="city">
+                City / Municipality <span>*</span>
+              </label>
+
+              <div class="address-control">
+
+                <i class="fa-solid fa-city"></i>
+
+                <select
+                  id="city"
+                  required
+                  disabled
+                >
+                  <option value="">
+                    Select province first
+                  </option>
+                </select>
+
+              </div>
+
+            </div>
+
+
+            <!-- BARANGAY -->
+
+            <div class="address-field">
+
+              <label for="barangay">
+                Barangay <span>*</span>
+              </label>
+
+              <div class="address-control">
+
+                <i class="fa-solid fa-location-dot"></i>
+
+                <select
+                  id="barangay"
+                  required
+                  disabled
+                >
+                  <option value="">
+                    Select city first
+                  </option>
+                </select>
+
+              </div>
+
+            </div>
+
+
+            <!-- HOUSE NUMBER / STREET -->
+
+            <div class="address-field address-full-width">
+
+              <label for="houseStreet">
+
+                House No. / Street / Subdivision
+                <span>*</span>
+
+              </label>
+
+              <div class="address-control">
+
+                <i class="fa-solid fa-house"></i>
+
+                <input
+                  type="text"
+                  id="houseStreet"
+                  placeholder="House no., street, subdivision"
+                  maxlength="200"
+                  autocomplete="address-line1"
+                  required
+                >
+
+              </div>
+
+            </div>
+
+          </div>
+
+
+          <!-- =================================
+               ADDRESS LOADING AND RETRY
+          ================================== -->
+
+          <div class="profile-address-feedback">
+
+            <p
+              id="profileAddressMessage"
+              role="status"
+              aria-live="polite"
+            ></p>
+
+            <button
+              type="button"
+              id="retryProfileAddress"
+              class="retry-address-btn"
+              hidden
+            >
+              <i class="fa-solid fa-rotate-right"></i>
+              Retry Loading Address
+            </button>
+
+          </div>
+
+
+          <!-- =================================
+               COMPLETE ADDRESS PREVIEW
+          ================================== -->
+
+          <div class="profile-address-preview">
+
+            <div class="address-preview-icon">
+              <i class="fa-solid fa-map-location-dot"></i>
+            </div>
+
+            <div>
+
+              <strong>
+                Complete Address
+              </strong>
+
+              <p
+                id="completeAddressPreview"
+                aria-live="polite"
+              >
+                Your complete delivery address will appear here.
+              </p>
+
+            </div>
+
+          </div>
+
+
+          <!-- ADDRESS INFORMATION -->
+
+          <div class="profile-address-note">
+
+            <i class="fa-solid fa-circle-info"></i>
+
+            <p>
+              Your updated address will be used as your
+              default shipping address and to calculate
+              your J&T Express delivery fee during checkout.
+            </p>
+
+          </div>
+
+        </section>
+
+
+        <!-- SAVE PROFILE BUTTON -->
+
+        <button
+          type="submit"
+          class="save-btn"
+          id="saveProfileBtn"
+          disabled
+        >
+          <i class="fa-solid fa-floppy-disk"></i>
+          Save Profile Changes
+        </button>
+
+      </form>
+
+
+      <!-- =====================================
+           06. CHANGE PASSWORD
+      ====================================== -->
+
+      <form
+        class="settings-panel password-panel"
+        id="passwordForm"
+      >
+
+        <h2>
+          <i class="fa-solid fa-lock"></i>
+          Change Password
+        </h2>
+
+
+        <!-- CURRENT PASSWORD -->
+
+        <label for="currentPassword">
+          Current Password
+        </label>
+
+        <div class="password-box">
+
+          <input
+            type="password"
+            id="currentPassword"
+            autocomplete="current-password"
+            placeholder="Enter current password"
+            required
+          >
+
+          <i
+            class="fa-solid fa-eye toggle-password"
+            data-target="currentPassword"
+            title="Show or hide password"
+          ></i>
+
+        </div>
+
+
+        <!-- NEW PASSWORD -->
+
+        <label for="newPassword">
+          New Password
+        </label>
+
+        <div class="password-box">
+
+          <input
+            type="password"
+            id="newPassword"
+            autocomplete="new-password"
+            placeholder="Enter new password"
+            required
+          >
+
+          <i
+            class="fa-solid fa-eye toggle-password"
+            data-target="newPassword"
+            title="Show or hide password"
+          ></i>
+
+        </div>
+
+
+        <!-- CONFIRM NEW PASSWORD -->
+
+        <label for="confirmPassword">
+          Confirm New Password
+        </label>
+
+        <div class="password-box">
+
+          <input
+            type="password"
+            id="confirmPassword"
+            autocomplete="new-password"
+            placeholder="Confirm new password"
+            required
+          >
+
+          <i
+            class="fa-solid fa-eye toggle-password"
+            data-target="confirmPassword"
+            title="Show or hide password"
+          ></i>
+
+        </div>
+
+
+        <!-- SAVE PASSWORD -->
+
+        <button
+          type="submit"
+          class="save-btn"
+          id="savePasswordBtn"
+        >
+          <i class="fa-solid fa-key"></i>
+          Save New Password
+        </button>
+
+      </form>
+
+    </section>
+
+  </main>
+
+
+  <!-- =========================================
+       07. LOGOUT CONFIRMATION MODAL
+  ========================================== -->
+
+  <div
+    id="customerLogoutModal"
+    class="customer-logout-modal hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="logoutModalTitle"
+  >
+
+    <div class="modal-overlay"></div>
+
+    <div class="modal-box">
+
+      <h4 id="logoutModalTitle">
+        Confirm Logout
+      </h4>
+
+      <p>
+        Are you sure you want to log out?
+      </p>
+
+      <div class="logout-modal-actions">
+
+        <button
+          type="button"
+          id="customerConfirmLogout"
+          class="modal-confirm-btn"
+        >
+          Yes, Logout
+        </button>
+
+        <button
+          type="button"
+          id="customerCancelLogout"
+          class="modal-cancel-btn"
+        >
+          Cancel
+        </button>
+
+      </div>
+
     </div>
 
-    <form class="settings-panel" id="profileForm">
-      <h2>Account Information</h2>
-
-      <label>Full Name</label>
-      <input type="text" id="fullName" required />
-
-      <label>Email</label>
-      <input type="email" id="email" required />
-
-      <div class="address-grid">
-  <div>
-    <label>House No. / Street / Unit</label>
-    <input type="text" id="houseStreet" placeholder="House No., Street, Unit">
   </div>
 
-  <div>
-    <label>Barangay</label>
-    <input type="text" id="barangay" placeholder="Enter barangay">
-  </div>
 
-  <div>
-    <label>City / Municipality</label>
-    <input type="text" id="city" placeholder="Enter city">
-  </div>
+  <!-- =========================================
+       08. LOGOUT AND INPUT VALIDATION
+  ========================================== -->
 
-  <div>
-    <label>Province</label>
-    <input type="text" id="province" placeholder="Enter province">
-  </div>
-</div>
+  <script>
 
-      <label>Phone Number</label>
-      <input type="text" id="phone" />
+    document.addEventListener("DOMContentLoaded", () => {
 
-      <label>Username</label>
-      <input type="text" id="username" required />
+      const logoutBtn =
+        document.getElementById("customerLogoutBtn");
 
-      <button type="submit" class="save-btn">
-        Save Profile Changes
-      </button>
-    </form>
+      const logoutModal =
+        document.getElementById("customerLogoutModal");
 
-    <form class="settings-panel password-panel" id="passwordForm">
-      <h2>Change Password</h2>
+      const confirmBtn =
+        document.getElementById("customerConfirmLogout");
 
-      <label>Current Password</label>
-      <div class="password-box">
-        <input type="password" id="currentPassword" />
-        <i class="fa-solid fa-eye toggle-password" data-target="currentPassword"></i>
-      </div>
+      const cancelBtn =
+        document.getElementById("customerCancelLogout");
 
-      <label>New Password</label>
-      <div class="password-box">
-        <input type="password" id="newPassword" />
-        <i class="fa-solid fa-eye toggle-password" data-target="newPassword"></i>
-      </div>
-
-      <label>Confirm New Password</label>
-      <div class="password-box">
-        <input type="password" id="confirmPassword" />
-        <i class="fa-solid fa-eye toggle-password" data-target="confirmPassword"></i>
-      </div>
-
-      <button type="submit" class="save-btn">
-        Save New Password
-      </button>
-    </form>
-  </section>
-
-</main>
-
-<div id="customerLogoutModal" class="customer-logout-modal hidden">
-  <div class="modal-overlay"></div>
-
-  <div class="modal-box">
-    <h4>Confirm Logout</h4>
-    <p>Are you sure you want to log out?</p>
-
-    <div class="logout-modal-actions">
-      <button id="customerConfirmLogout" class="modal-confirm-btn">
-        Yes, Logout
-      </button>
-
-      <button id="customerCancelLogout" class="modal-cancel-btn">
-        Cancel
-      </button>
-    </div>
-  </div>
-</div>
-
-<script>
-document.addEventListener("DOMContentLoaded", () => {
-  const logoutBtn = document.getElementById("customerLogoutBtn");
-  const logoutModal = document.getElementById("customerLogoutModal");
-  const confirmBtn = document.getElementById("customerConfirmLogout");
-  const cancelBtn = document.getElementById("customerCancelLogout");
-
-  logoutBtn.addEventListener("click", function (e) {
-    e.preventDefault();
-    logoutModal.classList.remove("hidden");
-  });
-
-  cancelBtn.addEventListener("click", function () {
-    logoutModal.classList.add("hidden");
-  });
-
-  confirmBtn.addEventListener("click", function () {
-    localStorage.removeItem("customerToken");
-    localStorage.removeItem("customerUser");
-
-    window.location.href = "../../index.html";
-  });
-});
-</script>
+      const modalOverlay =
+        logoutModal?.querySelector(".modal-overlay");
 
 
-<script src="../js/customer-profile.js"></script>
-<script src="../../server.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+      // OPEN LOGOUT MODAL
+
+      function openLogoutModal() {
+
+        logoutModal?.classList.remove("hidden");
+
+        cancelBtn?.focus();
+
+      }
+
+
+      // CLOSE LOGOUT MODAL
+
+      function closeLogoutModal() {
+
+        logoutModal?.classList.add("hidden");
+
+        logoutBtn?.focus();
+
+      }
+
+
+      // LOGOUT BUTTON
+
+      logoutBtn?.addEventListener("click", event => {
+
+        event.preventDefault();
+
+        openLogoutModal();
+
+      });
+
+
+      // CANCEL LOGOUT
+
+      cancelBtn?.addEventListener(
+        "click",
+        closeLogoutModal
+      );
+
+
+      // CLICK OUTSIDE MODAL
+
+      modalOverlay?.addEventListener(
+        "click",
+        closeLogoutModal
+      );
+
+
+      // ESCAPE KEY
+
+      document.addEventListener("keydown", event => {
+
+        if (
+
+          event.key === "Escape" &&
+
+          logoutModal &&
+
+          !logoutModal.classList.contains("hidden")
+
+        ) {
+
+          closeLogoutModal();
+
+        }
+
+      });
+
+
+      // CONFIRM LOGOUT
+
+      confirmBtn?.addEventListener("click", () => {
+
+        localStorage.removeItem("customerToken");
+
+        localStorage.removeItem("customerUser");
+
+        window.location.href = "../../index.html";
+
+      });
+
+
+      // PHONE NUMBER — NUMERIC ONLY
+
+      const phoneInput =
+        document.getElementById("phone");
+
+      phoneInput?.addEventListener("input", () => {
+
+        phoneInput.value = phoneInput.value
+
+          .replace(/\D/g, "")
+
+          .slice(0, 11);
+
+      });
+
+
+    });
+
+  </script>
+
+
+  <!-- =========================================
+       09. JAVASCRIPT FILES
+  ========================================== -->
+
+  <!-- SWEETALERT2 -->
+
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- PHILIPPINE ADDRESS SELECTOR -->
+
+  <script src="../js/customer-profile-address.js"></script>
+
+  <!-- CUSTOMER PROFILE MANAGEMENT -->
+
+  <script src="../js/customer-profile.js"></script>
+
+  <!-- PROFILE PICTURE MANAGEMENT -->
+
+  <script src="../js/customer-profile-picture.js"></script>
+
 </body>
+
 </html>

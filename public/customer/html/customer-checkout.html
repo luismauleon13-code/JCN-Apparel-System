@@ -186,12 +186,21 @@
         </label>
 
         <textarea
-          id="address"
-          name="shipping_address"
-          placeholder="Enter complete address"
-          autocomplete="street-address"
-          required
-        ></textarea>
+  id="address"
+  name="shipping_address"
+  placeholder="Loading your shipping address..."
+  autocomplete="street-address"
+  readonly
+  required
+></textarea>
+
+<a
+  href="customer-profile.html"
+  class="checkout-edit-address"
+>
+  <i class="fa-solid fa-pen"></i>
+  Edit Shipping Address
+</a>
 
 
         <!-- =========================================
@@ -252,13 +261,14 @@
 
         <!-- SUBMIT CHECKOUT -->
 
-        <button
-          type="submit"
-          id="confirmOrderBtn"
-          class="confirm-btn"
-        >
-          Confirm Order
-        </button>
+       <button
+  type="submit"
+  id="confirmOrderBtn"
+  class="confirm-btn"
+  disabled
+>
+  Verifying Shipping...
+</button>
 
       </form>
 
@@ -279,31 +289,50 @@
         ></div>
 
 
-        <!-- SUBTOTAL -->
+        <!-- SHIPPING INFORMATION -->
 
-        <div class="summary-row">
+<div class="checkout-shipping-info">
 
-          <span>Subtotal</span>
+  <div class="checkout-courier">
+    <i class="fa-solid fa-truck-fast"></i>
 
-          <strong id="subtotal">
-            ₱0.00
-          </strong>
+    <div>
+      <strong>J&T Express</strong>
+      <small>Weight-based delivery</small>
+    </div>
+  </div>
 
-        </div>
+</div>
 
+<!-- SHIPPING DESTINATION -->
 
-        <!-- DELIVERY FEE -->
+<div class="summary-row">
+  <span>Destination</span>
+  <strong id="shippingRegion">—</strong>
+</div>
 
-        <div class="summary-row">
+<!-- TOTAL WEIGHT -->
 
-          <span>Delivery Fee</span>
+<div class="summary-row">
+  <span>Total Weight</span>
+  <strong id="totalWeight">—</strong>
+</div>
 
-          <strong id="deliveryFee">
-            ₱80.00
-          </strong>
+<!-- DELIVERY FEE -->
 
-        </div>
+<div class="summary-row">
+  <span>Delivery Fee</span>
+  <strong id="deliveryFee">Calculating...</strong>
+</div>
 
+<!-- SHIPPING NOTICE -->
+
+<div
+  id="checkoutShippingNotice"
+  class="checkout-shipping-notice hidden"
+  role="status"
+  aria-live="polite"
+></div>
 
         <!-- GRAND TOTAL -->
 
