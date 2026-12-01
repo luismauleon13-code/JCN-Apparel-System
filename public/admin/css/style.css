@@ -4069,6 +4069,96 @@ input[type="tel"]::-webkit-outer-spin-button {
 
 }
 
+/* =====================================================
+   JCN UNIFIED MANAGEMENT LOGIN
+===================================================== */
+
+body[data-page="management-login"] .premium-auth-card {
+  max-width: 480px;
+  border-radius: 22px;
+}
+
+body[data-page="management-login"] .premium-auth-title {
+  font-size: clamp(24px, 4vw, 32px);
+  line-height: 1.25;
+  letter-spacing: 1px;
+  margin-bottom: 10px;
+}
+
+body[data-page="management-login"] .premium-auth-subtitle {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+body[data-page="management-login"] .auth-logo {
+  width: 85px;
+  height: 85px;
+  object-fit: contain;
+}
+
+#adminLoginForm .premium-input-group {
+  margin-bottom: 18px !important;
+}
+
+#adminLoginForm .admin-forgot-link {
+  margin-left: auto;
+  color: #f2c14e;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+#adminLoginForm .admin-forgot-link:hover {
+  color: #ffe19a;
+  text-decoration: underline;
+}
+
+#adminLoginMessage {
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+#adminLoginMessage:empty {
+  display: none;
+}
+
+#adminLoginForm .premium-main-btn {
+  min-height: 52px;
+  width: 100%;
+  font-weight: 800;
+  border-radius: 14px;
+  transition: 0.2s ease;
+}
+
+#adminLoginForm .premium-main-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@media (max-width: 576px) {
+
+  body[data-page="management-login"] .premium-auth-card {
+    max-width: 100%;
+    padding: 25px 20px !important;
+  }
+
+  body[data-page="management-login"] .auth-logo {
+    width: 70px;
+    height: 70px;
+  }
+
+  body[data-page="management-login"] .premium-auth-title {
+    font-size: 25px;
+  }
+
+  #adminLoginForm .admin-forgot-link {
+    margin-left: auto;
+  }
+
+}
+
 
 /* =========================================================
    ADMIN LOGIN PORTAL LINKS - FINAL OVERRIDE

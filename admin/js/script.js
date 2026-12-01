@@ -64,9 +64,9 @@ const pages = {
   // CASHIER DASHBOARD
 
   cashierDashboard: new URL(
-    "Cashier/cashier-dashboard.html",
-    projectRoot
-  ).href,
+  "Cashier/html/cashier-dashboard.html",
+  projectRoot
+).href,
 
 
   // GRAPHIC DESIGNER DASHBOARD
