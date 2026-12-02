@@ -1774,6 +1774,194 @@ body .swal2-validation-message {
     width: 100%;
   }
 }
+
+/* ==========================================================
+   JCN AUTOMATIC STAFF PRESENCE
+   DARK AND LIGHT MODE
+========================================================== */
+
+
+/* LIVE STATUS INDICATOR */
+
+.staff-presence-sync {
+
+  display: inline-flex;
+
+  align-items: center;
+
+  gap: 7px;
+
+  margin-top: 10px;
+
+  padding: 5px 10px;
+
+  border-radius: 20px;
+
+  background: rgba(83, 219, 140, 0.07);
+
+  border: 1px solid rgba(83, 219, 140, 0.20);
+
+  color: var(--ms-success);
+
+  font-size: 11px;
+
+  font-weight: 600;
+
+}
+
+
+/* LIVE INDICATOR DOT */
+
+.presence-sync-dot {
+
+  width: 7px;
+
+  height: 7px;
+
+  flex-shrink: 0;
+
+  border-radius: 50%;
+
+  background: currentColor;
+
+  animation: staffPresencePulse 2s infinite;
+
+}
+
+
+@keyframes staffPresencePulse {
+
+  0%, 100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+
+}
+
+
+/* ACTIVE EMPLOYEE */
+
+.staff-table .status-badge.status-active {
+
+  color: var(--ms-success);
+
+  background: rgba(83, 219, 140, 0.09);
+
+  border: 1px solid rgba(83, 219, 140, 0.22);
+
+}
+
+
+/* INACTIVE EMPLOYEE */
+
+.staff-table .status-badge.status-inactive {
+
+  color: var(--ms-danger);
+
+  background: rgba(255, 105, 105, 0.07);
+
+  border: 1px solid rgba(255, 105, 105, 0.20);
+
+}
+
+
+/* UNAVAILABLE STATUS */
+
+.staff-table .status-badge.status-unknown {
+
+  color: var(--ms-muted);
+
+  background: var(--ms-surface);
+
+  border: 1px solid var(--ms-input-border);
+
+}
+
+
+/* STATUS SYNCHRONIZATION ERROR */
+
+.staff-presence-sync.sync-error {
+
+  color: var(--ms-danger);
+
+  background: rgba(255, 105, 105, 0.07);
+
+  border-color: rgba(255, 105, 105, 0.20);
+
+}
+
+
+/* THREE REMAINING ACTION BUTTONS */
+
+.staff-table .staff-actions {
+
+  display: flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  gap: 8px;
+
+}
+
+
+/* LIGHT MODE ACTIVE */
+
+html[data-account-theme="light"]
+body .staff-table .status-badge.status-active {
+
+  color: #168258 !important;
+
+  background: #eaf9f0 !important;
+
+  border-color: #bce8cf !important;
+
+}
+
+
+/* LIGHT MODE INACTIVE */
+
+html[data-account-theme="light"]
+body .staff-table .status-badge.status-inactive {
+
+  color: #c73636 !important;
+
+  background: #fff0f0 !important;
+
+  border-color: #efc5c5 !important;
+
+}
+
+
+/* LIGHT MODE LIVE INDICATOR */
+
+html[data-account-theme="light"]
+.staff-presence-sync:not(.sync-error) {
+
+  background: #eaf9f0;
+
+  color: #168258;
+
+  border-color: #bce8cf;
+
+}
+
+
+/* REDUCED MOTION */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .presence-sync-dot {
+
+    animation: none;
+
+  }
+
+}
 /* ==========================================================
    42. REDUCED MOTION ACCESSIBILITY
 ========================================================== */

@@ -1,9 +1,17 @@
 /* =========================================================
-   JCN CUSTOMER PROFILE PICTURE
-   Browser-local version
+   JCN PERMANENT CUSTOMER PROFILE PICTURE
 ========================================================= */
 
 (() => {
+
+  const API_URL =
+    ["localhost", "127.0.0.1"].includes(location.hostname) &&
+    location.port === "5500"
+      ? "http://localhost:5000"
+      : "";
+
+  const ENDPOINT =
+    `${API_URL}/api/customer/profile-picture`;
 
   const MAX_FILE_SIZE = 2 * 1024 * 1024;
 
@@ -16,76 +24,109 @@
   const IMAGE_SIZE = 400;
 
   let photoBusy = false;
+  let refreshTimer = null;
 
 
-  /* =========================================
-     GET CUSTOMER
-  ========================================= */
+  // =====================================================
+  // CUSTOMER SESSION
+  // =====================================================
 
-  function getPhotoCustomer() {
-
+  function getCustomer() {
     try {
-
       return JSON.parse(
         localStorage.getItem("customerUser") || "{}"
       );
-
     } catch {
-
       return {};
-
     }
-
   }
 
+  function getToken() {
+    return localStorage.getItem("customerToken") || "";
+  }
 
-  /* =========================================
-     CUSTOMER-SPECIFIC PHOTO STORAGE
-  ========================================= */
+  function getLegacyKey() {
+    const user = getCustomer();
 
-  function getPhotoStorageKey() {
-
-    const customer = getPhotoCustomer();
-
-    return customer.id
-
-      ? `jcnProfilePicture_${customer.id}`
-
+    return user.id
+      ? `jcnProfilePicture_${user.id}`
       : null;
-
   }
 
 
-  /* =========================================
-     ALERT
-  ========================================= */
+  // =====================================================
+  // ALERT
+  // =====================================================
 
   function photoAlert(icon, title, text) {
 
     return Swal.fire({
-
       icon,
-
       title,
-
       text,
-
       confirmButtonText: "OK",
-
       background: "#191a1e",
-
       color: "#ffffff",
-
       confirmButtonColor: "#d4af37"
-
     });
 
   }
 
 
-  /* =========================================
-     DISPLAY PROFILE PICTURE
-  ========================================= */
+  // =====================================================
+  // SECURE API REQUEST
+  // =====================================================
+
+  async function requestPhoto(method = "GET", body = null) {
+
+    const token = getToken();
+    const customerId = getCustomer().id;
+
+    if (!token || !customerId) {
+      throw new Error("Please login again.");
+    }
+
+    const options = {
+      method,
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    };
+
+    if (body) {
+      options.body = body;
+    }
+
+    const response = await fetch(
+      ENDPOINT,
+      options
+    );
+
+    const data = await response.json().catch(() => null);
+
+    if (
+      getToken() !== token ||
+      String(getCustomer().id) !== String(customerId)
+    ) {
+      throw new Error("Customer session has changed.");
+    }
+
+    if (!response.ok || !data?.success) {
+      throw new Error(
+        data?.message ||
+        `Request failed (${response.status})`
+      );
+    }
+
+    return data;
+
+  }
+
+
+  // =====================================================
+  // DISPLAY PROFILE PICTURE
+  // =====================================================
 
   function displayProfilePicture(source) {
 
@@ -103,30 +144,38 @@
 
     if (!image || !icon) return;
 
-    if (
-      typeof source === "string" &&
-      /^data:image\/jpeg;base64,/.test(source)
-    ) {
+    let validSource = false;
+
+    if (typeof source === "string" && source) {
+
+      try {
+        const url = new URL(source);
+
+        validSource = url.protocol === "https:";
+      } catch {
+        validSource = false;
+      }
+
+    }
+
+    if (validSource) {
+
+      image.referrerPolicy = "no-referrer";
 
       image.src = source;
-
       image.hidden = false;
 
       icon.hidden = true;
 
       if (uploadButton) {
-
         uploadButton.innerHTML = `
           <i class="fa-solid fa-image"></i>
           Change Photo
         `;
-
       }
 
       if (removeButton) {
-
         removeButton.hidden = false;
-
       }
 
     } else {
@@ -134,22 +183,17 @@
       image.removeAttribute("src");
 
       image.hidden = true;
-
       icon.hidden = false;
 
       if (uploadButton) {
-
         uploadButton.innerHTML = `
           <i class="fa-solid fa-image"></i>
           Upload Photo
         `;
-
       }
 
       if (removeButton) {
-
         removeButton.hidden = true;
-
       }
 
     }
@@ -157,39 +201,130 @@
   }
 
 
-  /* =========================================
-     LOAD EXISTING PROFILE PICTURE
-  ========================================= */
+  // =====================================================
+  // BUTTON LOADING STATES
+  // =====================================================
 
-  function loadProfilePicture() {
+  function setPhotoLoading(loading) {
 
-    const key = getPhotoStorageKey();
+    photoBusy = loading;
 
-    if (!key) return;
+    [
+      "profileCameraBtn",
+      "uploadProfilePictureBtn",
+      "removeProfilePictureBtn",
+      "profilePictureInput"
+    ].forEach(id => {
+
+      const element =
+        document.getElementById(id);
+
+      if (element) {
+        element.disabled = loading;
+      }
+
+    });
+
+  }
+
+
+  // =====================================================
+  // REFRESH PRIVATE IMAGE URL
+  // =====================================================
+
+  function schedulePhotoRefresh() {
+
+    clearTimeout(refreshTimer);
+
+    // Refresh before the 15-minute URL expiration.
+
+    refreshTimer = setTimeout(() => {
+
+      if (photoBusy) {
+        schedulePhotoRefresh();
+        return;
+      }
+
+      loadProfilePicture(false);
+
+    }, 12 * 60 * 1000);
+
+  }
+
+
+  // =====================================================
+  // LOAD SAVED PROFILE PICTURE
+  // =====================================================
+
+  async function loadProfilePicture(
+    allowMigration = true
+  ) {
+
+    if (photoBusy || !getToken()) return;
+
+    setPhotoLoading(true);
 
     try {
 
+      const data = await requestPhoto("GET");
+
       displayProfilePicture(
-        localStorage.getItem(key)
+        data.profile_picture_url
       );
+
+      if (data.profile_picture_url) {
+
+        schedulePhotoRefresh();
+
+      } else {
+
+        clearTimeout(refreshTimer);
+
+        // Only offer migration when no cloud picture
+        // exists and the profile has not been removed.
+
+        if (
+          allowMigration &&
+          !data.profile_picture_updated_at
+        ) {
+          await migrateLegacyPhoto();
+        }
+
+      }
 
     } catch (error) {
 
       console.error(
         "PROFILE PICTURE LOAD ERROR:",
-        error
+        error.message
       );
 
-      displayProfilePicture(null);
+      // Retry later without deleting the saved picture.
+
+      schedulePhotoRefresh();
+
+      if (allowMigration) {
+
+        await photoAlert(
+          "warning",
+          "Profile Photo Unavailable",
+          error.message
+        );
+
+      }
+
+    } finally {
+
+      setPhotoLoading(false);
 
     }
 
   }
 
 
-  /* =========================================
-     IMAGE COMPRESSION AND CENTER CROP
-  ========================================= */
+  // =====================================================
+  // COMPRESS AND CROP IMAGE TO 400 x 400
+  // =====================================================
 
   function prepareProfileImage(file) {
 
@@ -208,105 +343,75 @@
             !image.naturalWidth ||
             !image.naturalHeight
           ) {
-
             throw new Error(
               "Invalid image dimensions."
             );
-
           }
 
           const canvas =
             document.createElement("canvas");
 
           canvas.width = IMAGE_SIZE;
-
           canvas.height = IMAGE_SIZE;
 
           const context =
             canvas.getContext("2d");
 
           if (!context) {
-
             throw new Error(
-              "Image processing is unavailable."
+              "Image processing unavailable."
             );
-
           }
 
           const cropSize = Math.min(
-
             image.naturalWidth,
-
             image.naturalHeight
-
           );
 
           const startX =
-
             (image.naturalWidth - cropSize) / 2;
 
           const startY =
-
             (image.naturalHeight - cropSize) / 2;
-
-          // WHITE BACKGROUND FOR TRANSPARENT IMAGES
 
           context.fillStyle = "#ffffff";
 
           context.fillRect(
-
             0,
-
             0,
-
             IMAGE_SIZE,
-
             IMAGE_SIZE
-
           );
 
           context.drawImage(
-
             image,
-
             startX,
-
             startY,
-
             cropSize,
-
             cropSize,
-
             0,
-
             0,
-
             IMAGE_SIZE,
-
             IMAGE_SIZE
-
           );
 
-          const compressedImage =
+          canvas.toBlob(blob => {
 
-            canvas.toDataURL(
-              "image/jpeg",
-              0.85
-            );
+            if (!blob) {
 
-          if (
-            !compressedImage.startsWith(
-              "data:image/jpeg;base64,"
-            )
-          ) {
+              reject(
+                new Error(
+                  "Unable to compress image."
+                )
+              );
 
-            throw new Error(
-              "Unable to compress the image."
-            );
+              return;
 
-          }
+            }
 
-          resolve(compressedImage);
+            resolve(blob);
+
+          }, "image/jpeg", 0.85);
 
         } catch (error) {
 
@@ -325,7 +430,7 @@
         URL.revokeObjectURL(objectURL);
 
         reject(
-          new Error("Invalid or damaged image file.")
+          new Error("Invalid or damaged image.")
         );
 
       };
@@ -337,38 +442,171 @@
   }
 
 
-  /* =========================================
-     CONTROL BUTTON STATES
-  ========================================= */
+  // =====================================================
+  // SAVE PHOTO TO SUPABASE THROUGH BACKEND
+  // =====================================================
 
-  function setPhotoLoading(loading) {
+  async function savePhoto(blob) {
 
-    photoBusy = loading;
+    if (
+      !blob ||
+      blob.size > MAX_FILE_SIZE
+    ) {
+      throw new Error(
+        "Invalid image or file exceeds 2 MB."
+      );
+    }
 
-    [
-      "profileCameraBtn",
-      "uploadProfilePictureBtn",
-      "removeProfilePictureBtn",
-      "profilePictureInput"
-    ].forEach(id => {
+    const formData = new FormData();
 
-      const element =
-        document.getElementById(id);
+    formData.append(
+      "profile_picture",
+      blob,
+      "profile.jpg"
+    );
 
-      if (element) {
+    const data = await requestPhoto(
+      "POST",
+      formData
+    );
 
-        element.disabled = loading;
+    displayProfilePicture(
+      data.profile_picture_url
+    );
 
-      }
+    schedulePhotoRefresh();
 
-    });
+    return data;
 
   }
 
 
-  /* =========================================
-     UPLOAD PROFILE PICTURE
-  ========================================= */
+  // =====================================================
+  // OPTIONAL MIGRATION OF OLD BROWSER PHOTO
+  // =====================================================
+
+  async function migrateLegacyPhoto() {
+
+    const key = getLegacyKey();
+
+    if (!key) return;
+
+    const oldPicture =
+      localStorage.getItem(key);
+
+    if (
+      !oldPicture ||
+      !oldPicture.startsWith(
+        "data:image/jpeg;base64,"
+      )
+    ) {
+      return;
+    }
+
+    const token = getToken();
+
+    const result = await Swal.fire({
+
+      icon: "question",
+
+      title: "Save Your Existing Profile Photo?",
+
+      text:
+        "Your previous photo is saved only on this browser. " +
+        "Would you like to save it to your account " +
+        "so it appears on all your devices?",
+
+      showCancelButton: true,
+
+      confirmButtonText: "Save to Account",
+
+      cancelButtonText: "Not Now",
+
+      background: "#191a1e",
+
+      color: "#ffffff",
+
+      confirmButtonColor: "#d4af37"
+
+    });
+
+    if (
+      !result.isConfirmed ||
+      getLegacyKey() !== key ||
+      getToken() !== token
+    ) {
+      return;
+    }
+
+    try {
+
+      // Recheck before migrating to avoid replacing
+      // a picture already saved from another device.
+
+      const currentPhoto =
+        await requestPhoto("GET");
+
+      if (
+        currentPhoto.profile_picture_url ||
+        currentPhoto.profile_picture_updated_at
+      ) {
+
+        displayProfilePicture(
+          currentPhoto.profile_picture_url
+        );
+
+        if (currentPhoto.profile_picture_url) {
+          schedulePhotoRefresh();
+        }
+
+        return;
+
+      }
+
+      const response = await fetch(oldPicture);
+
+      const blob = await response.blob();
+
+      if (
+        getLegacyKey() !== key ||
+        getToken() !== token
+      ) {
+        return;
+      }
+
+      await savePhoto(blob);
+
+      // Remove the old copy only after successful upload.
+
+      localStorage.removeItem(key);
+
+      await photoAlert(
+        "success",
+        "Profile Photo Saved",
+        "Your photo is now saved to your account."
+      );
+
+    } catch (error) {
+
+      console.error(
+        "PHOTO MIGRATION ERROR:",
+        error.message
+      );
+
+      await photoAlert(
+        "error",
+        "Unable to Save Photo",
+        error.message
+      );
+
+    }
+
+  }
+
+
+  // =====================================================
+  // UPLOAD OR CHANGE PROFILE PICTURE
+  // =====================================================
 
   async function uploadProfilePicture(event) {
 
@@ -378,22 +616,19 @@
 
     if (!file || photoBusy) return;
 
-    const key = getPhotoStorageKey();
+    const customerId = getCustomer().id;
+
+    const token = getToken();
 
     try {
 
-      if (
-        !key ||
-        !localStorage.getItem("customerToken")
-      ) {
+      if (!customerId || !token) {
 
         throw new Error(
           "Please login again."
         );
 
       }
-
-      // VALIDATE IMAGE FORMAT
 
       if (!ALLOWED_TYPES.includes(file.type)) {
 
@@ -402,8 +637,6 @@
         );
 
       }
-
-      // VALIDATE IMAGE SIZE
 
       if (file.size > MAX_FILE_SIZE) {
 
@@ -415,30 +648,27 @@
 
       setPhotoLoading(true);
 
-      // COMPRESS AND CROP IMAGE
+      const blob =
+        await prepareProfileImage(file);
 
-      const image = await prepareProfileImage(
-        file
-      );
-
-      // MAKE SURE THE CUSTOMER DID NOT CHANGE
-
-      if (getPhotoStorageKey() !== key) {
+      if (
+        String(getCustomer().id) !== String(customerId) ||
+        getToken() !== token
+      ) {
 
         throw new Error(
-          "Customer session changed. Please try again."
+          "Customer session changed."
         );
 
       }
 
-      // SAVE CUSTOMER PHOTO
+      await savePhoto(blob);
 
-      localStorage.setItem(
-        key,
-        image
-      );
+      const legacyKey = getLegacyKey();
 
-      displayProfilePicture(image);
+      if (legacyKey) {
+        localStorage.removeItem(legacyKey);
+      }
 
       await photoAlert(
 
@@ -446,25 +676,23 @@
 
         "Profile Photo Updated",
 
-        "Your profile picture has been saved on this browser."
+        "Your profile picture has been saved. " +
+        "It will appear whenever you sign in " +
+        "on your other devices."
 
       );
 
     } catch (error) {
 
       console.error(
-        "PROFILE PHOTO ERROR:",
-        error
+        "UPLOAD PROFILE PHOTO ERROR:",
+        error.message
       );
 
       await photoAlert(
-
         "error",
-
         "Upload Failed",
-
         error.message
-
       );
 
     } finally {
@@ -478,144 +706,205 @@
   }
 
 
-  /* =========================================
-     REMOVE PROFILE PICTURE
-  ========================================= */
+  // =====================================================
+  // REMOVE PROFILE PICTURE
+  // =====================================================
 
   async function removeProfilePicture() {
 
-    if (photoBusy) return;
+    if (photoBusy || !getToken()) return;
 
-    const key = getPhotoStorageKey();
+    const customerId = getCustomer().id;
+    const token = getToken();
 
-    if (!key) return;
-
-    const result = await Swal.fire({
-
-      icon: "warning",
-
-      title: "Remove Profile Photo?",
-
-      text: "Your default profile icon will be restored.",
-
-      showCancelButton: true,
-
-      confirmButtonText: "Remove Photo",
-
-      cancelButtonText: "Cancel",
-
-      background: "#191a1e",
-
-      color: "#ffffff",
-
-      confirmButtonColor: "#dc2626",
-
-      cancelButtonColor: "#555555"
-
-    });
-
-    if (
-      !result.isConfirmed ||
-      getPhotoStorageKey() !== key
-    ) {
-
-      return;
-
-    }
+    setPhotoLoading(true);
 
     try {
 
-      localStorage.removeItem(key);
+      const result = await Swal.fire({
+
+        icon: "warning",
+
+        title: "Remove Profile Photo?",
+
+        text:
+          "Your profile picture will be removed " +
+          "from your account on all devices.",
+
+        showCancelButton: true,
+
+        confirmButtonText: "Remove Photo",
+
+        cancelButtonText: "Cancel",
+
+        background: "#191a1e",
+
+        color: "#ffffff",
+
+        confirmButtonColor: "#dc2626",
+
+        cancelButtonColor: "#555555"
+
+      });
+
+      if (!result.isConfirmed) return;
+
+      if (
+        String(getCustomer().id) !== String(customerId) ||
+        getToken() !== token
+      ) {
+        throw new Error(
+          "Customer session changed."
+        );
+      }
+
+      await requestPhoto("DELETE");
+
+      clearTimeout(refreshTimer);
+
+      const legacyKey = getLegacyKey();
+
+      if (legacyKey) {
+        localStorage.removeItem(legacyKey);
+      }
 
       displayProfilePicture(null);
 
       await photoAlert(
-
         "success",
-
         "Photo Removed",
-
         "Your profile photo has been removed."
-
       );
 
     } catch (error) {
 
       await photoAlert(
-
         "error",
-
         "Remove Failed",
-
         error.message
-
       );
+
+    } finally {
+
+      setPhotoLoading(false);
 
     }
 
   }
 
 
-  /* =========================================
-     INITIALIZATION
-  ========================================= */
+  // =====================================================
+  // INITIALIZATION
+  // =====================================================
 
-  document.addEventListener(
-    "DOMContentLoaded",
-    () => {
+  function initializeProfilePicture() {
 
-      const customer = getPhotoCustomer();
+    if (!getCustomer().id || !getToken()) {
+      return;
+    }
 
-      if (
-        !customer.id ||
-        !localStorage.getItem("customerToken")
-      ) {
+    const input =
+      document.getElementById("profilePictureInput");
 
-        return;
+    const cameraButton =
+      document.getElementById("profileCameraBtn");
+
+    const uploadButton =
+      document.getElementById("uploadProfilePictureBtn");
+
+    const removeButton =
+      document.getElementById("removeProfilePictureBtn");
+
+    if (!input) return;
+
+    if (input.dataset.photoInitialized === "true") {
+      return;
+    }
+
+    input.dataset.photoInitialized = "true";
+
+    cameraButton?.addEventListener(
+      "click",
+      () => {
+        if (!photoBusy) input.click();
+      }
+    );
+
+    uploadButton?.addEventListener(
+      "click",
+      () => {
+        if (!photoBusy) input.click();
+      }
+    );
+
+    input.addEventListener(
+      "change",
+      uploadProfilePicture
+    );
+
+    removeButton?.addEventListener(
+      "click",
+      removeProfilePicture
+    );
+
+    loadProfilePicture();
+
+
+    // Reload updated photo when returning to this tab.
+
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+
+        if (
+          document.visibilityState === "visible" &&
+          !photoBusy
+        ) {
+          loadProfilePicture(false);
+        }
+
+      }
+    );
+
+    window.addEventListener("pageshow", event => {
+
+      if (event.persisted && !photoBusy) {
+        loadProfilePicture(false);
+      }
+
+    });
+
+    // Hide the previous picture if the account
+    // changes in another browser tab.
+
+    window.addEventListener("storage", event => {
+
+      if (event.key === "customerToken") {
+
+        clearTimeout(refreshTimer);
+
+        displayProfilePicture(null);
+
+        window.location.reload();
 
       }
 
-      const input = document.getElementById(
-        "profilePictureInput"
-      );
+    });
 
-      const cameraButton = document.getElementById(
-        "profileCameraBtn"
-      );
+  }
 
-      const uploadButton = document.getElementById(
-        "uploadProfilePictureBtn"
-      );
 
-      const removeButton = document.getElementById(
-        "removeProfilePictureBtn"
-      );
+  if (document.readyState === "loading") {
 
-      if (!input) return;
+    document.addEventListener(
+      "DOMContentLoaded",
+      initializeProfilePicture
+    );
 
-      cameraButton?.addEventListener(
-        "click",
-        () => input.click()
-      );
+  } else {
 
-      uploadButton?.addEventListener(
-        "click",
-        () => input.click()
-      );
+    initializeProfilePicture();
 
-      input.addEventListener(
-        "change",
-        uploadProfilePicture
-      );
-
-      removeButton?.addEventListener(
-        "click",
-        removeProfilePicture
-      );
-
-      loadProfilePicture();
-
-    }
-  );
+  }
 
 })();

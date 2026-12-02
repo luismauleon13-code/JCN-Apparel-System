@@ -15,9 +15,18 @@
 
 (() => {
 
-  const API_BASE = "/api/cashier";
-  const STAFF_LOGIN = "../../staff/html/staff-login.html";
-  const PAGE_SIZE = 10;
+  const API_ROOT =
+  ["localhost", "127.0.0.1"].includes(location.hostname) &&
+  location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
+
+const API_BASE = `${API_ROOT}/api/cashier`;
+
+const STAFF_LOGIN =
+  "../../admin/html/admin-login.html";
+
+const PAGE_SIZE = 10;
 
   const $ = (id) => document.getElementById(id);
 
@@ -3107,17 +3116,32 @@
     =============================================== */
 
     confirmCashierLogout.addEventListener(
-      "click",
-      () => {
 
-        if (state.busy) return;
+  "click",
 
-        cashierLogoutModal.hidden = true;
+  async () => {
 
-        signOut();
+    if (state.busy) return;
 
-      }
-    );
+    confirmCashierLogout.disabled = true;
+
+    cashierLogoutModal.hidden = true;
+
+    if (window.JCNStaffPresence) {
+
+      await window.JCNStaffPresence.logout(
+        STAFF_LOGIN
+      );
+
+    } else {
+
+      signOut();
+
+    }
+
+  }
+
+);
 
 
     /* ===============================================

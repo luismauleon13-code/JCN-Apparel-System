@@ -982,6 +982,310 @@ dialog .modal-actions .btn-danger:hover {
 }
 
 /* ==========================================================
+   JCN CUSTOMER PROFILE PICTURE
+   SUPABASE STORAGE INTEGRATION
+   DARK AND LIGHT MODE
+========================================================== */
+
+
+/* ==========================================================
+   01. CUSTOMER CELL
+========================================================== */
+
+.customer-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 175px;
+}
+
+
+/* ==========================================================
+   02. CUSTOMER AVATAR CONTAINER
+========================================================== */
+
+.user-avatar {
+
+  position: relative;
+
+  display: grid;
+
+  place-items: center;
+
+  flex-shrink: 0;
+
+  width: 42px;
+
+  height: 42px;
+
+  border-radius: 50%;
+
+  overflow: hidden;
+
+  background: var(--mu-avatar-bg);
+
+  color: var(--mu-avatar-text);
+
+  border: 1px solid var(--mu-badge-border);
+
+  font-size: 13px;
+
+  font-weight: 800;
+
+  user-select: none;
+
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+
+}
+
+
+/* ==========================================================
+   03. DEFAULT CUSTOMER INITIALS
+========================================================== */
+
+.customer-avatar-initials {
+
+  display: flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  width: 100%;
+
+  height: 100%;
+
+  color: var(--mu-avatar-text);
+
+  font-size: 13px;
+
+  font-weight: 800;
+
+  letter-spacing: 0.3px;
+
+}
+
+
+/* ==========================================================
+   04. ACTUAL CUSTOMER PROFILE PICTURE
+========================================================== */
+
+.customer-avatar-image {
+
+  position: absolute;
+
+  inset: 0;
+
+  display: block;
+
+  width: 100%;
+
+  height: 100%;
+
+  max-width: 100%;
+
+  border-radius: 50%;
+
+  object-fit: cover;
+
+  object-position: center;
+
+  background: var(--mu-avatar-bg);
+
+}
+
+
+/* ==========================================================
+   05. AVATAR WITH UPLOADED PHOTO
+========================================================== */
+
+.user-avatar.has-photo {
+
+  border: 1px solid rgba(244, 197, 66, 0.45);
+
+  background: transparent;
+
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.12);
+
+}
+
+
+/* ==========================================================
+   06. HOVER EFFECT
+========================================================== */
+
+tbody tr:hover .user-avatar {
+
+  border-color: var(--gold);
+
+}
+
+tbody tr:hover .user-avatar.has-photo {
+
+  box-shadow:
+    0 0 0 3px rgba(244, 197, 66, 0.08);
+
+}
+
+
+/* ==========================================================
+   07. HIDDEN ELEMENTS
+========================================================== */
+
+.customer-avatar-image[hidden],
+
+.customer-avatar-initials[hidden] {
+
+  display: none !important;
+
+}
+
+
+/* ==========================================================
+   08. CUSTOMER NAME
+========================================================== */
+
+.customer-name {
+
+  color: var(--text);
+
+  font-size: 13px;
+
+  font-weight: 650;
+
+  overflow-wrap: anywhere;
+
+}
+
+
+/* ==========================================================
+   09. LIGHT MODE
+========================================================== */
+
+:root[data-account-theme="light"]
+.user-avatar {
+
+  background: #fff3d4 !important;
+
+  color: #936a12 !important;
+
+  border: 1px solid #efddb0;
+
+}
+
+:root[data-account-theme="light"]
+.customer-avatar-initials {
+
+  color: #936a12;
+
+}
+
+:root[data-account-theme="light"]
+.user-avatar.has-photo {
+
+  border-color: #d9bf83;
+
+  box-shadow:
+    0 2px 8px rgba(35, 40, 50, 0.08);
+
+}
+
+:root[data-account-theme="light"]
+.customer-avatar-image {
+
+  background: #ffffff;
+
+}
+
+:root[data-account-theme="light"]
+tbody tr:hover .user-avatar.has-photo {
+
+  border-color: #c49a35;
+
+  box-shadow:
+    0 0 0 3px rgba(196, 154, 53, 0.10);
+
+}
+
+
+/* ==========================================================
+   10. TABLET RESPONSIVE
+========================================================== */
+
+@media (max-width: 1000px) {
+
+  .customer-cell {
+
+    gap: 10px;
+
+  }
+
+  .user-avatar {
+
+    width: 38px;
+
+    height: 38px;
+
+  }
+
+}
+
+
+/* ==========================================================
+   11. MOBILE RESPONSIVE
+========================================================== */
+
+@media (max-width: 760px) {
+
+  .customer-cell {
+
+    gap: 9px;
+
+    min-width: 165px;
+
+  }
+
+  .user-avatar {
+
+    width: 36px;
+
+    height: 36px;
+
+  }
+
+  .customer-avatar-initials {
+
+    font-size: 12px;
+
+  }
+
+  .customer-name {
+
+    font-size: 12px;
+
+  }
+
+}
+
+
+/* ==========================================================
+   12. REDUCED MOTION
+========================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .user-avatar {
+
+    transition: none;
+
+  }
+
+}
+
+/* ==========================================================
    25. UNIFIED ADMIN LOGOUT MODAL
    PERFECT CENTER ALIGNMENT
    DARK AND LIGHT MODE

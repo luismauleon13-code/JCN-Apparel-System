@@ -365,6 +365,15 @@
                 View and manage registered JCN staff members.
               </p>
 
+              <div
+                id="staffPresenceSync"
+                class="staff-presence-sync"
+                role="status"
+              >
+                <span class="presence-sync-dot"></span>
+                Connecting to live status...
+              </div>
+
             </div>
 
             <!-- SEARCH AND FILTER -->
@@ -417,7 +426,7 @@
               <select
                 id="statusFilter"
                 class="staff-filter"
-                aria-label="Filter by staff status"
+                aria-label="Filter by staff online status"
               >
 
                 <option value="all">
@@ -430,10 +439,6 @@
 
                 <option value="inactive">
                   Inactive
-                </option>
-
-                <option value="restricted">
-                  Restricted
                 </option>
 
               </select>
@@ -720,43 +725,6 @@
                 </div>
 
               </div>
-
-              <!-- ACCOUNT STATUS -->
-
-              <div class="col-12">
-
-                <label
-                  for="staffStatus"
-                  class="form-label"
-                >
-                  Account Status
-                </label>
-
-                <div class="input-group-custom">
-
-                  <i class="fa-solid fa-circle-check"></i>
-
-                  <select id="staffStatus" required>
-
-                    <option value="active" selected>
-                      Active
-                    </option>
-
-                    <option value="inactive">
-                      Inactive
-                    </option>
-
-                    <option value="restricted">
-                      Restricted
-                    </option>
-
-                  </select>
-
-                </div>
-
-              </div>
-
-            </div>
 
             <!-- STAFF ACCESS NOTE -->
 

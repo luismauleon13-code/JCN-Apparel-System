@@ -628,7 +628,18 @@
 
   <script>
 
-    const API_URL = "/api/admin";
+    /* =====================================================
+   ADMIN DASHBOARD API CONFIGURATION
+   LOCALHOST AND VERCEL COMPATIBLE
+===================================================== */
+
+const isLocal = ["localhost", "127.0.0.1"]
+  .includes(window.location.hostname);
+
+const API_URL =
+  isLocal && window.location.port === "5500"
+    ? "http://localhost:5000/api/admin"
+    : "/api/admin";
 
     // =========================================
     // FORMAT PHILIPPINE PESO
@@ -1141,14 +1152,21 @@ function createActivityCard(item, history = false) {
 
     adminConfirmLogout?.addEventListener("click", () => {
 
-      localStorage.removeItem("admin");
-      localStorage.removeItem("adminToken");
-      localStorage.removeItem("staffUser");
-      localStorage.removeItem("staffToken");
+  [
+    "admin",
+    "adminToken",
+    "adminUser",
+    "staffUser",
+    "staffToken"
+  ].forEach(key => {
 
-      window.location.href = "admin-login.html";
+    localStorage.removeItem(key);
 
-    });
+  });
+
+  window.location.replace("admin-login.html");
+
+});
 
     // =========================================
     // INITIAL LOAD

@@ -1,6 +1,15 @@
 
 
-const API = "/api/graphic-designer";
+const API_ROOT =
+  ["localhost", "127.0.0.1"].includes(location.hostname) &&
+  location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
+
+const API = `${API_ROOT}/api/graphic-designer`;
+
+const STAFF_LOGIN_URL =
+  "../../admin/html/admin-login.html";
 
 const $ = id => document.getElementById(id);
 
@@ -107,9 +116,7 @@ function auth() {
   if (!token || role !== "graphic_designer") {
     console.warn("Graphic Designer access denied.");
 
-    window.location.replace(
-      "../../staff/html/staff-login.html"
-    );
+    window.location.replace(STAFF_LOGIN_URL);
 
     return false;
   }
@@ -609,13 +616,26 @@ async function saveReview() {
    LOGOUT
 ========================================== */
 
-function logout() {
-  localStorage.removeItem("staffToken");
-  localStorage.removeItem("staffUser");
+async function logout() {
 
-  location.replace(
-    "../../staff/html/staff-login.html"
-  );
+  if (window.JCNStaffPresence) {
+
+    await window.JCNStaffPresence.logout(
+      STAFF_LOGIN_URL
+    );
+
+  } else {
+
+    localStorage.removeItem("staffToken");
+
+    localStorage.removeItem("staffUser");
+
+    window.location.replace(
+      STAFF_LOGIN_URL
+    );
+
+  }
+
 }
 
 /* ==========================================
@@ -656,9 +676,13 @@ function setupDesignerLogout() {
 
   cancelButton.addEventListener("click", closeLogoutModal);
 
-  confirmButton.addEventListener("click", () => {
-    logout();
-  });
+  confirmButton.addEventListener("click", async () => {
+
+  confirmButton.disabled = true;
+
+  await logout();
+
+});
 
   modal.addEventListener("click", event => {
     if (event.target === modal) {

@@ -52,23 +52,43 @@ function getCheckoutCartKey() {
     : null;
 }
 
+/* =========================================================
+   CUSTOMER CHECKOUT SESSION
+   Dashboard | Shop | Cart
+========================================================= */
+
 function getCheckoutSessionKey() {
-  return `checkoutSession_${getCheckoutCustomer().id}`;
+  const user = getCheckoutCustomer();
+
+  return user?.id
+    ? `checkoutSession_${user.id}`
+    : null;
 }
 
+
+// =========================================================
+// GET CUSTOMER CHECKOUT SESSION
+// =========================================================
+
 function getCheckoutSession() {
+  const user = getCheckoutCustomer();
+
+  const key = getCheckoutSessionKey();
+
+  if (!user?.id || !key) {
+    return null;
+  }
+
   const session = readCheckoutStorage(
     sessionStorage,
-    getCheckoutSessionKey()
+    key
   );
-
-  const user = getCheckoutCustomer();
 
   if (
     !session ||
-    !user.id ||
     String(session.customer_id) !== String(user.id) ||
-    !Array.isArray(session.items)
+    !Array.isArray(session.items) ||
+    !session.items.length
   ) {
     return null;
   }
@@ -76,22 +96,27 @@ function getCheckoutSession() {
   return session;
 }
 
+
+// =========================================================
+// GET SELECTED CHECKOUT PRODUCTS
+// =========================================================
+
 function getCheckoutItems() {
   const session = getCheckoutSession();
 
-  if (session) {
-    return session.items;
+  if (!session) {
+    return [];
   }
 
-  return [];
+  return session.items;
 }
 
+
+// =========================================================
+// INITIALIZE CHECKOUT ITEMS
+// =========================================================
+
 let cart = getCheckoutItems();
-
-
-/* =========================================================
-   01. PAGE LOAD
-========================================================= */
 
 /* =========================================================
    PAGE INITIALIZATION

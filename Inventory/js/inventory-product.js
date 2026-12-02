@@ -2293,14 +2293,29 @@ function setupInventoryLogout() {
     logoutModal?.classList.add("hidden");
   });
 
-  confirmLogout?.addEventListener("click", event => {
-    event.preventDefault();
+  confirmLogout?.addEventListener("click", async event => {
 
-    stopSaleExpiryWatcher();
+  event.preventDefault();
+
+  confirmLogout.disabled = true;
+
+  stopSaleExpiryWatcher();
+
+  if (window.JCNStaffPresence) {
+
+    await window.JCNStaffPresence.logout(
+      STAFF_LOGIN_URL
+    );
+
+  } else {
+
     clearStaffSession();
 
     window.location.replace(STAFF_LOGIN_URL);
-  });
+
+  }
+
+});
 }
 
 

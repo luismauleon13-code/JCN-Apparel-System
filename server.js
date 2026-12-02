@@ -163,12 +163,13 @@ async function verifyStaffToken(req, res, next) {
   }
 
   req.staff = {
-    ...account,
-    role: databaseRole,
-    status: databaseStatus
-  };
+  ...account,
+  role: databaseRole,
+  status: databaseStatus,
+  presence_session_id: decoded.presence_session_id || null
+};
 
-  return next();
+return next();
 }
 
 function allowRoles(...roles) {
@@ -412,22 +413,28 @@ app.post(
       }
 
 
-      // =================================================
-      // 08. GENERATE JWT TOKEN
-      // =================================================
+    /* =================================================
+      08. GENERATE JWT TOKEN WITH PRESENCE SESSION
+    ================================================= */
 
-      const token = jwt.sign(
-        {
-          id: admin.id,
-          username: admin.username,
-          role
-        },
-        process.env.JWT_SECRET,
-        {
-          algorithm: "HS256",
-          expiresIn: "8h"
-        }
-      );
+    const presenceSessionId =
+      role !== "admin"
+        ? require("node:crypto").randomUUID()
+        : null;
+
+    const token = jwt.sign(
+      {
+        id: admin.id,
+        username: admin.username,
+        role,
+        presence_session_id: presenceSessionId
+      },
+      process.env.JWT_SECRET,
+      {
+        algorithm: "HS256",
+        expiresIn: "8h"
+      }
+    );
 
 
       // =================================================
@@ -496,6 +503,56 @@ app.post(
 
       }
 
+      /* =================================================
+   CREATE STAFF PRESENCE SESSION
+================================================= */
+
+if (role !== "admin") {
+
+  const tokenClaims = jwt.decode(token);
+
+  const presenceLoginTime =
+    new Date().toISOString();
+
+  const expiresAt =
+    new Date(tokenClaims.exp * 1000).toISOString();
+
+  const { error: presenceError } = await supabase
+
+    .from("staff_presence_sessions")
+
+    .insert({
+
+      id: presenceSessionId,
+
+      staff_id: admin.id,
+
+      login_at: presenceLoginTime,
+
+      last_seen_at: presenceLoginTime,
+
+      expires_at: expiresAt,
+
+      logout_at: null
+
+    });
+
+  if (presenceError) {
+
+    console.error(
+      "STAFF PRESENCE SESSION ERROR:",
+      presenceError.message
+    );
+
+    return res.status(503).json({
+      success: false,
+      message: "Unable to initialize staff session. Please try again."
+    });
+
+  }
+
+}
+
 
       // =================================================
       // 10. SUCCESSFUL MANAGEMENT LOGIN
@@ -548,6 +605,203 @@ app.post(
       }
 
       });
+
+      /* =========================================================
+   JCN AUTOMATIC STAFF PRESENCE SYSTEM
+========================================================= */
+
+
+/* =========================================================
+   01. STAFF HEARTBEAT
+========================================================= */
+
+app.post(
+  "/api/staff/heartbeat",
+
+  verifyStaffToken,
+
+  allowRoles(
+    "inventory_staff",
+    "cashier",
+    "graphic_designer"
+  ),
+
+  async (req, res) => {
+
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      const staffId = req.staff.id;
+
+      const sessionId =
+        req.staff.presence_session_id;
+
+      if (!sessionId) {
+
+        return res.status(409).json({
+          success: false,
+          message: "Please log in again to initialize your staff session."
+        });
+
+      }
+
+      const now = new Date().toISOString();
+
+
+      // UPDATE THE AUTHENTICATED STAFF SESSION
+
+      const { data, error } = await supabase
+
+        .from("staff_presence_sessions")
+
+        .update({
+          last_seen_at: now
+        })
+
+        .eq("id", sessionId)
+
+        .eq("staff_id", staffId)
+
+        .is("logout_at", null)
+
+        .gt("expires_at", now)
+
+        .select("id, last_seen_at, expires_at")
+
+        .maybeSingle();
+
+
+      if (error) throw error;
+
+
+      // SESSION IS EXPIRED OR ALREADY LOGGED OUT
+
+      if (!data) {
+
+        return res.status(401).json({
+          success: false,
+          message: "Your staff session has ended. Please log in again."
+        });
+
+      }
+
+
+      // SUCCESS RESPONSE
+
+      return res.json({
+
+        success: true,
+
+        presence_status: "active",
+
+        last_seen_at: data.last_seen_at,
+
+        expires_at: data.expires_at
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "STAFF HEARTBEAT ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to update staff presence."
+      });
+
+    }
+
+  }
+);
+
+
+/* =========================================================
+   02. STAFF LOGOUT PRESENCE
+========================================================= */
+
+app.post(
+  "/api/staff/logout",
+
+  verifyStaffToken,
+
+  allowRoles(
+    "inventory_staff",
+    "cashier",
+    "graphic_designer"
+  ),
+
+  async (req, res) => {
+
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      const staffId = req.staff.id;
+
+      const sessionId =
+        req.staff.presence_session_id;
+
+      if (!sessionId) {
+
+        return res.status(409).json({
+          success: false,
+          message: "No presence session was found."
+        });
+
+      }
+
+      const now = new Date().toISOString();
+
+
+      // END ONLY THE CURRENT LOGIN SESSION
+
+      const { error } = await supabase
+
+        .from("staff_presence_sessions")
+
+        .update({
+
+          logout_at: now
+
+        })
+
+        .eq("id", sessionId)
+
+        .eq("staff_id", staffId)
+
+        .is("logout_at", null);
+
+      if (error) throw error;
+
+
+      return res.json({
+
+        success: true,
+
+        message: "Staff presence session ended successfully."
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "STAFF LOGOUT ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to end staff presence session."
+      });
+
+    }
+
+  }
+);
         
 
 // Protect admin routes, while keeping the current dashboard/product
@@ -1909,62 +2163,172 @@ const STAFF_ROLES = [
   "cashier"
 ];
 
-const STAFF_STATUSES = [
-  "active",
-  "inactive",
-  "restricted"
-];
+/* =========================================================
+   ADMIN — GET STAFF WITH AUTOMATIC PRESENCE STATUS
+========================================================= */
 
 app.get(
+
   "/api/admin/staff",
+
   verifyStaffToken,
+
   allowRoles("admin"),
+
   async (req, res) => {
+
     try {
+
+      res.set("Cache-Control", "no-store");
+
+
+      // GET REGISTERED STAFF ACCOUNTS
+
       const { data: staff, error } = await supabase
+
         .from("admin_users")
+
         .select(`
-          id, full_name, username, email, role,
-          status, last_login_at, created_at
+          id,
+          full_name,
+          username,
+          email,
+          role,
+          status,
+          last_login_at,
+          created_at
         `)
+
         .in("role", STAFF_ROLES)
-        .order("created_at", { ascending: false });
 
-      if (error) {
-        return res.status(400).json({
-          success: false,
-          message: error.message
+        .order("created_at", {
+          ascending: false
         });
-      }
 
-      const staffList = staff || [];
+
+      if (error) throw error;
+
+
+      // GET AUTOMATIC STAFF PRESENCE FROM SUPABASE
+
+      const {
+
+        data: presenceData,
+
+        error: presenceError
+
+      } = await supabase.rpc(
+        "jcn_get_staff_presence"
+      );
+
+
+      if (presenceError) throw presenceError;
+
+
+      // MAP STAFF PRESENCE BY ACCOUNT ID
+
+      const presenceMap = new Map(
+
+        (presenceData || []).map(item => [
+
+          String(item.staff_id),
+
+          item
+
+        ])
+
+      );
+
+
+      // COMBINE ACCOUNT DATA WITH ONLINE STATUS
+
+      const staffList = (staff || []).map(user => {
+
+        const presence = presenceMap.get(
+          String(user.id)
+        );
+
+        return {
+
+          ...user,
+
+          // ORIGINAL ACCOUNT ACCESS STATUS
+
+          account_status: user.status,
+
+          // AUTOMATIC ACTIVE OR INACTIVE
+
+          presence_status:
+            presence?.presence_status || "inactive",
+
+          // LATEST STAFF HEARTBEAT
+
+          last_seen_at:
+            presence?.last_seen_at || null
+
+        };
+
+      });
+
+
+      // STAFF ACCOUNT COUNTS
 
       const counts = {
+
         total: staffList.length,
+
         inventory: staffList.filter(
           user => user.role === "inventory_staff"
         ).length,
+
         designers: staffList.filter(
           user => user.role === "graphic_designer"
         ).length,
+
         cashiers: staffList.filter(
           user => user.role === "cashier"
+        ).length,
+
+        active: staffList.filter(
+          user => user.presence_status === "active"
+        ).length,
+
+        inactive: staffList.filter(
+          user => user.presence_status === "inactive"
         ).length
+
       };
 
+
+      // SUCCESS RESPONSE
+
       return res.json({
+
         success: true,
+
         staff: staffList,
+
         counts
+
       });
+
     } catch (error) {
-      console.error("GET STAFF SERVER ERROR:", error);
+
+      console.error(
+        "GET STAFF PRESENCE ERROR:",
+        error.message
+      );
 
       return res.status(500).json({
+
         success: false,
-        message: "Server error."
+
+        message: "Unable to load staff accounts and presence."
+
       });
+
     }
+
   }
 );
 
@@ -1979,8 +2343,7 @@ app.post(
         username,
         email,
         password,
-        role,
-        status
+        role
       } = req.body;
 
       if (!full_name || !username || !email || !password || !role) {
@@ -1995,19 +2358,12 @@ app.post(
       const cleanUsername = username.trim();
       const cleanEmail = email.trim().toLowerCase();
       const cleanRole = role.trim();
-      const cleanStatus = status || "active";
+      const cleanStatus = "active";
 
       if (!STAFF_ROLES.includes(cleanRole)) {
         return res.status(400).json({
           success: false,
           message: "Invalid staff role."
-        });
-      }
-
-      if (!STAFF_STATUSES.includes(cleanStatus)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid staff status."
         });
       }
 
@@ -2195,63 +2551,6 @@ app.patch(
       });
     } catch (error) {
       console.error("UPDATE STAFF SERVER ERROR:", error);
-
-      return res.status(500).json({
-        success: false,
-        message: "Server error."
-      });
-    }
-  }
-);
-
-app.patch(
-  "/api/admin/staff/:id/status",
-  verifyStaffToken,
-  allowRoles("admin"),
-  async (req, res) => {
-    try {
-      const { id } = req.params;
-      const { status } = req.body;
-
-      if (!STAFF_STATUSES.includes(status)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid staff status."
-        });
-      }
-
-      const { data, error } = await supabase
-        .from("admin_users")
-        .update({ status })
-        .eq("id", id)
-        .in("role", STAFF_ROLES)
-        .select(`
-          id, full_name, username, email,
-          role, status, last_login_at
-        `)
-        .maybeSingle();
-
-      if (error) {
-        return res.status(400).json({
-          success: false,
-          message: error.message
-        });
-      }
-
-      if (!data) {
-        return res.status(404).json({
-          success: false,
-          message: "Staff account not found."
-        });
-      }
-
-      return res.json({
-        success: true,
-        message: "Staff status updated successfully.",
-        staff: data
-      });
-    } catch (error) {
-      console.error("STAFF STATUS SERVER ERROR:", error);
 
       return res.status(500).json({
         success: false,
@@ -7206,6 +7505,712 @@ app.get(
 
         message: "Unable to load shop information."
 
+      });
+
+    }
+
+  }
+);
+
+/* =========================================================
+   JCN PERMANENT CUSTOMER PROFILE PICTURES
+========================================================= */
+
+const PROFILE_PICTURE_BUCKET = "customer-avatars";
+
+const PROFILE_PICTURE_MAX_SIZE = 2 * 1024 * 1024;
+
+const PROFILE_PICTURE_URL_EXPIRY = 900;
+
+const PROFILE_PICTURE_TYPES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp"
+};
+
+
+/* =========================================================
+   PROFILE PICTURE UPLOAD CONFIGURATION
+========================================================= */
+
+const profilePictureUpload = multer({
+
+  storage: multer.memoryStorage(),
+
+  limits: {
+    fileSize: PROFILE_PICTURE_MAX_SIZE,
+    files: 1
+  },
+
+  fileFilter: (req, file, callback) => {
+
+    if (
+      !Object.hasOwn(
+        PROFILE_PICTURE_TYPES,
+        file.mimetype
+      )
+    ) {
+      return callback(
+        new Error("Only JPG, PNG and WEBP images are allowed.")
+      );
+    }
+
+    callback(null, true);
+
+  }
+
+}).single("profile_picture");
+
+
+/* =========================================================
+   VALIDATE IMAGE FILE SIGNATURE
+========================================================= */
+
+function isValidProfileImage(file) {
+
+  const buffer = file?.buffer;
+
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) {
+    return false;
+  }
+
+  if (file.mimetype === "image/jpeg") {
+
+    return (
+      buffer[0] === 0xff &&
+      buffer[1] === 0xd8 &&
+      buffer[2] === 0xff
+    );
+
+  }
+
+  if (file.mimetype === "image/png") {
+
+    return buffer.subarray(0, 8).equals(
+      Buffer.from([
+        0x89, 0x50, 0x4e, 0x47,
+        0x0d, 0x0a, 0x1a, 0x0a
+      ])
+    );
+
+  }
+
+  if (file.mimetype === "image/webp") {
+
+    return (
+      buffer.toString("ascii", 0, 4) === "RIFF" &&
+      buffer.toString("ascii", 8, 12) === "WEBP"
+    );
+
+  }
+
+  return false;
+
+}
+
+
+/* =========================================================
+   GENERATE PRIVATE PROFILE PICTURE URL
+========================================================= */
+
+async function getProfilePictureUrl(picturePath) {
+
+  if (!picturePath) {
+    return null;
+  }
+
+  const { data, error } = await supabase.storage
+
+    .from(PROFILE_PICTURE_BUCKET)
+
+    .createSignedUrl(
+      picturePath,
+      PROFILE_PICTURE_URL_EXPIRY
+    );
+
+  if (error) throw error;
+
+  return data?.signedUrl || null;
+
+}
+
+
+/* =========================================================
+   REMOVE OLD PROFILE PICTURE FILE
+========================================================= */
+
+async function removeProfilePictureFile(
+  picturePath,
+  customerId
+) {
+
+  if (
+    !picturePath ||
+    !String(picturePath).startsWith(
+      `${customerId}/`
+    )
+  ) {
+    return;
+  }
+
+  try {
+
+    const { error } = await supabase.storage
+
+      .from(PROFILE_PICTURE_BUCKET)
+
+      .remove([picturePath]);
+
+    if (error) {
+
+      console.error(
+        "PROFILE PICTURE CLEANUP ERROR:",
+        error.message
+      );
+
+    }
+
+  } catch (error) {
+
+    console.error(
+      "PROFILE PICTURE CLEANUP ERROR:",
+      error.message
+    );
+
+  }
+
+}
+
+
+/* =========================================================
+   01. CUSTOMER - GET OWN PROFILE PICTURE
+========================================================= */
+
+app.get(
+  "/api/customer/profile-picture",
+
+  verifyCustomerToken,
+
+  async (req, res) => {
+
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      const customerId = req.customer.id;
+
+      const { data: customer, error } = await supabase
+
+        .from("customer_users")
+
+        .select(`
+          id,
+          profile_picture_path,
+          profile_picture_updated_at
+        `)
+
+        .eq("id", customerId)
+
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!customer) {
+
+        return res.status(404).json({
+          success: false,
+          message: "Customer account not found."
+        });
+
+      }
+
+      const pictureUrl = await getProfilePictureUrl(
+        customer.profile_picture_path
+      );
+
+      return res.json({
+
+        success: true,
+
+        profile_picture_url: pictureUrl,
+
+        profile_picture_updated_at:
+          customer.profile_picture_updated_at
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "GET PROFILE PICTURE ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load profile picture."
+      });
+
+    }
+
+  }
+);
+
+
+/* =========================================================
+   02. CUSTOMER - UPLOAD OR REPLACE PROFILE PICTURE
+========================================================= */
+
+app.post(
+  "/api/customer/profile-picture",
+
+  verifyCustomerToken,
+
+  (req, res, next) => {
+
+    profilePictureUpload(req, res, error => {
+
+      if (error) {
+
+        return res.status(
+          error.code === "LIMIT_FILE_SIZE" ? 413 : 400
+        ).json({
+
+          success: false,
+
+          message:
+            error.code === "LIMIT_FILE_SIZE"
+              ? "Profile picture must not exceed 2 MB."
+              : "Please upload a valid JPG, PNG or WEBP image."
+
+        });
+
+      }
+
+      next();
+
+    });
+
+  },
+
+  async (req, res) => {
+
+    let uploadedPath = null;
+    let databaseUpdated = false;
+    let updateAttempted = false;
+
+    const customerId = req.customer.id;
+
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      // VALIDATE UPLOADED IMAGE
+
+      if (
+        !req.file ||
+        !isValidProfileImage(req.file)
+      ) {
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid profile picture."
+        });
+
+      }
+
+
+      // GET CURRENT CUSTOMER PROFILE
+
+      const { data: customer, error: customerError } =
+        await supabase
+
+          .from("customer_users")
+
+          .select("id, profile_picture_path")
+
+          .eq("id", customerId)
+
+          .maybeSingle();
+
+      if (customerError) throw customerError;
+
+      if (!customer) {
+
+        return res.status(404).json({
+          success: false,
+          message: "Customer account not found."
+        });
+
+      }
+
+
+      // GENERATE UNIQUE FILE PATH
+
+      const extension =
+        PROFILE_PICTURE_TYPES[req.file.mimetype];
+
+      const fileId =
+        require("node:crypto").randomUUID();
+
+      uploadedPath =
+        `${customerId}/${fileId}.${extension}`;
+
+
+      // UPLOAD IMAGE TO PRIVATE STORAGE
+
+      const { error: uploadError } =
+        await supabase.storage
+
+          .from(PROFILE_PICTURE_BUCKET)
+
+          .upload(
+            uploadedPath,
+            req.file.buffer,
+            {
+              contentType: req.file.mimetype,
+              cacheControl: "300",
+              upsert: false
+            }
+          );
+
+      if (uploadError) throw uploadError;
+
+
+      // GENERATE SIGNED URL
+
+      const pictureUrl =
+        await getProfilePictureUrl(uploadedPath);
+
+      const updatedAt = new Date().toISOString();
+
+
+      // UPDATE CUSTOMER DATABASE
+
+      let updateQuery = supabase
+
+        .from("customer_users")
+
+        .update({
+
+          profile_picture_path: uploadedPath,
+
+          profile_picture_updated_at: updatedAt
+
+        })
+
+        .eq("id", customerId)
+
+        .eq("status", "active");
+
+      // PREVENT CONCURRENT PROFILE UPDATES
+
+      updateQuery = customer.profile_picture_path == null
+
+        ? updateQuery.is("profile_picture_path", null)
+
+        : updateQuery.eq(
+            "profile_picture_path",
+            customer.profile_picture_path
+          );
+
+      updateAttempted = true;
+
+      const { data: updatedCustomer, error: updateError } =
+        await updateQuery
+
+          .select("id, profile_picture_updated_at")
+
+          .maybeSingle();
+
+      if (updateError) throw updateError;
+
+      if (!updatedCustomer) {
+
+        await removeProfilePictureFile(
+          uploadedPath,
+          customerId
+        );
+
+        return res.status(409).json({
+          success: false,
+          message: "Your profile has changed. Please refresh and try again."
+        });
+
+      }
+
+      databaseUpdated = true;
+
+
+      // REMOVE PREVIOUS PROFILE PICTURE
+
+      await removeProfilePictureFile(
+
+        customer.profile_picture_path,
+
+        customerId
+
+      );
+
+
+      // SUCCESS RESPONSE
+
+      return res.status(200).json({
+
+        success: true,
+
+        message: "Profile picture updated successfully.",
+
+        profile_picture_url: pictureUrl,
+
+        profile_picture_updated_at:
+          updatedCustomer.profile_picture_updated_at
+
+      });
+
+    } catch (error) {
+
+      // CLEAN UP ONLY IF THE DATABASE UPDATE
+      // WAS NOT ATTEMPTED
+
+      if (
+        uploadedPath &&
+        !databaseUpdated &&
+        !updateAttempted
+      ) {
+
+        await removeProfilePictureFile(
+          uploadedPath,
+          customerId
+        );
+
+      }
+
+      console.error(
+        "UPLOAD PROFILE PICTURE ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to save profile picture."
+      });
+
+    }
+
+  }
+);
+
+
+/* =========================================================
+   03. CUSTOMER - REMOVE OWN PROFILE PICTURE
+========================================================= */
+
+app.delete(
+  "/api/customer/profile-picture",
+
+  verifyCustomerToken,
+
+  async (req, res) => {
+
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      const customerId = req.customer.id;
+
+      const { data: customer, error } = await supabase
+
+        .from("customer_users")
+
+        .select("id, profile_picture_path")
+
+        .eq("id", customerId)
+
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!customer) {
+
+        return res.status(404).json({
+          success: false,
+          message: "Customer account not found."
+        });
+
+      }
+
+
+      // CLEAR PROFILE PICTURE DATABASE REFERENCE
+
+      let updateQuery = supabase
+
+        .from("customer_users")
+
+        .update({
+
+          profile_picture_path: null,
+
+          profile_picture_updated_at:
+            new Date().toISOString()
+
+        })
+
+        .eq("id", customerId)
+
+        .eq("status", "active");
+
+      updateQuery = customer.profile_picture_path == null
+
+        ? updateQuery.is("profile_picture_path", null)
+
+        : updateQuery.eq(
+            "profile_picture_path",
+            customer.profile_picture_path
+          );
+
+      const { data: updatedCustomer, error: updateError } =
+        await updateQuery
+
+          .select("id")
+
+          .maybeSingle();
+
+      if (updateError) throw updateError;
+
+      if (!updatedCustomer) {
+
+        return res.status(409).json({
+          success: false,
+          message: "Your profile has changed. Please refresh."
+        });
+
+      }
+
+
+      // DELETE IMAGE FROM STORAGE
+
+      await removeProfilePictureFile(
+
+        customer.profile_picture_path,
+
+        customerId
+
+      );
+
+
+      return res.json({
+
+        success: true,
+
+        message: "Profile picture removed successfully.",
+
+        profile_picture_url: null
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "DELETE PROFILE PICTURE ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to remove profile picture."
+      });
+
+    }
+
+  }
+);
+
+
+/* =========================================================
+   04. ADMIN - VIEW CUSTOMER PROFILE PICTURE
+========================================================= */
+
+app.get(
+  "/api/admin/customers/:id/profile-picture",
+
+  verifyStaffToken,
+
+  allowRoles("admin"),
+
+  async (req, res) => {
+
+    try {
+
+      res.set("Cache-Control", "no-store");
+
+      const customerId = req.params.id;
+
+      if (
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+          .test(customerId)
+      ) {
+
+        return res.status(400).json({
+          success: false,
+          message: "Invalid customer ID."
+        });
+
+      }
+
+      const { data: customer, error } = await supabase
+
+        .from("customer_users")
+
+        .select(`
+          id,
+          profile_picture_path,
+          profile_picture_updated_at
+        `)
+
+        .eq("id", customerId)
+
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!customer) {
+
+        return res.status(404).json({
+          success: false,
+          message: "Customer account not found."
+        });
+
+      }
+
+      const pictureUrl =
+        await getProfilePictureUrl(
+          customer.profile_picture_path
+        );
+
+      return res.json({
+
+        success: true,
+
+        customer_id: customer.id,
+
+        profile_picture_url: pictureUrl,
+
+        profile_picture_updated_at:
+          customer.profile_picture_updated_at
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "ADMIN PROFILE PICTURE ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load customer profile picture."
       });
 
     }

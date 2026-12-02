@@ -10,8 +10,29 @@
      01. API CONFIGURATION
   ========================================================== */
 
-  const USERS_API = "/api/admin/users";
-  const LOGIN_PAGE = "admin-login.html";
+/* ==========================================================
+   01. API CONFIGURATION
+========================================================== */
+
+const API_URL =
+  ["localhost", "127.0.0.1"].includes(location.hostname) &&
+  location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
+
+const USERS_API = `${API_URL}/api/admin/users`;
+
+const PROFILE_PICTURE_API =
+  `${API_URL}/api/admin/customers`;
+
+const LOGIN_PAGE = "admin-login.html";
+
+const profilePictureCache = new Map();
+
+const PROFILE_PICTURE_CACHE_TIME =
+  10 * 60 * 1000;
+
+let profilePictureRenderVersion = 0;
 
   const $ = id => document.getElementById(id);
 
@@ -36,41 +57,82 @@
 
 
   /* ==========================================================
-     03. ADMIN SESSION
-  ========================================================== */
+   03. ADMIN SESSION
+========================================================== */
 
-  function clearAdminSession() {
+function clearAdminSession() {
 
-    localStorage.removeItem("adminToken");
-    localStorage.removeItem("adminUser");
-    localStorage.removeItem("admin");
+  // INVALIDATE PROFILE PICTURE REQUESTS
 
-    // Preserve admin and customer theme preferences.
-    // Do not use localStorage.clear().
+  profilePictureRenderVersion++;
+
+  profilePictureCache.clear();
+
+
+  // CLEAR DISPLAYED CUSTOMER PHOTOS
+
+  document.querySelectorAll(
+    ".customer-avatar-image"
+  ).forEach(image => {
+
+    image.onload = null;
+
+    image.onerror = null;
+
+    image.removeAttribute("src");
+
+    image.hidden = true;
+
+  });
+
+
+  // CLEAR MANAGEMENT SESSION
+
+  [
+    "adminToken",
+    "adminUser",
+    "admin",
+    "staffToken",
+    "staffUser"
+  ].forEach(key => {
+
+    localStorage.removeItem(key);
+
+  });
+
+}
+
+
+/* ==========================================================
+   REDIRECT TO ADMIN LOGIN
+========================================================== */
+
+function redirectToLogin() {
+
+  clearAdminSession();
+
+  window.location.replace(LOGIN_PAGE);
+
+}
+
+
+/* ==========================================================
+   CHECK ADMIN SESSION
+========================================================== */
+
+function checkAdminSession() {
+
+  if (!localStorage.getItem("adminToken")) {
+
+    redirectToLogin();
+
+    return false;
 
   }
 
-  function redirectToLogin() {
+  return true;
 
-    clearAdminSession();
-
-    window.location.replace(LOGIN_PAGE);
-
-  }
-
-  function checkAdminSession() {
-
-    if (!localStorage.getItem("adminToken")) {
-
-      redirectToLogin();
-
-      return false;
-
-    }
-
-    return true;
-
-  }
+}
 
 
   /* ==========================================================
@@ -134,6 +196,279 @@
       .toUpperCase() || "?";
 
   }
+
+  /* ==========================================================
+   CUSTOMER PROFILE PICTURE INTEGRATION
+========================================================== */
+
+async function fetchCustomerProfilePicture(customerId) {
+
+  const token = localStorage.getItem("adminToken");
+
+  if (!token || !customerId) {
+    return null;
+  }
+
+  const id = String(customerId);
+
+  const cached = profilePictureCache.get(id);
+
+  if (
+    cached &&
+    cached.token === token &&
+    cached.expiresAt > Date.now()
+  ) {
+    return cached.url;
+  }
+
+  try {
+
+    const response = await fetch(
+
+      `${PROFILE_PICTURE_API}/${encodeURIComponent(id)}/profile-picture`,
+
+      {
+
+        method: "GET",
+
+        cache: "no-store",
+
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+
+      }
+
+    );
+
+    if (response.status === 401) {
+
+      if (localStorage.getItem("adminToken") === token) {
+        redirectToLogin();
+      }
+
+      return null;
+
+    }
+
+    const data = await response.json();
+
+    if (
+      !response.ok ||
+      !data.success ||
+      localStorage.getItem("adminToken") !== token
+    ) {
+
+      return null;
+
+    }
+
+    let pictureUrl = null;
+
+    if (data.profile_picture_url) {
+
+      const url = new URL(
+        data.profile_picture_url
+      );
+
+      if (url.protocol === "https:") {
+
+        pictureUrl = url.href;
+
+      }
+
+    }
+
+    profilePictureCache.set(id, {
+
+      url: pictureUrl,
+
+      token,
+
+      expiresAt:
+        Date.now() + PROFILE_PICTURE_CACHE_TIME
+
+    });
+
+    return pictureUrl;
+
+  } catch (error) {
+
+    console.error(
+      "CUSTOMER PROFILE PICTURE ERROR:",
+      error.message
+    );
+
+    return null;
+
+  }
+
+}
+
+
+/* ==========================================================
+   DISPLAY CUSTOMER AVATAR
+========================================================== */
+
+function displayCustomerAvatar(avatar, pictureUrl) {
+
+  if (!avatar || !avatar.isConnected) return;
+
+  const image = avatar.querySelector(
+    ".customer-avatar-image"
+  );
+
+  const initials = avatar.querySelector(
+    ".customer-avatar-initials"
+  );
+
+  if (!image || !initials) return;
+
+  // DEFAULT INITIALS
+
+  image.hidden = true;
+  initials.hidden = false;
+
+  avatar.classList.remove("has-photo");
+
+  image.onload = null;
+  image.onerror = null;
+
+  if (!pictureUrl) {
+
+    image.removeAttribute("src");
+
+    return;
+
+  }
+
+  // SHOW IMAGE ONLY AFTER SUCCESSFUL LOADING
+
+  image.onload = () => {
+
+    if (!avatar.isConnected) return;
+
+    image.hidden = false;
+
+    initials.hidden = true;
+
+    avatar.classList.add("has-photo");
+
+  };
+
+  // FALLBACK WHEN IMAGE CANNOT BE LOADED
+
+  image.onerror = () => {
+
+    image.hidden = true;
+
+    initials.hidden = false;
+
+    avatar.classList.remove("has-photo");
+
+    profilePictureCache.delete(
+      avatar.dataset.customerId
+    );
+
+  };
+
+  image.referrerPolicy = "no-referrer";
+
+  image.src = pictureUrl;
+
+}
+
+
+/* ==========================================================
+   LOAD CUSTOMER PROFILE PICTURES
+   Maximum 4 simultaneous requests per render
+========================================================== */
+
+async function loadCustomerProfilePictures() {
+
+  const renderVersion = ++profilePictureRenderVersion;
+
+  const token = localStorage.getItem("adminToken");
+
+  if (!token) return;
+
+  const avatars = Array.from(
+
+    document.querySelectorAll(
+      "#usersTableBody .user-avatar[data-customer-id]"
+    )
+
+  );
+
+  if (!avatars.length) return;
+
+  let nextIndex = 0;
+
+  const maxConcurrentRequests = 4;
+
+  async function worker() {
+
+    while (nextIndex < avatars.length) {
+
+      if (
+        renderVersion !== profilePictureRenderVersion ||
+        localStorage.getItem("adminToken") !== token
+      ) {
+
+        return;
+
+      }
+
+      const avatar = avatars[nextIndex++];
+
+      const customerId = avatar.dataset.customerId;
+
+      if (!customerId || !avatar.isConnected) {
+
+        continue;
+
+      }
+
+      const pictureUrl =
+        await fetchCustomerProfilePicture(customerId);
+
+      if (
+        renderVersion !== profilePictureRenderVersion ||
+        localStorage.getItem("adminToken") !== token ||
+        !avatar.isConnected
+      ) {
+
+        return;
+
+      }
+
+      displayCustomerAvatar(
+        avatar,
+        pictureUrl
+      );
+
+    }
+
+  }
+
+  await Promise.all(
+
+    Array.from(
+
+      {
+        length: Math.min(
+          maxConcurrentRequests,
+          avatars.length
+        )
+      },
+
+      () => worker()
+
+    )
+
+  );
+
+}
 
 
   /* ==========================================================
@@ -425,9 +760,26 @@
 
               <div
                 class="user-avatar"
+                data-customer-id="${id}"
                 aria-hidden="true"
               >
-                ${escapeHTML(initialsOf(name))}
+
+                <span class="customer-avatar-initials">
+
+                  ${escapeHTML(initialsOf(name))}
+
+                </span>
+
+                <img
+
+                  class="customer-avatar-image"
+                  alt=""
+                  decoding="async"
+                  referrerpolicy="no-referrer"
+                  hidden
+
+                >
+
               </div>
 
               <span class="customer-name">
@@ -597,6 +949,7 @@
       </tr>
 
     `;
+    loadCustomerProfilePictures();
 
   }
 
@@ -607,9 +960,17 @@
 
   async function loadUsers() {
 
-    if (loading) return;
+  if (loading) return;
 
-    loading = true;
+  loading = true;
+
+  // INVALIDATE PREVIOUS PROFILE PICTURE REQUESTS
+
+  profilePictureRenderVersion++;
+
+  // FETCH UPDATED PICTURES ON REFRESH
+
+  profilePictureCache.clear();
 
 
     /* DISABLE CONTROLS WHILE LOADING */
@@ -1703,15 +2064,86 @@
 
     /* LOAD CUSTOMER ACCOUNTS */
 
-    loadUsers();
+    /* LOAD CUSTOMER ACCOUNTS */
 
-    console.log(
+loadUsers();
 
-      "[JCN Admin] Manage Customers initialized."
 
-    );
+/* ==========================================================
+   AUTOMATIC PROFILE PICTURE SYNCHRONIZATION
+========================================================== */
+
+function refreshCustomerPhotos() {
+
+  if (
+    loading ||
+    saving ||
+    !localStorage.getItem("adminToken")
+  ) {
+    return;
+  }
+
+  profilePictureCache.clear();
+
+  loadCustomerProfilePictures();
+
+}
+
+
+// REFRESH BEFORE SIGNED URL EXPIRES
+
+window.setInterval(() => {
+
+  if (document.visibilityState === "visible") {
+
+    refreshCustomerPhotos();
 
   }
+
+}, 12 * 60 * 1000);
+
+
+// REFRESH WHEN ADMIN RETURNS TO THE PAGE
+
+document.addEventListener(
+  "visibilitychange",
+  () => {
+
+    if (document.visibilityState === "visible") {
+
+      refreshCustomerPhotos();
+
+    }
+
+  }
+);
+
+
+// REFRESH WHEN RESTORED FROM BROWSER CACHE
+
+window.addEventListener(
+  "pageshow",
+  event => {
+
+    if (event.persisted) {
+
+      refreshCustomerPhotos();
+
+    }
+
+  }
+);
+
+
+/* INITIALIZATION SUCCESS */
+
+console.log(
+
+  "[JCN Admin] Manage Customers initialized."
+
+);
+
+}
 
 
   /* ==========================================================

@@ -1875,25 +1875,61 @@ function confirmBuyNow(mode = null) {
     }
 
 
-    /* ===============================================
-       BUY NOW
-    =============================================== */
+        // =================================================
+    // BUY NOW - CUSTOMER CHECKOUT SESSION
+    // =================================================
 
-    localStorage.setItem(
-      "checkoutItems",
-      JSON.stringify([item])
+    const checkoutCustomer = JSON.parse(
+      localStorage.getItem("customerUser") || "{}"
     );
 
+    if (!checkoutCustomer.id) {
+      window.location.href = "user-login.html";
+      return;
+    }
+
+    const checkoutSession = {
+      customer_id: checkoutCustomer.id,
+
+      source: "buy-now",
+
+      items: [item],
+
+      payment_method: "COD",
+
+      created_at: new Date().toISOString()
+    };
+
+    // SAVE CUSTOMER CHECKOUT SESSION
+
+    sessionStorage.setItem(
+      `checkoutSession_${checkoutCustomer.id}`,
+      JSON.stringify(checkoutSession)
+    );
+
+    // RESET PREVIOUS PAYMENT SELECTION
+
+    sessionStorage.removeItem(
+      `checkoutPayment_${checkoutCustomer.id}`
+    );
+
+    // REMOVE OLD SHARED CHECKOUT STORAGE
+
+    localStorage.removeItem("checkoutItems");
+
+    // CLOSE BUY NOW MODAL
+
     closeBuyModal();
+
+    // PROCEED TO CHECKOUT
 
     window.location.href =
       "customer-checkout.html";
 
-
   } catch (error) {
 
     console.error(
-      "SHOP PURCHASE ERROR:",
+      "PURCHASE ERROR:",
       error.message
     );
 
@@ -1907,6 +1943,7 @@ function confirmBuyNow(mode = null) {
     purchaseBusy = false;
 
     updateModalTotal();
+
   }
 }
 

@@ -8,11 +8,19 @@
    01. API CONFIGURATION
 ========================================================= */
 
-const API_BASE_URL = "";
+const API_BASE_URL =
+  ["localhost", "127.0.0.1"].includes(location.hostname) &&
+  location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
+
 const STAFF_API = `${API_BASE_URL}/api/admin/staff`;
 
-let allStaff = [];
+const STAFF_REFRESH_INTERVAL = 15000;
 
+let allStaff = [];
+let staffLoading = false;
+let staffRefreshTimer = null;
 
 /* =========================================================
    02. ADMIN AUTHENTICATION
@@ -83,20 +91,39 @@ function formatRole(role) {
   }
 }
 
+function getPresenceStatus(staff) {
+
+  const status = String(
+    staff?.presence_status || ""
+  ).trim().toLowerCase();
+
+  if (status === "active") {
+    return "active";
+  }
+
+  if (status === "inactive") {
+    return "inactive";
+  }
+
+  return "unknown";
+
+}
+
 function formatStatus(status) {
+
   switch (status) {
+
     case "active":
       return "Active";
 
     case "inactive":
       return "Inactive";
 
-    case "restricted":
-      return "Restricted";
-
     default:
-      return status || "Unknown";
+      return "Unavailable";
+
   }
+
 }
 
 function formatDate(dateValue) {
@@ -128,90 +155,193 @@ function findStaffById(id) {
    04. LOAD STAFF ACCOUNTS
 ========================================================= */
 
-async function loadStaff() {
+async function loadStaff(silent = false) {
+
   if (!checkAdminSession()) return;
+
+  if (staffLoading) return;
+
+  staffLoading = true;
+
+  const token = getAdminToken();
 
   const tableBody = getElement(
     "staffTableBody",
     "staffTable"
   );
 
-  if (tableBody) {
+  const syncLabel = getElement("staffPresenceSync");
+
+  if (!silent && tableBody) {
+
     tableBody.innerHTML = `
       <tr>
         <td colspan="6">
           <div class="staff-empty-state">
+
             <i class="fa-solid fa-spinner fa-spin"></i>
 
             <h5>Loading staff accounts...</h5>
 
-            <p>
-              Please wait while staff information is being loaded.
-            </p>
+            <p>Loading employee activity status.</p>
+
           </div>
         </td>
       </tr>
     `;
+
   }
 
+  const controller = new AbortController();
+
+  const timeout = setTimeout(
+    () => controller.abort(),
+    10000
+  );
+
   try {
+
     const response = await fetch(STAFF_API, {
+
       method: "GET",
+
       cache: "no-store",
 
+      signal: controller.signal,
+
       headers: {
-        Authorization: `Bearer ${getAdminToken()}`
+        Authorization: `Bearer ${token}`
       }
+
     });
 
+    if (getAdminToken() !== token) return;
+
     if (response.status === 401) {
+
       handleExpiredSession();
+
       return;
+
     }
 
     const data = await response.json();
 
-    if (response.status === 403) {
-      throw new Error(
-        data.message ||
-        "You do not have permission to manage staff."
-      );
-    }
+    if (!response.ok || data.success !== true) {
 
-    if (!response.ok || data.success === false) {
       throw new Error(
         data.message || "Unable to load staff accounts."
       );
+
     }
 
-    allStaff = Array.isArray(data.staff)
-      ? data.staff
-      : [];
+    if (!Array.isArray(data.staff)) {
+
+      throw new Error(
+        "Invalid staff account response."
+      );
+
+    }
+
+    const previousStaff = JSON.stringify(allStaff);
+
+    allStaff = data.staff;
 
     updateStaffCounts(
       data.counts || calculateCounts(allStaff)
     );
 
-    filterStaff();
+
+    // ONLY UPDATE THE TABLE WHEN DATA CHANGES
+
+    if (
+      !silent ||
+      previousStaff !== JSON.stringify(allStaff)
+    ) {
+
+      filterStaff();
+
+    }
+
+
+    // LIVE SYNCHRONIZATION INDICATOR
+
+    if (syncLabel) {
+
+      syncLabel.classList.remove("sync-error");
+
+      syncLabel.innerHTML = `
+        <span class="presence-sync-dot"></span>
+        Live status monitoring
+      `;
+
+      syncLabel.title =
+        "Last synchronized: " +
+        new Date().toLocaleTimeString("en-PH", {
+          timeZone: "Asia/Manila"
+        });
+
+    }
 
   } catch (error) {
-    console.error("LOAD STAFF ERROR:", error);
 
-    allStaff = [];
+    console.error(
+      "LOAD STAFF ERROR:",
+      error.message
+    );
 
-    updateStaffCounts(calculateCounts([]));
+    if (getAdminToken() !== token) return;
 
-    displayStaff([]);
 
-    await Swal.fire({
-      icon: "error",
-      title: "Unable to Load Staff",
-      text:
-        error.message ||
-        "Cannot connect to the server.",
-      confirmButtonText: "OK"
-    });
+    // DO NOT DISPLAY STALE STATUS AS CURRENT
+
+    allStaff = allStaff.map(staff => ({
+
+      ...staff,
+
+      presence_status: "unknown"
+
+    }));
+
+    filterStaff();
+
+    if (syncLabel) {
+
+      syncLabel.classList.add("sync-error");
+
+      syncLabel.textContent =
+        "Status unavailable — reconnecting";
+
+    }
+
+
+    // DO NOT SHOW REPEATED POPUPS DURING AUTO REFRESH
+
+    if (!silent) {
+
+      await Swal.fire({
+
+        icon: "error",
+
+        title: "Unable to Load Staff",
+
+        text: error.message ||
+          "Cannot connect to the server.",
+
+        confirmButtonText: "OK"
+
+      });
+
+    }
+
+  } finally {
+
+    clearTimeout(timeout);
+
+    staffLoading = false;
+
   }
+
 }
 
 
@@ -346,9 +476,7 @@ function displayStaff(staffList) {
       formatRole(staff.role)
     );
 
-    const status = String(
-      staff.status || "inactive"
-    ).toLowerCase();
+    const status = getPresenceStatus(staff);
 
     const statusText = escapeHTML(
       formatStatus(status)
@@ -420,16 +548,6 @@ function displayStaff(staffList) {
 
           <button
             type="button"
-            class="staff-action-btn action-btn status"
-            title="Change Status"
-            aria-label="Change Status"
-            data-action="status"
-          >
-            <i class="fa-solid fa-user-shield"></i>
-          </button>
-
-          <button
-            type="button"
             class="staff-action-btn action-btn password"
             title="Reset Password"
             aria-label="Reset Password"
@@ -457,11 +575,6 @@ function displayStaff(staffList) {
     row.querySelector('[data-action="edit"]')
       .addEventListener("click", () => {
         editStaff(staff.id);
-      });
-
-    row.querySelector('[data-action="status"]')
-      .addEventListener("click", () => {
-        changeStaffStatus(staff.id);
       });
 
     row.querySelector('[data-action="password"]')
@@ -524,7 +637,7 @@ function filterStaff() {
     const matchesStatus =
       status === "all" ||
       status === "" ||
-      staff.status === status;
+      getPresenceStatus(staff) === status;
 
     return (
       matchesSearch &&
@@ -568,8 +681,7 @@ async function createStaff(event) {
     "staffConfirmPassword"
   )?.value;
 
-  const status =
-    getElement("staffStatus")?.value || "active";
+  const status = "active";
 
 
   /* REQUIRED FIELDS */
@@ -742,12 +854,6 @@ function resetStaffForm() {
 
   if (form) {
     form.reset();
-  }
-
-  const status = getElement("staffStatus");
-
-  if (status) {
-    status.value = "active";
   }
 
   const password = getElement("staffPassword");
@@ -988,100 +1094,9 @@ async function editStaff(id) {
 }
 
 
-/* =========================================================
-   13. CHANGE STAFF STATUS
-========================================================= */
-
-async function changeStaffStatus(id) {
-  const staff = findStaffById(id);
-
-  if (!staff) return;
-
-  const result = await Swal.fire({
-    title: "Change Staff Status",
-
-    html: `
-      <p>
-        Select the new status for
-        <strong>
-          ${escapeHTML(staff.full_name || staff.username)}
-        </strong>.
-      </p>
-    `,
-
-    input: "select",
-
-    inputOptions: {
-      active: "Active",
-      inactive: "Inactive",
-      restricted: "Restricted"
-    },
-
-    inputValue: staff.status || "active",
-
-    showCancelButton: true,
-
-    confirmButtonText: "Update Status",
-
-    cancelButtonText: "Cancel"
-  });
-
-  if (!result.isConfirmed || !result.value) {
-    return;
-  }
-
-  try {
-    const response = await fetch(
-      `${STAFF_API}/${encodeURIComponent(id)}/status`,
-      {
-        method: "PATCH",
-
-        headers: getAuthHeaders(),
-
-        body: JSON.stringify({
-          status: result.value
-        })
-      }
-    );
-
-    if (response.status === 401) {
-      handleExpiredSession();
-      return;
-    }
-
-    const data = await response.json();
-
-    if (!response.ok || data.success === false) {
-      throw new Error(
-        data.message || "Unable to update status."
-      );
-    }
-
-    await Swal.fire({
-      icon: "success",
-      title: "Status Updated",
-
-      text:
-        `${staff.full_name || staff.username} is now ` +
-        `${formatStatus(result.value)}.`
-    });
-
-    await loadStaff();
-
-  } catch (error) {
-    console.error("STATUS UPDATE ERROR:", error);
-
-    await Swal.fire({
-      icon: "error",
-      title: "Update Failed",
-      text: error.message
-    });
-  }
-}
-
 
 /* =========================================================
-   14. RESET STAFF PASSWORD
+ RESET STAFF PASSWORD
 ========================================================= */
 
 async function resetStaffPassword(id) {
@@ -1812,6 +1827,86 @@ function setupAdminLogout() {
   );
 }
 
+/* =========================================================
+   AUTOMATIC STAFF PRESENCE SYNCHRONIZATION
+========================================================= */
+
+function refreshStaffPresence() {
+
+  if (
+    document.hidden ||
+    staffLoading ||
+    !getAdminToken()
+  ) {
+
+    return;
+
+  }
+
+  // AVOID INTERRUPTING OPEN STAFF MODALS
+
+  if (
+    document.querySelector(".modal.show") ||
+    document.querySelector(".swal2-container")
+  ) {
+
+    return;
+
+  }
+
+  loadStaff(true);
+
+}
+
+
+function startStaffPresenceMonitor() {
+
+  if (staffRefreshTimer !== null) return;
+
+  staffRefreshTimer = setInterval(
+
+    refreshStaffPresence,
+
+    STAFF_REFRESH_INTERVAL
+
+  );
+
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+
+      if (!document.hidden) {
+
+        refreshStaffPresence();
+
+      }
+
+    }
+  );
+
+  window.addEventListener(
+    "online",
+    refreshStaffPresence
+  );
+
+  window.addEventListener(
+    "pageshow",
+    event => {
+
+      if (event.persisted) {
+
+        refreshStaffPresence();
+
+      }
+
+    }
+  );
+
+  console.log(
+    "[JCN Admin] Automatic staff presence monitoring initialized."
+  );
+
+}
 
 /* =========================================================
    23. INITIALIZE MANAGE STAFF
@@ -1820,6 +1915,7 @@ function setupAdminLogout() {
 let manageStaffInitialized = false;
 
 function initializeManageStaff() {
+
   if (manageStaffInitialized) return;
 
   if (!checkAdminSession()) return;
@@ -1856,11 +1952,19 @@ function initializeManageStaff() {
 
   loadStaff();
 
+
+  /* START AUTOMATIC STAFF STATUS MONITORING */
+
+  startStaffPresenceMonitor();
+
+
+  /* INITIALIZATION SUCCESS */
+
   console.log(
     "[JCN Admin] Manage Staff initialized."
   );
-}
 
+}
 
 /* =========================================================
    24. DOM READY
