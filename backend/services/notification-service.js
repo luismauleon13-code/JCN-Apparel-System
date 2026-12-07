@@ -1,3 +1,4 @@
+const { deliveryAllowed } = require("./email-policy");
 
 /* ==========================================================
    JCN APPAREL PRINTING SERVICES
@@ -9,7 +10,8 @@ const crypto = require("crypto");
 module.exports = function createNotificationService({
   supabase,
   transporter,
-  siteUrl
+  siteUrl,
+  emailEnv = process.env
 }) {
 
   const NOTIFICATION_TABLE = "jcn_notifications";
@@ -464,6 +466,7 @@ module.exports = function createNotificationService({
     subject
   }) {
 
+    if (!deliveryAllowed(emailEnv)) return { queued: false, suppressed: true };
     const email = normalizeText(
       recipient.email
     ).toLowerCase();
@@ -1327,6 +1330,7 @@ module.exports = function createNotificationService({
 ========================================================== */
 
   async function processEmail(queueId) {
+    if (!deliveryAllowed(emailEnv)) return { processed: false, sent: false, suppressed: true, retryScheduled: false };
 
     if (!isUUID(queueId)) {
 
@@ -1582,6 +1586,7 @@ module.exports = function createNotificationService({
 ========================================================== */
 
   async function processEmailQueue(limit = 10) {
+    if (!deliveryAllowed(emailEnv)) return { processed: 0, sent: 0, failed: 0, skipped: 0, suppressed: true };
 
     const safeLimit = Math.min(
 

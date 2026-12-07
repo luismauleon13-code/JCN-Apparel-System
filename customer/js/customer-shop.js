@@ -15,6 +15,7 @@ const API_URL =
 const $ = id => document.getElementById(id);
 
 let allProducts = [];
+let studioProductIds = new Set();
 let cart = [];
 let selectedBuyProduct = null;
 
@@ -625,6 +626,19 @@ async function loadProducts() {
 }
 
 
+async function loadStudioProductLinks() {
+  const catalog = await requestAPI("/api/customer/studio/catalog").catch(() => null);
+  const products = Array.isArray(catalog?.products) ? catalog.products : [];
+  studioProductIds = new Set(products
+    .filter(product => product?.id && product.studio_model_id && isProductAvailable(product))
+    .map(product => String(product.id)));
+
+  $("productList")?.querySelectorAll("[data-studio-product]").forEach(link => {
+    link.hidden = !studioProductIds.has(link.dataset.studioProduct);
+  });
+}
+
+
 /* ==========================================================
    LOAD PRODUCT CATEGORIES
 ========================================================== */
@@ -859,6 +873,18 @@ function displayProducts(products) {
             Buy Now
 
           </button>
+
+          ${available ? `
+            <a
+              class="add-cart-btn studio-customize-link"
+              data-studio-product="${escapeHTML(String(product.id))}"
+              href="jcn-customize-v2-phase1.html?product=${encodeURIComponent(product.id)}"
+              ${studioProductIds.has(String(product.id)) ? "" : "hidden"}
+            >
+              <i class="fa-solid fa-palette" aria-hidden="true"></i>
+              Customize
+            </a>
+          ` : ""}
 
         </div>
 
@@ -2416,6 +2442,7 @@ document.addEventListener(
     /* LOAD SHOP DATA */
 
     loadProducts();
+    loadStudioProductLinks();
 
 
     /* LOAD SIDEBAR COUNTS */

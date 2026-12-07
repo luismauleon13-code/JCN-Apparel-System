@@ -1,0 +1,615 @@
+/* JCN Personal Fit Studio 2.0 — Focused Step Workspace.
+   Applied only to jcn-customize-v2-phase1.html via an explicit JS body class.
+   Existing JCN CSS remains untouched; this is an isolated layout layer. */
+body.jcn-focused-studio{--jcn-focus-bg:#0b0d11;--jcn-focus-card:#171a1f;--jcn-focus-border:#393e44;--jcn-focus-gold:#eac15e}
+body.jcn-focused-studio .workspace{
+  width:100%;max-width:1900px;
+  display:grid;grid-template-columns:220px minmax(0,1fr) 275px;
+  gap:12px;align-items:start;padding:15px;
+}
+body.jcn-focused-studio .editor{
+  position:sticky;top:calc(var(--header-h) + 10px);
+  max-height:calc(100vh - var(--header-h) - 24px);
+  overflow:auto;background:#14171c;padding:18px 12px 12px;
+}
+body.jcn-focused-studio .editor>.eyebrow,
+body.jcn-focused-studio .editor>h1,
+body.jcn-focused-studio .editor>.editor-intro{display:none}
+body.jcn-focused-studio .jcn-focus-step-intro{display:grid;gap:6px;padding:2px 7px 16px;border-bottom:1px solid #35383e;margin-bottom:12px}
+body.jcn-focused-studio .jcn-focus-step-intro span{color:#e5b959;font-size:9px;letter-spacing:1.1px;font-weight:900}
+body.jcn-focused-studio .jcn-focus-step-intro strong{font-size:15px;color:#f5f2e9}
+body.jcn-focused-studio .jcn-focus-step-intro small{font-size:10px;color:#a9adb3;line-height:1.4}
+body.jcn-focused-studio .steps-list{margin:0;gap:6px;display:grid}
+body.jcn-focused-studio .step-card{border:1px solid transparent;background:#1b1e23;min-height:73px;border-radius:12px;padding:11px 9px;gap:9px;margin:0}
+body.jcn-focused-studio .step-card:hover{border-color:#746341}
+body.jcn-focused-studio .step-card.active{background:linear-gradient(108deg,#4b3a1d,#292720);border-color:#d0a450;box-shadow:inset 0 0 0 1px #d9b35b2b;margin:0;color:#fff}
+body.jcn-focused-studio .step-icon{width:34px;height:34px}
+body.jcn-focused-studio .step-icon svg{width:19px;height:19px}
+body.jcn-focused-studio .step-copy b{font-size:13px}
+body.jcn-focused-studio .step-copy small{font-size:10px;line-height:1.35}
+body.jcn-focused-studio .step-card[data-step="shirt"] .step-trailing{visibility:hidden}
+body.jcn-focused-studio[data-jcn-shirt-validated="true"] .step-card[data-step="shirt"] .step-trailing{visibility:visible}
+body.jcn-focused-studio .center-panel{position:relative;display:flex;flex-direction:column;gap:9px;min-width:0}
+body.jcn-focused-studio .jcn-focus-workspace-head{min-height:76px;display:flex;align-items:center;padding:15px 19px;border:1px solid #343940;border-radius:15px;background:linear-gradient(110deg,#1b1e24,#121518)}
+body.jcn-focused-studio .jcn-focus-workspace-head span{font-size:10px;font-weight:900;letter-spacing:1.1px;color:#e7bb5c}
+body.jcn-focused-studio .jcn-focus-workspace-head h2{color:#f7f4ee;font:500 22px/1.14 var(--display-font);letter-spacing:-.25px;margin:5px 0 4px}
+body.jcn-focused-studio .jcn-focus-workspace-head p{color:#b7b9c0;font-size:11px;margin:0}
+body.jcn-focused-studio .jcn-focus-main{width:100%;display:grid;grid-template-columns:minmax(295px,43%) minmax(0,1fr);min-height:605px;gap:10px;align-items:stretch}
+body.jcn-focused-studio .jcn-focus-content{
+  background:linear-gradient(155deg,#181b20,#12151a);
+  border:1px solid #3c4149;border-radius:16px;
+  padding:19px 16px;min-width:0;max-height:calc(100dvh - var(--header-h) - 181px);min-height:510px;
+  overflow:auto;scrollbar-width:thin;scrollbar-color:#75603c #15171b;
+}
+body.jcn-focused-studio .jcn-focus-content .step-content{margin:0}
+body.jcn-focused-studio .jcn-focus-content .step-content[hidden]{display:none!important}
+body.jcn-focused-studio .jcn-focus-content .section-title-row{margin:0 0 9px;align-items:start}
+body.jcn-focused-studio .jcn-focus-content .section-title-row h2{font:500 21px var(--display-font)}
+body.jcn-focused-studio .jcn-focus-preview{position:relative;display:flex;flex-direction:column;min-height:510px;min-width:0;background:#dadad5;border:1px solid #878680;border-radius:16px;overflow:hidden}
+body.jcn-focused-studio .jcn-focus-preview .stage{height:100%;min-height:0;flex:1;border:0;border-radius:0;overflow:hidden}
+body.jcn-focused-studio .jcn-focus-preview .stage[hidden]{display:none!important}
+body.jcn-focused-studio .jcn-focus-preview-label{
+  position:absolute;left:12px;bottom:11px;z-index:18;
+  border:1px solid #746a4c;background:#181b1fe6;color:#eedbaf;
+  padding:7px 9px;border-radius:8px;font-size:9px;font-weight:700;letter-spacing:.4px;
+  max-width:calc(100% - 24px);pointer-events:none
+}
+body.jcn-focused-studio .jcn-focus-main[data-jcn-focus-step="review"]{grid-template-columns:minmax(300px,45%) minmax(0,1fr)}
+body.jcn-focused-studio .bottom-guidance{min-height:44px;padding:8px 12px;font-size:10px;opacity:.9}
+body.jcn-focused-studio .bottom-guidance>svg:first-child{width:21px;height:21px}
+body.jcn-focused-studio .order-panel{
+  position:sticky;top:calc(var(--header-h) + 10px);
+  padding:17px 13px;max-height:calc(100vh - var(--header-h) - 24px);
+  overflow:auto;display:block;min-width:0;
+}
+body.jcn-focused-studio .summary-product{padding:13px 0;gap:10px}
+body.jcn-focused-studio .summary-product>img{width:70px;height:74px;object-fit:contain}
+body.jcn-focused-studio .summary-product>div{gap:5px}
+body.jcn-focused-studio .summary-product strong{font-size:12px}
+body.jcn-focused-studio .summary-section{padding:10px 0 12px}
+body.jcn-focused-studio .summary-section h3{margin:0 0 8px;font-size:12px}
+body.jcn-focused-studio .jcn-v2-right-variants{padding:8px;margin:7px 0}
+body.jcn-focused-studio .jcn-v2-right-variants li{font-size:10px}
+body.jcn-focused-studio .summary-actions{margin-top:12px}
+body.jcn-focused-studio .order-panel .summary-product + .summary-section{display:none}
+body.jcn-focused-studio[data-jcn-focus-step="review"] .order-panel .summary-product + .summary-section{display:block}
+body.jcn-focused-studio .summary-actions #reviewButton,
+body.jcn-focused-studio .summary-actions #saveDraftButton{display:none!important}
+body.jcn-focused-studio .site-header #draftButton,
+body.jcn-focused-studio .site-header #exportButton{display:none!important}
+body.jcn-focused-studio .jcn-focus-summary-toggle{
+  display:none;background:#1d2025;color:#f0cf80;
+  border:1px solid #9c7b42;border-radius:10px;padding:9px 12px;
+  font-size:11px;font-weight:800;cursor:pointer;
+}
+body.jcn-focused-studio .jcn-focus-summary-close{display:none}
+body.jcn-focused-studio .jcn-focus-summary-veil[hidden]{display:none}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-content .jcn-v2-browse{margin:7px 0 11px}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-content .jcn-v2-browse:not([open]){background:#28251d;border-color:#917544}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-content .jcn-v2-chips-block{margin:12px 0}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-content .jcn-v2-selection{margin:10px 0 10px}
+body.jcn-focused-studio .jcn-focus-content .jcn-v2-browse .demo-product-list{max-height:270px}
+body.jcn-focused-studio .jcn-focus-content #shirtPanel>.form-pair{display:none}
+body.jcn-focused-studio .jcn-focus-content #shirtPanel>.catalog-help{font-size:10px;line-height:1.5;margin:10px 0 0}
+body.jcn-focused-studio .jcn-focus-content #shirtPanel>.stock-note{font-size:10px}
+body.jcn-focused-studio .jcn-focus-content #shirtPanel>.selected-apparel-label{margin-top:11px}
+body.jcn-focused-studio .jcn-focus-content .jcn-v2-right-variants{margin:10px 0}
+body.jcn-focused-studio .design-stage .live-garment-note{max-width:165px}
+body.jcn-focused-studio .jcn-focus-preview .jcn-preview-mode{top:58px}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] #jcnEditPlacement,
+body.jcn-focused-studio[data-jcn-focus-step="review"] #jcnEditPlacement{display:none!important}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .design-stage .design-dock,
+body.jcn-focused-studio[data-jcn-focus-step="review"] .design-stage .design-dock{display:none!important}
+body.jcn-focused-studio .jcn-focus-content .step-next-btn:disabled{cursor:not-allowed;opacity:.4}
+body.jcn-focused-studio .jcn-focus-content button:focus-visible,
+body.jcn-focused-studio .jcn-focus-summary-toggle:focus-visible{outline:2px solid #ffd77a;outline-offset:2px}
+@media(max-width:1580px){
+ body.jcn-focused-studio .workspace{grid-template-columns:195px minmax(0,1fr) 235px;padding:11px;gap:9px}
+ body.jcn-focused-studio .jcn-focus-main{grid-template-columns:minmax(265px,44%) minmax(0,1fr)}
+ body.jcn-focused-studio .jcn-focus-content{padding:16px 12px}
+}
+@media(max-width:1250px){
+ body.jcn-focused-studio .workspace{grid-template-columns:185px minmax(0,1fr);gap:10px}
+ body.jcn-focused-studio .jcn-focus-main{grid-template-columns:minmax(265px,42%) minmax(0,1fr)}
+ body.jcn-focused-studio .order-panel{
+   position:fixed;right:0;top:0;bottom:0;z-index:1002;
+   width:min(350px,92vw);max-height:none;border-radius:14px 0 0 14px;
+   visibility:hidden;transform:translateX(100%);transition:transform .22s ease;
+   box-shadow:-15px 0 42px #0008
+ }
+ body.jcn-focused-studio.jcn-focus-show-summary .order-panel{visibility:visible;transform:translateX(0)}
+ body.jcn-focused-studio .jcn-focus-summary-toggle,
+ body.jcn-focused-studio .jcn-focus-summary-close{display:inline-flex;align-items:center}
+ body.jcn-focused-studio .jcn-focus-summary-close{margin-left:auto;border:1px solid #61533a;border-radius:8px;background:#25201a;color:#f7cf75;padding:7px 12px;cursor:pointer}
+ body.jcn-focused-studio .jcn-focus-summary-veil:not([hidden]){
+   position:fixed;inset:0;background:#000a;z-index:1001;display:block
+ }
+}
+@media(max-width:900px){
+ body.jcn-focused-studio .workspace{grid-template-columns:1fr;display:flex;flex-direction:column;padding:10px}
+ body.jcn-focused-studio .editor{position:static;max-height:none;width:100%;padding:11px}
+ body.jcn-focused-studio .jcn-focus-step-intro{display:none}
+ body.jcn-focused-studio .steps-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ body.jcn-focused-studio .step-card{min-height:68px;flex-direction:column;justify-content:center;text-align:center;padding:8px 4px;gap:4px}
+ body.jcn-focused-studio .step-card .step-trailing{display:none}
+ body.jcn-focused-studio .step-icon{display:none}
+ body.jcn-focused-studio .step-copy b{font-size:11px}
+ body.jcn-focused-studio .step-copy small{font-size:9px}
+ body.jcn-focused-studio .center-panel{width:100%}
+ body.jcn-focused-studio .jcn-focus-main{grid-template-columns:minmax(0,42%) minmax(0,1fr)}
+ body.jcn-focused-studio .jcn-focus-content{max-height:none;min-height:460px}
+ body.jcn-focused-studio .jcn-focus-preview{min-height:460px}
+}
+@media(max-width:720px){
+ body.jcn-focused-studio .workspace{padding:8px 8px 80px}
+ body.jcn-focused-studio .jcn-focus-main,
+ body.jcn-focused-studio .jcn-focus-main[data-jcn-focus-step="review"]{display:flex;flex-direction:column;min-height:auto}
+ body.jcn-focused-studio .jcn-focus-content{max-height:none;min-height:auto;overflow:visible;padding:15px 12px}
+ body.jcn-focused-studio .jcn-focus-preview{min-height:440px;height:440px}
+ body.jcn-focused-studio .jcn-focus-preview .stage{min-height:0}
+ body.jcn-focused-studio .jcn-focus-workspace-head{min-height:70px;padding:12px 14px}
+ body.jcn-focused-studio .jcn-focus-workspace-head h2{font-size:21px}
+ body.jcn-focused-studio .steps-list{gap:3px}
+ body.jcn-focused-studio .step-card{min-height:53px;padding:6px 3px}
+ body.jcn-focused-studio .step-card .step-copy small{display:none}
+ body.jcn-focused-studio .jcn-focus-summary-toggle{position:fixed;bottom:76px;right:11px;z-index:999;padding:11px 13px;box-shadow:0 7px 18px #0009}
+ body.jcn-focused-studio .jcn-focus-preview-label{font-size:8px;bottom:7px}
+}
+@media(prefers-reduced-motion:reduce){
+ body.jcn-focused-studio .order-panel{transition:none}
+}
+
+/* Focused product hero — the garment, not the whole catalog, is the default focus. */
+body.jcn-focused-studio .jcn-focus-product-hero{
+ display:grid;grid-template-columns:98px minmax(0,1fr);gap:13px;
+ border:1px solid #80683b;border-radius:14px;
+ background:linear-gradient(125deg,#2a2921,#1c2020 70%);padding:12px;
+ margin:11px 0 12px;align-items:center;
+}
+body.jcn-focused-studio .jcn-focus-product-hero>img{
+ width:98px;height:116px;object-fit:contain;background:#2a2e2e;
+ border-radius:10px;border:1px solid #585044;
+}
+body.jcn-focused-studio .jcn-focus-product-info{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+body.jcn-focused-studio .jcn-focus-product-info small{font-size:9px;letter-spacing:1.1px;color:#d2b167;font-weight:900}
+body.jcn-focused-studio .jcn-focus-product-info strong{font-size:14px;line-height:1.35;color:#f7f3e9;overflow-wrap:anywhere}
+body.jcn-focused-studio .jcn-focus-product-info span{font-size:10px;color:#c8c9c4;line-height:1.4}
+body.jcn-focused-studio .jcn-focus-product-info b{font-size:13px;color:#f2c45e}
+body.jcn-focused-studio .jcn-focus-change-apparel{
+ margin-top:4px;padding:8px 10px;background:#18191c;color:#f4cb71;
+ border:1px solid #a08146;border-radius:8px;font-size:10px;font-weight:800;cursor:pointer
+}
+body.jcn-focused-studio .jcn-focus-change-apparel:hover{background:#463721}
+body.jcn-focused-studio .jcn-focus-content #shirtPanel>.selected-apparel-label{display:none}
+body.jcn-focused-studio .jcn-focus-content .jcn-v2-browse:not([open])>summary{
+ color:#eac46d;padding:10px;border-radius:9px
+}
+body.jcn-focused-studio .jcn-focus-content .jcn-v2-browse:not([open]){margin-top:6px}
+body.jcn-focused-studio .order-panel .order-details-section .qty-stepper{display:none}
+body.jcn-focused-studio .order-panel .order-details-section .qty-row{margin-bottom:5px}
+@media(max-width:1250px){
+ body.jcn-focused-studio .jcn-focus-product-hero{grid-template-columns:84px minmax(0,1fr);gap:9px}
+ body.jcn-focused-studio .jcn-focus-product-hero>img{width:84px;height:100px}
+}
+@media(max-width:720px){
+ body.jcn-focused-studio .jcn-focus-product-hero{grid-template-columns:90px minmax(0,1fr)}
+ body.jcn-focused-studio .jcn-focus-product-hero>img{width:90px;height:106px}
+}
+
+/* Phase 1 usability polish: hide optional details and move catalog to a modal. */
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .bottom-guidance{display:none}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] #shirtPanel>.catalog-section-kicker,
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] #shirtPanel>.muted,
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] #shirtPanel>.catalog-help,
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] #shirtPanel>.stock-note{display:none}
+body.jcn-focused-studio .jcn-focus-content #shirtPanel>.section-title-row{display:none}
+body.jcn-focused-studio .jcn-focus-product-hero{margin:0 0 12px;padding:10px;grid-template-columns:82px minmax(0,1fr)}
+body.jcn-focused-studio .jcn-focus-product-hero>img{width:82px;height:94px}
+body.jcn-focused-studio .jcn-v2-selection{padding:13px 11px;margin:0;border:1px solid #454a4e;background:#191c20}
+body.jcn-focused-studio .jcn-v2-selection>.jcn-v2-head{border-bottom:1px solid #42443e;padding-bottom:8px;margin-bottom:8px}
+body.jcn-focused-studio .jcn-v2-selection>.jcn-v2-head strong{font-size:14px}
+body.jcn-focused-studio .jcn-v2-chips-block{margin:10px 0}
+body.jcn-focused-studio .jcn-v2-pick-head{margin-bottom:5px}
+body.jcn-focused-studio .jcn-v2-size-chip{min-width:37px;min-height:35px}
+body.jcn-focused-studio .jcn-v2-add{margin-top:12px}
+body.jcn-focused-studio .jcn-v2-status{margin:9px 0}
+body.jcn-focused-studio .jcn-v2-chart,
+body.jcn-focused-studio .jcn-v2-fabric{padding:10px 0;margin:6px 0 0;border-top:1px solid #45423b}
+body.jcn-focused-studio .jcn-v2-chart summary,
+body.jcn-focused-studio .jcn-v2-fabric summary{font-size:11px;cursor:pointer;list-style:none;color:#e8c27a}
+body.jcn-focused-studio .jcn-v2-chart summary::-webkit-details-marker,
+body.jcn-focused-studio .jcn-v2-fabric summary::-webkit-details-marker{display:none}
+body.jcn-focused-studio .jcn-v2-chart summary:before,
+body.jcn-focused-studio .jcn-v2-fabric summary:before{content:'+';font-size:14px;margin-right:9px}
+body.jcn-focused-studio .jcn-v2-chart[open] summary:before,
+body.jcn-focused-studio .jcn-v2-fabric[open] summary:before{content:'−'}
+body.jcn-focused-studio .jcn-v2-expand-hint{float:right;color:#a0a4aa;font-size:9px;font-weight:400}
+body.jcn-focused-studio #shirtPanel>.step-next-btn{position:sticky;bottom:0;z-index:8;box-shadow:0 -4px 16px #101216dd}
+body.jcn-focused-studio .jcn-focus-preview .live-garment-note{background:#252723dd;color:#fff1d0;border-color:#5c5239;max-width:145px}
+body.jcn-focused-studio .jcn-focus-preview .jcn-model-state{font-size:11px}
+body.jcn-focused-studio .order-panel .summary-product + .summary-section{display:none}
+body.jcn-focused-studio .order-panel .summary-section.totals .grand-total{display:none}
+body.jcn-focused-studio .order-panel .detail-price-row:has(#itemPrice){display:none}
+body.jcn-focused-studio .order-panel .detail-price-row:has(#qtySummary){display:none}
+body.jcn-focused-studio .jcn-v2-browse{
+  position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);
+  box-sizing:border-box;width:min(610px,calc(100vw - 28px));max-width:610px;
+  max-height:min(680px,calc(100dvh - 40px));overflow:auto;
+  padding:18px 17px;background:#171a1e;color:#f4efe3;border:1px solid #a0844e;
+  border-radius:17px;box-shadow:0 20px 65px #000c;
+}
+body.jcn-focused-studio .jcn-v2-browse:not([open]){display:none}
+body.jcn-focused-studio .jcn-v2-browse::backdrop{background:#000b;backdrop-filter:blur(4px)}
+body.jcn-focused-studio .jcn-v2-browse-head{display:flex;justify-content:space-between;align-items:center;gap:15px;padding-bottom:12px;border-bottom:1px solid #494036;margin-bottom:12px}
+body.jcn-focused-studio .jcn-v2-browse-head strong{font-size:19px;color:#f0c76f}
+body.jcn-focused-studio .jcn-v2-browse-close{background:#292b30;border:1px solid #65563d;border-radius:8px;color:#ffe2a8;padding:8px 12px;cursor:pointer}
+body.jcn-focused-studio .jcn-v2-browse .category-filter{margin:6px 0 10px}
+body.jcn-focused-studio .jcn-v2-browse .catalog-filter-row{margin-bottom:10px}
+body.jcn-focused-studio .jcn-v2-browse .demo-product-list{max-height:none}
+body.jcn-focused-studio .jcn-v2-browse .demo-product{min-height:76px}
+body.jcn-focused-studio .jcn-v2-browse .demo-product img{width:64px;height:65px}
+body.jcn-focused-studio .jcn-v2-browse .demo-product strong{font-size:13px}
+body.jcn-focused-studio .jcn-v2-browse .demo-product .product-choice-copy small{font-size:11px}
+@media(max-width:720px){
+ body.jcn-focused-studio .jcn-v2-browse{top:0;left:0;transform:none;width:100%;height:100dvh;max-width:none;max-height:none;border-radius:0;padding:16px 14px 88px}
+ body.jcn-focused-studio .jcn-focus-product-hero{grid-template-columns:84px minmax(0,1fr)}
+ body.jcn-focused-studio .jcn-focus-product-hero>img{width:84px}
+ body.jcn-focused-studio .jcn-v2-size-chip{min-height:44px}
+ body.jcn-focused-studio .jcn-v2-color-chip{min-height:44px}
+ body.jcn-focused-studio .jcn-v2-add button{min-height:44px}
+}
+
+/* Keep status accessible without placing competing labels over the avatar's head. */
+body.jcn-focused-studio .jcn-focus-preview .jcn-model-state{
+ top:auto;bottom:48px;left:12px;right:auto;transform:none;
+ max-width:min(300px,calc(100% - 70px));
+ padding:6px 9px;border-radius:9px;font-size:10px;line-height:1.4;
+ text-align:left;background:#191c1ce8;border-color:#a3854a;color:#f2dbad;
+}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-preview .live-garment-note,
+body.jcn-focused-studio[data-jcn-focus-step="review"] .jcn-focus-preview .live-garment-note{display:none}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-preview .preview-demo,
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-preview .jcn-preview-kicker{display:none}
+body.jcn-focused-studio .jcn-focus-preview .jcn-focus-preview-label{bottom:9px;left:auto;right:9px;max-width:170px;font-size:9px;line-height:1.4}
+body.jcn-focused-studio .jcn-focus-preview .jcn-preview-mode{z-index:15}
+body.jcn-focused-studio .jcn-focus-preview .view-tools{z-index:14}
+body.jcn-focused-studio .jcn-focus-preview .view-thumbnails{z-index:13}
+@media(max-width:720px){
+ body.jcn-focused-studio .jcn-focus-preview .jcn-model-state{bottom:44px;max-width:160px;font-size:9px}
+ body.jcn-focused-studio .jcn-focus-preview .jcn-focus-preview-label{font-size:8px;max-width:120px}
+}
+
+#jcnViewProductPhoto,#jcnViewShirtAvatar,#jcnShirtPhoto{display:none}
+#jcnShirtPhotoUnavailable{display:none}
+[data-jcn-focus-step="shirt"] :is(#jcnViewProductPhoto,#jcnViewShirtAvatar){display:inline-block}
+[data-jcn-focus-step="shirt"] #jcnViewReal3D{display:none}
+[data-jcn-focus-step="shirt"] .jcn-preview-mode button[aria-pressed="true"]{background:#e8be61;color:#1d160a}
+[data-jcn-focus-step="shirt"] [data-jcn-shirt-photo="true"] .jcn-preview-mode{top:12px}
+[data-jcn-focus-step="shirt"] [data-jcn-shirt-photo="true"] #jcnShirtPhoto:not([hidden]){display:block;position:absolute;inset:70px 12% 42px;width:76%;height:calc(100% - 112px);object-fit:contain}
+[data-jcn-focus-step="shirt"] [data-jcn-shirt-photo="true"] #jcnShirtPhotoUnavailable:not([hidden]){display:grid;position:absolute;inset:0;place-items:center;margin:0;color:#2f3630}
+[data-jcn-focus-step="shirt"] [data-jcn-shirt-photo="true"] :is(.design-visual,.view-tabs,.view-tools,.jcn-model-state),
+[data-jcn-focus-step="shirt"] .view-thumbnails{display:none!important}
+body.jcn-focused-studio :is(.jcn-v2-size-chip,.jcn-v2-color-chip,.jcn-focus-change-apparel,.jcn-v2-add button,.jcn-v2-check){min-height:40px}
+body.jcn-focused-studio[data-jcn-focus-step="shirt"] .order-details-section .detail-price-row{display:none}
+@media(max-width:720px){
+ body.jcn-focused-studio .order-panel{inset:auto 0 66px;width:100%;max-height:calc(85dvh - 66px);border-radius:16px 16px 0 0}
+ body.jcn-focused-studio[data-jcn-focus-step="shirt"] .workspace{padding-bottom:142px}
+ body.jcn-focused-studio[data-jcn-focus-step="shirt"] #shirtPanel>.step-next-btn{position:fixed;inset:auto 116px 76px 8px;z-index:999;width:auto;margin:0;min-height:44px}
+ body.jcn-focused-studio[data-jcn-focus-step="shirt"] #shirtPanel>.step-next-btn:disabled{opacity:1;background:#22242a;color:#c4c3bc;border-color:#514937}
+ body.jcn-focused-studio .jcn-focus-summary-toggle{right:8px;min-height:44px}
+ body.jcn-focused-studio :is(.jcn-v2-size-chip,.jcn-v2-color-chip,.jcn-focus-change-apparel,.jcn-v2-add input,.jcn-v2-add button,.jcn-v2-check,.jcn-v2-row input,.jcn-v2-row button,.jcn-v2-browse-close,.category-chip){min-height:44px}
+ body.jcn-focused-studio .jcn-v2-row{grid-template-columns:minmax(0,1fr) 60px 44px}
+ body.jcn-focused-studio .jcn-v2-size-chip{min-width:44px}
+}
+
+
+/* Design and Review use the same viewer, with controls outside the canvas. */
+.jcn-design-controls,.jcn-design-surface,.jcn-design-canvas,.jcn-design-footer{display:contents}
+.jcn-design-rail,.jcn-review-preview-title,#nextToReview{display:none}
+#designStage[data-surface-artwork] .jcn-model-fallback{padding:24px}
+#jcnModelFallbackImage[hidden]{display:none!important}
+body.jcn-focused-studio .jcn-focus-product-hero:has(> img[hidden]){grid-template-columns:minmax(0,1fr)}
+.jcn-editor-panel[hidden],
+.jcn-focused-studio :is(.order-panel,.jcn-focus-summary-toggle,.jcn-focus-summary-close,.jcn-focus-preview-label,.design-dock,.design-accordion)[hidden]{display:none!important}
+
+body.jcn-focused-studio[data-jcn-focus-step="design"] .workspace{display:grid;grid-template-columns:minmax(0,1fr)}
+body.jcn-focused-studio[data-jcn-focus-step="design"] .editor{position:static;max-height:none;width:auto;padding:5px;justify-self:start}
+body.jcn-focused-studio[data-jcn-focus-step="design"] :is(.jcn-focus-content,.jcn-focus-step-intro,.bottom-guidance,.header-actions){display:none}
+body.jcn-focused-studio[data-jcn-focus-step="design"] .steps-list{grid-template-columns:repeat(4,minmax(0,1fr))}
+body.jcn-focused-studio[data-jcn-focus-step="design"] .step-card{
+ min-height:42px;padding:4px 12px;justify-content:center;flex-direction:row;white-space:nowrap
+}
+body.jcn-focused-studio[data-jcn-focus-step="design"] .step-card :is(.step-icon,.step-trailing,.step-copy small){display:none}
+body.jcn-focused-studio[data-jcn-focus-step="design"] .jcn-focus-workspace-head{min-height:0;padding:10px 16px}
+body.jcn-focused-studio[data-jcn-focus-step="design"] .jcn-focus-main{display:block;min-height:0}
+
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) .jcn-focus-preview{
+ min-height:0;height:auto;border-color:#3c4149;background:#16191e
+}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) #designStage{
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-height:0;height:auto;background:#16191e
+}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) .jcn-design-controls{
+ display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:10px 12px;border-bottom:1px solid #3a3e45
+}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) #designStage :is(.view-tabs,.jcn-preview-mode){
+ display:flex;position:static;max-width:100%;transform:none;padding:3px;gap:2px;
+ background:#101216;border:1px solid #43464c;border-radius:9px;box-shadow:none
+}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) #designStage :is(.view-tabs,.jcn-preview-mode) button{
+ display:inline-flex;align-items:center;justify-content:center;gap:5px;
+ min-width:0;min-height:38px;height:auto;padding:6px 10px;font-size:12px;border-radius:6px
+}
+.jcn-focused-studio[data-jcn-focus-step="design"] #designStage :is(#jcnViewProductPhoto,#jcnViewShirtAvatar){display:none}
+.jcn-focused-studio[data-jcn-focus-step="design"] .placement-options{
+ display:flex;gap:2px;margin:0;padding:3px;border:1px solid #43464c;border-radius:9px;background:#101216
+}
+.jcn-focused-studio[data-jcn-focus-step="design"] .placement{
+ min-height:38px;border:1px solid transparent;border-radius:6px;background:transparent;padding:6px 10px
+}
+.jcn-focused-studio[data-jcn-focus-step="design"] .placement.active{
+ background:#31291a;border-color:#a38545;color:#ffdb85;box-shadow:none
+}
+
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) .jcn-design-surface{display:grid;min-width:0}
+.jcn-focused-studio[data-jcn-focus-step="design"] .jcn-design-surface{
+ --canvas-height:clamp(380px,calc(100dvh - 365px),760px);
+ --workspace-panes:minmax(0,1fr);
+ grid-template-columns:70px var(--workspace-panes)
+}
+.jcn-focused-studio[data-jcn-focus-step="design"] #designStage[data-editor-view="split"] .jcn-design-surface{
+ --workspace-panes:minmax(0,var(--jcn-2d-share,1fr)) minmax(0,var(--jcn-3d-share,1fr))
+}
+.jcn-focused-studio[data-jcn-focus-step="design"] .dock-open .jcn-design-surface{
+ grid-template-columns:70px var(--workspace-panes) minmax(230px,260px)
+}
+.jcn-focused-studio[data-jcn-focus-step="design"] #designStage[data-editor-view="editor"] :is(.jcn-design-canvas,.view-tabs,.view-tools,.jcn-model-state),
+.jcn-focused-studio[data-jcn-focus-step="design"] #designStage:is([data-editor-view="garment"],[data-editor-view="avatar"]) .jcn-editor-panel{display:none}
+.jcn-focused-studio[data-jcn-focus-step="design"] .jcn-design-rail{
+ display:flex;flex-direction:column;gap:4px;padding:8px 5px;border-right:1px solid #3a3e45;background:#13161b
+}
+.jcn-design-rail button{
+ display:grid;place-items:center;align-content:center;gap:4px;min-height:62px;min-width:0;
+ color:#e7e6df;background:transparent;border:1px solid transparent;border-radius:8px;font-size:11px
+}
+.jcn-design-rail button:hover,.jcn-design-rail button[aria-expanded="true"]{background:#342b1b;color:#ffdc87;border-color:#806638}
+.jcn-design-rail svg{width:20px;height:20px}
+#designStage button:focus-visible{outline:2px solid #ffdb85;outline-offset:-2px}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) .jcn-design-canvas{
+ display:block;position:relative;min-width:0;background:#dadbd3;overflow:hidden
+}
+.jcn-focused-studio[data-jcn-focus-step="design"] .jcn-design-canvas{height:var(--canvas-height)}
+.jcn-focused-studio[data-jcn-focus-step="design"] #designStage .design-visual{right:0;filter:none}
+.jcn-focused-studio[data-jcn-focus-step="design"] #designStage .design-dock:not([hidden]){
+ position:static;width:auto;min-width:0;height:var(--canvas-height);
+ box-shadow:none;border-left:1px solid #544e40;transform:none;transition:none
+}
+.jcn-focused-studio[data-jcn-focus-step="design"] .dock-header{padding:10px 12px}
+.jcn-focused-studio[data-jcn-focus-step="design"] .dock-header h2{font-size:16px}
+.jcn-focused-studio[data-jcn-focus-step="design"] .dock-close{min-width:38px;min-height:38px;font-size:19px}
+.jcn-focused-studio[data-jcn-focus-step="design"] .design-accordion{border:0}
+.jcn-focused-studio[data-jcn-focus-step="design"] .design-accordion h3{font-size:14px;color:#f0cf80;margin:2px 0 0}
+.jcn-focused-studio[data-jcn-focus-step="design"] .dock-scroll{min-height:0;overflow:auto}
+.jcn-focused-studio[data-jcn-focus-step="design"] .dock-footer{justify-content:flex-start}
+.jcn-focused-studio[data-jcn-focus-step="design"] .dock-footer button:disabled{opacity:.4;cursor:default}
+
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) .jcn-design-footer{
+ display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:8px 12px;border-top:1px solid #3a3e45
+}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) #designStage .jcn-model-state{
+ position:static;transform:none;max-width:42ch;padding:0;border:0;border-radius:0;
+ background:none;color:#c5c7cc;font-size:12px;font-weight:400
+}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) #designStage .view-tools{
+ position:static;display:flex;flex-wrap:wrap;gap:3px;padding:0;background:none;box-shadow:none;transform:none!important
+}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) .view-tools button{
+ display:flex;gap:4px;justify-content:center;min-width:0;min-height:40px;padding:5px 7px;
+ background:#24272e;border:1px solid #464952;border-radius:7px
+}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) .view-tools button span{font-size:15px}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) .view-tools button svg{width:14px;height:14px}
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) #designStage:is(.jcn-place-mode,.jcn-photo-mode) :is(.view-tabs,.view-tools),
+.jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) #designStage :is(.preview-demo,.view-thumbnails,.live-garment-note){display:none}
+.jcn-focused-studio[data-jcn-focus-step="design"] #nextToReview{
+ display:inline-flex;width:auto;min-height:44px;margin:0 0 0 auto
+}
+#jcnFocusStepTitle:focus,#designDockTitle:focus{outline:none}
+
+/* Shirt framing and artwork side controls for the standalone Studio. */
+.jcn-review-sides,#jcnViewFullAvatar,#jcnEditPlacement{display:none}
+.jcn-focused-studio[data-jcn-focus-step="design"] #designStage :is(#jcnViewFullAvatar,#jcnViewSplit,#jcnEditPlacement){display:inline-flex}
+.jcn-focused-studio[data-jcn-focus-step="design"] #designStage .jcn-preview-mode button:focus-visible{outline-offset:-2px}
+.jcn-focused-studio #designInspector[hidden]{display:none}
+
+.jcn-editor-panel{
+ display:flex;flex-direction:column;min-width:0;height:var(--canvas-height);
+ background:#111418;color:#f4efe5;overflow:hidden
+}
+#designStage[data-editor-view="split"] .jcn-editor-panel{border-right:1px solid #454951}
+.jcn-editor-header{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:8px 12px;border-bottom:1px solid #34383f
+}
+.jcn-editor-header h3{margin:0;font-size:13px;font-weight:700}
+.jcn-editor-workarea{
+ flex:1;min-height:0;display:grid;place-items:center;padding:10px 14px;container-type:size;
+ background:radial-gradient(ellipse at center,#272b32,#171b20 75%)
+}
+.jcn-editor-reference{
+ position:relative;isolation:isolate;inline-size:min(100cqw,100cqh,510px);aspect-ratio:1;
+ --reference-shirt:#e2ded4
+}
+#designStage .jcn-editor-panel #shirtPrintRegion{
+ display:block!important;position:absolute;inset:0;width:auto;height:auto;container-type:inline-size;overflow:hidden;
+ outline:1px dashed #bb9656;outline-offset:-1px;
+ background-color:#bdbbb1;
+ background-image:linear-gradient(#524e431e 1px,transparent 1px),linear-gradient(90deg,#524e431e 1px,transparent 1px);
+ background-size:10% 10%
+}
+/* Reference outline and chart placement follow the bundled garment's projections.
+   The square preserves the 3D chart's normalized axes, independent of CSS size. */
+#designStage[data-print-reference="tshirt"] .jcn-editor-reference{
+ inline-size:min(100cqw,calc(100cqh * 1.0287),580px);aspect-ratio:1.0287;
+ --reference-shirt:var(--jcn-shirt-preview-color,#e2ded4);
+ --shirt-neckline:43% 4%,47% 6%,51% 7%,55% 6%,59% 4%;
+ --shirt-shape:polygon(
+  24% 6%,36.6% 2.5%,41% .5%,var(--shirt-neckline),61% .5%,
+  65.4% 2.5%,79.8% 7.5%,87.6% 12.5%,94.9% 22.5%,100% 30.5%,98.6% 32.5%,
+  92.2% 37.5%,88.3% 40.7%,83.3% 35%,80.7% 32.4%,78% 35%,77.7% 45%,75.8% 59%,
+  76.4% 71%,78.3% 80%,81.6% 97.4%,74% 99.5%,55.6% 100%,30% 99.6%,20.2% 97.4%,
+  22.1% 85%,23.5% 77.5%,24.3% 70%,25.8% 59%,24.7% 45%,23.5% 35%,21% 33%,
+  16.3% 37.5%,11.5% 41%,5.7% 37.5%,.9% 32.5%,.3% 30.5%,6.8% 22.5%,14.1% 12.5%,21.1% 7.5%
+ )
+}
+#designStage[data-print-reference="tshirt"] .jcn-editor-reference::before{
+ content:"";position:absolute;inset:0;clip-path:var(--shirt-shape);
+ background:linear-gradient(145deg,color-mix(in srgb,var(--reference-shirt),white 17%),var(--reference-shirt) 55%,color-mix(in srgb,var(--reference-shirt),black 16%));
+ pointer-events:none
+}
+#designStage[data-print-reference="tshirt"][data-print-side="back"] .jcn-editor-reference{
+ --shirt-neckline:45% 1.7%,51% 2.4%,57% 1.7%
+}
+#designStage[data-print-reference="tshirt"][data-print-side="back"] .jcn-editor-reference::before{transform:scaleX(-1)}
+#designStage[data-print-reference="tshirt"] .jcn-editor-panel #shirtPrintRegion{
+ inset:auto;inset-inline-start:27.59%;top:17.33%;inline-size:46.83%;aspect-ratio:1;
+ background-color:transparent;
+ background-image:linear-gradient(#95835f2b 1px,transparent 1px),linear-gradient(90deg,#95835f2b 1px,transparent 1px)
+}
+#designStage[data-print-reference="tshirt"][data-print-side="back"] .jcn-editor-panel #shirtPrintRegion{inset-inline-start:25.58%}
+/* Each outline and chart placement come from its fitted GLB projection. */
+#designStage[data-print-reference="oversized-tee"] .jcn-editor-reference{
+ --cut-aspect:1.33443;--cut-outline:url("../assets/models/studio/jcn-oversized-tshirt-outline.png");
+ --print-top:28.882%;--print-width:30.255%
+}
+#designStage[data-print-reference="classic-regular-tee"] .jcn-editor-reference{
+ --cut-aspect:1.09299;--cut-outline:url("../assets/models/studio/jcn-classic-regular-tshirt-outline.png");
+ --print-top:35.225%;--print-width:37.915%
+}
+#designStage:is([data-print-reference="oversized-tee"],[data-print-reference="classic-regular-tee"],[data-print-reference="authored"]) .jcn-editor-reference{
+ inline-size:min(100cqw,calc(100cqh * var(--cut-aspect)),580px);aspect-ratio:var(--cut-aspect);
+ --reference-shirt:var(--jcn-shirt-preview-color,#e2ded4)
+}
+#designStage:is([data-print-reference="oversized-tee"],[data-print-reference="classic-regular-tee"],[data-print-reference="authored"]) .jcn-editor-reference::before{
+ content:"";position:absolute;inset:0;pointer-events:none;
+ mask:var(--cut-outline) center / 100% 100% no-repeat;
+ background:linear-gradient(145deg,color-mix(in srgb,var(--reference-shirt),white 17%),var(--reference-shirt) 55%,color-mix(in srgb,var(--reference-shirt),black 16%))
+}
+#designStage:is([data-print-reference="oversized-tee"],[data-print-reference="classic-regular-tee"],[data-print-reference="authored"]) .jcn-editor-panel #shirtPrintRegion{
+ inset:auto;inset-inline-start:calc((100% - var(--print-width)) / 2);top:var(--print-top);inline-size:var(--print-width);aspect-ratio:1;
+ background-color:transparent;
+ background-image:linear-gradient(#95835f2b 1px,transparent 1px),linear-gradient(90deg,#95835f2b 1px,transparent 1px)
+}
+#designStage .jcn-editor-panel .art-layer{
+ display:block;min-width:0;min-height:0;max-width:none;padding:0;border:0;
+ outline-offset:2px;box-shadow:none;background:transparent
+}
+#designStage .jcn-editor-panel .art-layer::after{
+ content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+ width:100%;height:100%;min-width:24px;min-height:24px
+}
+#designStage .jcn-editor-panel .art-layer.is-selected{outline:2px dashed #a27224}
+#designStage .jcn-editor-panel .art-layer:focus-visible{outline:2px solid #a27224}
+#designStage .jcn-editor-panel .art-layer :is(canvas,img){
+ display:block;width:100%;height:auto;max-width:none;max-height:none;pointer-events:none
+}
+
+.jcn-design-footer > .toast{
+ position:absolute;inset:auto;width:1px;height:1px;padding:0;overflow:hidden;
+ clip-path:inset(50%);transform:none;transition:none
+}
+.jcn-design-footer > .toast.show{
+ position:static;z-index:auto;width:auto;height:auto;max-width:none;clip-path:none;
+ order:-1;flex:0 0 100%;margin:0;padding:8px 12px
+}
+.jcn-editor-surface-note{
+ flex-shrink:0;margin:0;padding:6px 10px;border-top:1px solid #34383f;
+ color:#c7cacf;text-align:center;font-size:11px;line-height:1.4
+}
+.jcn-review-fit,#jcnViewSplit,#cameraStage .camera-buttons[hidden]{display:none}
+.jcn-focused-studio[data-jcn-focus-step="review"] .jcn-review-fit:not([hidden]){display:block}
+.jcn-review-fit #jcnReviewFit{margin:0;overflow-wrap:anywhere}
+.jcn-bodyfit-entry{margin:.6rem 0;color:#ded8c8;font-size:12px}
+.jcn-bodyfit-entry button{padding:6px 3px;color:#ffd77a;background:none;border:0;text-decoration:underline;font:inherit;cursor:pointer}
+.jcn-bodyfit-entry button:disabled{opacity:.55;cursor:default}
+.jcn-bodyfit-dialog{
+ width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 28px);overflow:auto;
+ border:1px solid #806b40;border-radius:14px;background:#191b20;color:#f6f4ed;padding:18px
+}
+.jcn-bodyfit-dialog::backdrop{background:#090a0cbb}
+.jcn-bodyfit-dialog .section-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.jcn-bodyfit-dialog .section-title-row h2{margin:0}
+.jcn-bodyfit-dialog .secondary-btn{min-height:38px;padding-inline:12px}
+.jcn-bodyfit-measurements{margin-top:12px;color:#ded8c8;font-size:12px}
+.jcn-bodyfit-measurements .manual-fields{margin-top:8px}
+.jcn-bodyfit-dialog #cameraStage{min-height:0}
+.jcn-bodyfit-dialog #cameraStage[hidden]{display:none}
+.jcn-bodyfit-dialog .camera-visual{min-height:0;height:clamp(150px,30dvh,280px)}
+.jcn-focused-studio #designInspector{margin-top:12px}
+.jcn-focused-studio[data-jcn-focus-step="review"] #designStage :is(.view-tabs,#rotatePreview,#movePreview){display:none}
+.jcn-focused-studio[data-jcn-focus-step="review"] #designStage:not(.jcn-photo-mode) .jcn-review-sides{
+ display:flex;flex-wrap:wrap;gap:6px
+}
+.jcn-review-sides button{
+ display:grid;align-content:center;min-width:100px;min-height:44px;padding:5px 12px;text-align:left;
+ border:1px solid #454951;border-radius:8px;background:#202329;color:#f7f4ec;font-size:13px;font-weight:700
+}
+.jcn-review-sides button small{color:#bfc2ca;font-size:10px;font-weight:500}
+.jcn-review-sides button[aria-pressed="true"]{border-color:#e2b85f;background:#362d1c;color:#ffdc89}
+.jcn-review-sides button[aria-pressed="true"] small{color:#e5cf9e}
+@media(max-width:840px){
+ .jcn-focused-studio[data-jcn-focus-step="design"] #designStage #jcnViewSplit{display:none}
+}
+@media(max-width:400px){
+ .jcn-focused-studio[data-jcn-focus-step="design"] #designStage .jcn-preview-mode button{padding-inline:8px}
+ .jcn-review-sides button{min-width:82px;padding-inline:8px}
+}
+
+
+body.jcn-focused-studio[data-jcn-focus-step="review"] .workspace{grid-template-columns:minmax(145px,175px) minmax(0,1fr)}
+body.jcn-focused-studio[data-jcn-focus-step="review"] .jcn-focus-main{grid-template-columns:minmax(280px,355px) minmax(0,1fr);min-height:0}
+.jcn-focused-studio[data-jcn-focus-step="review"] :is(.bottom-guidance,.jcn-preview-mode){display:none!important}
+.jcn-focused-studio[data-jcn-focus-step="review"] .jcn-focus-content{max-height:none;min-height:0;padding:0;background:none;border:0;overflow:visible}
+.jcn-focused-studio[data-jcn-focus-step="review"] #jcnFocusSummary{
+ position:static;width:100%;max-height:none;padding:16px;visibility:visible;transform:none;border-radius:14px;box-shadow:none
+}
+.jcn-focused-studio[data-jcn-focus-step="review"] #jcnFocusSummary .summary-section{padding-block:12px}
+.jcn-focused-studio[data-jcn-focus-step="review"] #jcnFocusSummary .detail-price-row:has(#itemPrice){display:flex}
+.jcn-focused-studio[data-jcn-focus-step="review"] #basePrice{display:none}
+.jcn-focused-studio[data-jcn-focus-step="review"] #jcnFocusSummary .summary-section h3,
+.jcn-focused-studio[data-jcn-focus-step="review"] .summary-product strong{font-size:14px}
+.jcn-focused-studio[data-jcn-focus-step="review"] #creationTitle{font-size:16px;margin:0}
+.jcn-focused-studio[data-jcn-focus-step="review"] .jcn-review-preview-title{display:block;margin:0 auto 0 0;font-size:14px;color:#f9f5ec}
+.jcn-focused-studio[data-jcn-focus-step="review"] .jcn-focus-preview{align-self:start;width:100%}
+.jcn-focused-studio[data-jcn-focus-step="review"] .jcn-design-canvas{height:clamp(320px,51dvh,560px)}
+.jcn-review-actions{display:flex;gap:8px;margin-top:10px}
+.jcn-review-actions button{flex:1;min-height:44px}
+
+@media(max-width:720px){
+ body.jcn-focused-studio[data-jcn-focus-step="design"]{--header-h:64px}
+ body.jcn-focused-studio[data-jcn-focus-step="design"] .editor{width:100%;justify-self:stretch}
+ body.jcn-focused-studio[data-jcn-focus-step="design"] .step-card{padding-inline:3px}
+ .jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) .jcn-design-controls{padding:8px;gap:7px}
+ .jcn-focused-studio[data-jcn-focus-step="design"] :is(.jcn-design-surface,.dock-open .jcn-design-surface){
+  --canvas-height:clamp(310px,47dvh,460px);
+  grid-template-columns:minmax(0,1fr)
+ }
+ .jcn-focused-studio[data-jcn-focus-step="design"] #designStage[data-editor-view="editor"] .jcn-design-surface{
+  --canvas-height:clamp(360px,51dvh,490px)
+ }
+ .jcn-focused-studio[data-jcn-focus-step="design"] .jcn-design-rail{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;
+  border-right:0;border-bottom:1px solid #3a3e45
+ }
+ .jcn-design-rail button{min-height:44px}
+ .jcn-design-rail svg{width:16px;height:16px}
+ .jcn-focused-studio[data-jcn-focus-step="design"] #designStage .design-dock:not([hidden]){
+  height:auto;border-left:0;border-top:1px solid #544e40
+ }
+ .jcn-focused-studio[data-jcn-focus-step="design"] #designStage .dock-scroll{max-height:none;overflow:visible}
+ .jcn-focused-studio[data-jcn-focus-step="design"] #nextToReview{width:100%;margin:0}
+ .jcn-focused-studio[data-jcn-focus-step="design"] .jcn-design-footer{gap:8px;padding:8px}
+ .jcn-focused-studio[data-jcn-focus-step="review"] .jcn-design-canvas{height:clamp(285px,44dvh,425px)}
+ .jcn-focused-studio:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) #designStage :is(.jcn-preview-mode,.view-tabs) button,
+ .jcn-focused-studio[data-jcn-focus-step="design"] .placement{min-height:44px}
+}

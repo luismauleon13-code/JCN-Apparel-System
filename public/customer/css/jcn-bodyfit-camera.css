@@ -1,0 +1,199 @@
+#bodyfitPanel {
+  scrollbar-width: thin;
+  scrollbar-color: #856c43 #191b20;
+  overscroll-behavior: contain;
+}
+
+#bodyfitPanel:has(#autoFitSettings:not([hidden])) {
+  width: min(1050px, calc(100vw - 24px));
+  max-height: calc(100dvh - 28px);
+}
+
+.jcn-bodyfit-scan[hidden], .jcn-bodyfit-scan [hidden] { display: none; }
+.jcn-bodyfit-scan { display: grid; gap: 16px; }
+.jcn-bodyfit-scan:has(.jcn-scan-view:not([hidden])) {
+  grid-template-columns: minmax(0, 1.85fr) minmax(245px, 1fr);
+  align-items: start;
+}
+.jcn-scan-view {
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid #594a30;
+  background: #0b0b0a;
+}
+.jcn-scan-view[data-quality="holding"] { border-color: #e4ba60; }
+.jcn-scan-frame {
+  position: relative;
+  width: min(100%, calc(var(--scan-aspect, 1.33) * 56dvh));
+  aspect-ratio: var(--scan-aspect, 1.33);
+  margin: auto;
+}
+.jcn-scan-frame > video, .jcn-scan-frame > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.jcn-scan-frame > video { object-fit: contain; }
+.jcn-scan-frame > canvas { pointer-events: none; }
+.jcn-scan-silhouette {
+  opacity: 0.9;
+  filter: drop-shadow(0 0 8px #e9b95c65);
+}
+.jcn-bodyfit-scan[data-scan-mode="full"] .jcn-scan-silhouette { display: none; }
+.jcn-scan-view[data-quality="aligning"] .jcn-scan-silhouette {
+  animation: jcn-scan-outline 2.6s ease-in-out infinite alternate;
+}
+@keyframes jcn-scan-outline {
+  from { opacity: 0.57; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jcn-scan-view[data-quality="aligning"] .jcn-scan-silhouette { animation: none; }
+}
+.jcn-scan-guide {
+  position: absolute;
+  inset: 5% 10%;
+  border: 2px dashed #f3d487;
+  border-radius: 14px;
+  box-shadow: 0 0 0 100vmax #160f0a53;
+  pointer-events: none;
+}
+.jcn-bodyfit-scan[data-scan-mode="upper"] .jcn-scan-guide { border: 1px solid #f3d48765; }
+.jcn-scan-countdown {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  min-width: 60px;
+  min-height: 60px;
+  border: 1px solid #f2d38a;
+  border-radius: 50%;
+  background: #18120fee;
+  box-shadow: 0 0 0 6px #e8c97826;
+  color: #fae2ac;
+  font-size: 2.15rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.jcn-scan-instructions p, .jcn-scan-results p { margin: 8px 0; line-height: 1.5; }
+.jcn-scan-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.jcn-scan-modes legend { margin-bottom: 6px; padding: 0; color: #f0dcae; font-weight: 660; }
+.jcn-scan-modes label {
+  display: flex;
+  align-items: start;
+  gap: 7px;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 1px solid #594a30;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.jcn-scan-modes label:has(:checked) { border-color: #e8c978; background: #392d18; }
+.jcn-scan-modes label:focus-within { outline: 2px solid #f3d487; outline-offset: 1px; }
+.jcn-scan-modes input { min-height: 0; margin: .25em 0 0; accent-color: #e8c978; }
+.jcn-scan-modes small { display: block; margin-top: 3px; color: #e2d5bc; line-height: 1.3; }
+.jcn-scan-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+}
+.jcn-scan-steps li {
+  border: 1px solid #54462c;
+  border-radius: 6px;
+  padding: 4px 9px;
+  color: #ddd1bb;
+}
+.jcn-scan-steps li[aria-current="step"] {
+  color: #15110b;
+  background: #e8c978;
+  border-color: #e8c978;
+}
+.jcn-scan-steps li[data-complete]::after { content: ' ✓'; }
+.jcn-scan-status { color: #f2d896; min-block-size: 1.5em; }
+.jcn-scan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.jcn-bodyfit-scan :is(button, input) { min-height: 42px; }
+.jcn-scan-results {
+  grid-column: 1 / -1;
+  padding: 15px;
+  border: 1px solid #594a30;
+  border-radius: 12px;
+  background: #1a1713;
+}
+.jcn-scan-results h3 { margin: 0 0 10px; }
+.jcn-scan-pair-status { color: #f2d896; }
+.jcn-scan-measures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.jcn-scan-measures div { padding: 9px; border: 1px solid #52442f; border-radius: 6px; }
+.jcn-scan-measures dt { color: #f0dcae; font-weight: 660; }
+.jcn-scan-measures dd { margin: 4px 0 0; }
+.jcn-scan-results .jcn-scan-accept { width: auto; }
+.jcn-scan-results summary { cursor: pointer; padding-block: 8px; color: #f2d69a; }
+.jcn-scan-calibration { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(200px, 1fr); gap: 12px; }
+.jcn-scan-reference { position: relative; align-self: start; }
+.jcn-scan-reference canvas { display: block; width: 100%; height: auto; }
+.jcn-scan-reference span {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 2px solid #f9d680;
+  color: #fff4d2;
+  text-shadow: 0 1px 4px #000;
+  pointer-events: none;
+}
+.jcn-scan-calibration form, .jcn-scan-calibration label { display: grid; gap: 4px; }
+.jcn-scan-calibration form { gap: 9px; justify-items: stretch; }
+.jcn-scan-calibration input[type="number"] {
+  width: 100%;
+  padding-inline: 9px;
+  border: 1px solid #655639;
+  border-radius: 6px;
+  background: #120f0b;
+  color: #fcf2db;
+}
+.jcn-scan-calibration input[type="range"] { width: 100%; accent-color: #e8c978; }
+.jcn-scan-calibration .jcn-scan-confirm { display: flex; align-items: start; gap: 8px; }
+.jcn-scan-confirm input { min-height: initial; margin-top: .3em; accent-color: #e8c978; }
+#fitGarmentLength {
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 9px;
+  border: 1px solid #655639;
+  border-radius: 6px;
+  background: #120f0b;
+  color: #fcf2db;
+}
+#fitGarmentLengthHint, #manualFitConfidence { line-height: 1.5; }
+.jcn-scan-accepted, .jcn-fit-recommendation {
+  padding: 12px 14px;
+  border: 1px solid #5f4d2d;
+  border-radius: 10px;
+  background: #211a12;
+}
+.jcn-scan-accepted { color: #f3d896; }
+.jcn-fit-recommendation { margin-top: 12px; }
+.jcn-fit-recommendation h3 { margin: 0 0 6px; color: #f3d896; }
+.jcn-fit-recommendation p { margin: 6px 0; }
+.jcn-fit-stock { color: #f3d896; }
+.jcn-fit-stock:empty { display: none; }
+.jcn-fit-manual-choice { margin-top: 12px; }
+
+@media (max-width: 660px) {
+  .jcn-bodyfit-scan:has(.jcn-scan-view:not([hidden])), .jcn-scan-calibration, .jcn-scan-measures { grid-template-columns: minmax(0, 1fr); }
+  .jcn-scan-frame { width: min(100%, calc(var(--scan-aspect, 1.33) * 42dvh)); }
+  .jcn-scan-reference { margin-inline: auto; width: min(100%, calc(var(--scan-aspect, 1.33) * 36dvh)); }
+}
+
+@media (max-width: 355px) {
+  .jcn-scan-modes { grid-template-columns: minmax(0, 1fr); }
+}

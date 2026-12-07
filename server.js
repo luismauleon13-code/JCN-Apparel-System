@@ -7,7 +7,10 @@ require("dotenv").config();
 
 const axios = require("axios");
 const multer = require("multer");
-const nodemailer = require("nodemailer");
+const {
+  createEmailTransport,
+  assertEmailDelivery
+} = require("./backend/services/email-policy");
 
 const upload = multer({
   storage: multer.memoryStorage()
@@ -802,7 +805,7 @@ app.post(
 
   }
 );
-        
+
 
 // Protect admin routes, while keeping the current dashboard/product
 // compatibility endpoints working with the existing frontend.
@@ -842,7 +845,7 @@ app.get("/api/admin/session", (req, res) => {
 // EMAIL / SMS
 // =========================================================
 
-const transporter = nodemailer.createTransport({
+const transporter = createEmailTransport({
   service: "gmail",
   auth: {
     user: process.env.EMAIL_USER,
@@ -909,6 +912,13 @@ app.post("/api/auth/send-otp", async (req, res) => {
         message: "Invalid OTP method."
       });
     }
+
+
+    // Block email OTP creation when email delivery is disabled.
+    if (cleanOtpMethod === "email") {
+      assertEmailDelivery();
+    }
+
 
     const { data: existingUsers, error: existingError } = await supabase
       .from("customer_users")
@@ -997,6 +1007,15 @@ app.post("/api/auth/send-otp", async (req, res) => {
     });
   } catch (error) {
     console.error("SEND REGISTRATION OTP ERROR:", error);
+
+
+if (error.code === "EMAIL_SUPPRESSED") {
+  return res.status(503).json({
+    success: false,
+    message: error.message
+  });
+}
+
 
     return res.status(500).json({
       success: false,
@@ -1106,6 +1125,13 @@ app.post("/api/auth/resend-otp", async (req, res) => {
       });
     }
 
+
+    // Do not replace an existing OTP when email delivery is disabled.
+    if (previousOtp.otp_method === "email") {
+      assertEmailDelivery();
+    }
+
+
     const newOtp = generateRegistrationOtp();
 
     otpStore[cleanEmail] = {
@@ -1162,6 +1188,15 @@ app.post("/api/auth/resend-otp", async (req, res) => {
     });
   } catch (error) {
     console.error("RESEND REGISTRATION OTP ERROR:", error);
+
+
+if (error.code === "EMAIL_SUPPRESSED") {
+  return res.status(503).json({
+    success: false,
+    message: error.message
+  });
+}
+
 
     return res.status(500).json({
       success: false,
@@ -1970,6 +2005,8 @@ app.post("/api/auth/forgot-password", async (req, res) => {
       });
     }
 
+     assertEmailDelivery();
+
     const cleanEmail = email.trim().toLowerCase();
 
     const { data: user, error } = await supabase
@@ -2010,10 +2047,21 @@ app.post("/api/auth/forgot-password", async (req, res) => {
       success: true,
       message: "OTP sent to customer email."
     });
+
+
+
+
   } catch (error) {
+    if (error.code === "EMAIL_SUPPRESSED") {
+      return res.status(503).json({
+        success: false,
+        message: error.message
+      });
+    }
+
     console.error("CUSTOMER FORGOT PASSWORD ERROR:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message
     });
@@ -2107,6 +2155,8 @@ app.post("/api/auth/admin-forgot-password", async (req, res) => {
       });
     }
 
+    assertEmailDelivery();
+
     const { data: admin, error } = await supabase
       .from("admin_users")
       .select("*")
@@ -2141,17 +2191,29 @@ app.post("/api/auth/admin-forgot-password", async (req, res) => {
       `
     });
 
-    res.json({
+
+    return res.json({
       success: true,
       message: "OTP sent to your email."
     });
   } catch (error) {
-    res.status(500).json({
+    if (error.code === "EMAIL_SUPPRESSED") {
+      return res.status(503).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    console.error("ADMIN FORGOT PASSWORD ERROR:", error);
+
+    return res.status(500).json({
       success: false,
       message: error.message
     });
   }
 });
+
+
 
 // =========================================================
 // ADMIN — STAFF MANAGEMENT
@@ -2750,7 +2812,7 @@ app.post("/api/staff/login", async (req, res) => {
       { expiresIn: "8h" }
     );
 
-   
+
 // =========================================================
 // RECORD STAFF LOGIN ACTIVITY
 // =========================================================
@@ -6932,8 +6994,8 @@ const JCN_ADMIN_SETTINGS_FIELDS = [
   "ai_style",
   "ai_design_suggestions",
 
-  
-  
+
+
   // ANNOUNCEMENTS
 
   "announcement_title",
@@ -8908,7 +8970,7 @@ app.post(
         .maybeSingle();
       if (error) throw error;
       if (!order) return res.status(404).json({ success: false, message: "Order not found." });
-            
+
 const preparationStatus = String(
   order.inventory_preparation || ""
 ).trim().toLowerCase();
@@ -8953,7 +9015,7 @@ if (!["cod", "paypal"].includes(paymentMethod)) {
   });
 }
 
-      
+
       if (["Cancelled", "Canceled", "Completed", "Delivered"].includes(order.status)) {
         return res.status(400).json({ success: false, message: "Cannot add tracking to a closed order." });
       }
@@ -9895,6 +9957,54 @@ registerGraphicDesignerRoutes({
   app,
   supabase
 });
+
+
+/* ==========================================================
+   JCN PERSONAL FIT STUDIO V2
+   SELECTION PREVIEW
+========================================================== */
+
+require("./backend/routes/jcn-studio-selection-preview.js")({
+  app,
+  supabase
+});
+
+/* ==========================================================
+   JCN PERSONAL FIT STUDIO V2
+   CUSTOMER SESSION VERIFICATION
+========================================================== */
+
+app.get(
+  "/api/customer/studio/session",
+
+  (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+
+    if (
+      process.env.VERCEL_ENV === "preview" ||
+      process.env.VERCEL_TARGET_ENV === "preview"
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Studio sessions are unavailable in this Preview."
+      });
+    }
+
+    return next();
+  },
+
+  verifyCustomerToken,
+
+  (req, res) => {
+    return res.json({
+      success: true,
+      user: {
+        id: req.customer.id
+      }
+    });
+  }
+);
+
 
 
 /* ==========================================================

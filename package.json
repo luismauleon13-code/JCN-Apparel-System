@@ -5,7 +5,7 @@
   "main": "script.js",
   
 "scripts": {
-  "test": "echo \"Error: no test specified\" && exit 1",
+  "test": "node --test",
   "start": "node server.js",
   "build": "node scripts/prepare-public.js"
 },
@@ -26,7 +26,7 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.1.1",
     "node-fetch": "^3.3.2",
-    "nodemailer": "^8.0.10",
+    "nodemailer": "10.6.4",
     "openai": "^7.5.0",
     "otp-generator": "^4.0.1"
   },
