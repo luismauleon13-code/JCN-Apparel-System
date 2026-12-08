@@ -1247,6 +1247,11 @@ a:focus-visible,
   border-color: var(--gold) !important;
 }
 
+.studio-customize-link {
+  grid-column: 1 / -1;
+  text-decoration: none;
+}
+
 .buy-btn {
   background: var(--gold);
   color: #111111;

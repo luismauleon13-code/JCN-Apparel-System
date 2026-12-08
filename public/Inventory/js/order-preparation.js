@@ -21,9 +21,16 @@
    01. CONFIGURATION
 ========================================================= */
 
-const INVENTORY_API = "/api/inventory";
-const SERVER_API = "";
-const STAFF_LOGIN = "../../staff/html/staff-login.html";
+const SERVER_API =
+  ["localhost", "127.0.0.1"].includes(location.hostname) &&
+  location.port === "5500"
+    ? "http://localhost:5000"
+    : "";
+
+const INVENTORY_API = `${SERVER_API}/api/inventory`;
+
+const STAFF_LOGIN =
+  "../../admin/html/admin-login.html";
 
 const PAGE_LIMIT = 10;
 
@@ -2848,6 +2855,7 @@ async function saveJntTracking(event) {
 ========================================================= */
 
 function setupInventoryLogout() {
+
   const logoutBtn =
     document.getElementById("inventoryLogoutBtn");
 
@@ -2873,39 +2881,40 @@ function setupInventoryLogout() {
   }
 
   let previousOverflow = "";
+  let previousFocus = null;
+  let loggingOut = false;
 
 
   /* OPEN LOGOUT MODAL */
 
   function openInventoryLogout() {
 
+    if (loggingOut) return;
+
     if (isInventoryPageBusy()) {
+
       inventoryNotify(
-        "Please finish the current operation before logging out."
+        "Please finish the current operation first."
       );
 
       return;
+
     }
 
-    if (
-      !logoutModal.classList.contains("hidden")
-    ) {
+    if (!logoutModal.classList.contains("hidden")) {
       return;
     }
 
-    previousOverflow =
-      document.body.style.overflow;
+    previousFocus = document.activeElement;
+
+    previousOverflow = document.body.style.overflow;
 
     logoutModal.classList.remove("hidden");
-
-    logoutModal.setAttribute(
-      "aria-hidden",
-      "false"
-    );
 
     document.body.style.overflow = "hidden";
 
     cancelLogout.focus();
+
   }
 
 
@@ -2913,21 +2922,31 @@ function setupInventoryLogout() {
 
   function closeInventoryLogout() {
 
+    if (
+      loggingOut ||
+      logoutModal.classList.contains("hidden")
+    ) {
+      return;
+    }
+
     logoutModal.classList.add("hidden");
 
-    logoutModal.setAttribute(
-      "aria-hidden",
-      "true"
-    );
+    document.body.style.overflow = previousOverflow;
 
-    document.body.style.overflow =
-      previousOverflow;
+    if (previousFocus?.isConnected) {
 
-    logoutBtn.focus();
+      previousFocus.focus();
+
+    } else {
+
+      logoutBtn.focus();
+
+    }
+
   }
 
 
-  /* LOGOUT BUTTON */
+  /* OPEN LOGOUT BUTTON */
 
   logoutBtn.addEventListener(
     "click",
@@ -2955,9 +2974,7 @@ function setupInventoryLogout() {
 
   document.addEventListener("keydown", event => {
 
-    if (
-      logoutModal.classList.contains("hidden")
-    ) {
+    if (logoutModal.classList.contains("hidden")) {
       return;
     }
 
@@ -2966,51 +2983,80 @@ function setupInventoryLogout() {
       event.preventDefault();
 
       closeInventoryLogout();
+
     }
 
     if (event.key === "Tab") {
 
       event.preventDefault();
 
-      if (
-        document.activeElement === confirmLogout
-      ) {
+      if (loggingOut) return;
+
+      if (document.activeElement === confirmLogout) {
+
         cancelLogout.focus();
 
       } else {
+
         confirmLogout.focus();
+
       }
+
     }
+
   });
 
 
-  /* CONFIRM LOGOUT */
+  /* =====================================================
+     CONFIRM LOGOUT WITH AUTOMATIC STAFF PRESENCE
+  ===================================================== */
 
-  confirmLogout.addEventListener("click", () => {
+  confirmLogout.addEventListener("click", async () => {
+
+    if (loggingOut) return;
 
     if (isInventoryPageBusy()) {
+
       inventoryNotify(
         "Please finish the current operation first."
       );
 
       return;
+
     }
+
+    loggingOut = true;
 
     confirmLogout.disabled = true;
 
-    confirmLogout.textContent =
-      "Logging out...";
+    cancelLogout.disabled = true;
 
-    localStorage.removeItem("staffToken");
-
-    localStorage.removeItem("staffUser");
+    confirmLogout.textContent = "Logging out...";
 
     preparationChecklists.clear();
 
-    window.location.replace(STAFF_LOGIN);
-  });
-}
 
+    /* AUTOMATIC STAFF PRESENCE LOGOUT */
+
+    if (window.JCNStaffPresence) {
+
+      await window.JCNStaffPresence.logout(
+        STAFF_LOGIN
+      );
+
+    } else {
+
+      localStorage.removeItem("staffToken");
+
+      localStorage.removeItem("staffUser");
+
+      window.location.replace(STAFF_LOGIN);
+
+    }
+
+  });
+
+}
 
 /* =========================================================
    END OF ORDER PREPARATION JAVASCRIPT

@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const nodemailer = require("nodemailer");
+const { createEmailTransport, assertEmailDelivery } = require("../services/email-policy");
 const otpGenerator = require("otp-generator");
 
 const otpStore = {};
@@ -8,6 +8,10 @@ const otpStore = {};
 router.post("/register", async (req, res) => {
 
   const { fullname, email, password } = req.body;
+
+  try { assertEmailDelivery(); } catch (error) {
+    return res.status(503).json({ success: false, message: error.message });
+  }
 
   // Generate 6-digit OTP
   const otp = otpGenerator.generate(6, {
@@ -21,7 +25,7 @@ router.post("/register", async (req, res) => {
 
   try {
 
-    const transporter = nodemailer.createTransport({
+    const transporter = createEmailTransport({
       service: "gmail",
       auth: {
         user: "YOUR_EMAIL@gmail.com",
