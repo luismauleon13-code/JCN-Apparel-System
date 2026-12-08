@@ -9,6 +9,7 @@
   const money=new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP',maximumFractionDigits:0});
   const length=new Intl.NumberFormat('en-PH',{maximumFractionDigits:2});
   let quote, optionKey, frameKey;
+  const resize=get('jcnDtfResize'), resizeStatus=get('jcnDtfResizeStatus');
 
   function resultForProduct(){
     const product=bridge.selection();
@@ -24,11 +25,13 @@
     const type=dtf.find(printing[side]);
     const area=areaFor(side);
     if(!type)return null;
-    if(area?.safeArea)return printing.version===dtf.version ? area.placements[type.id]?.frame??null : null;
-    return dtf.draftGuide(type);
+    const calibrated=dtf.calibratedPlacement(area,bridge.selection(),type,side);
+    if(calibrated && printing.version===dtf.version)return calibrated;
+    return dtf.draftGuide(type, side);
   }
   function safeGuide(side){
-    return areaFor(side)?.safeArea?.frame??null;
+    const area=areaFor(side),type=dtf.find(design.printing()[side]);
+    return design.printing().version===dtf.version && dtf.calibratedPlacement(area,bridge.selection(),type,side) ? area.safeArea.frame : null;
   }
   function setGuide(node,frame){
     node.hidden=!frame;
@@ -39,7 +42,7 @@
     node.style.height=(frame.bottom-frame.top)+'%';
   }
   function measurements(){
-    return resultForProduct()?.areas.map(area=>area.measurement).filter(Boolean);
+    return resultForProduct()?.areas.filter(area=>area.calibrationStatus!=='preview_only').map(area=>area.measurement).filter(Boolean);
   }
   function setText(element,message){
     if(element.textContent!==message)element.textContent=message;
@@ -50,6 +53,11 @@
     if(panel.hidden)return;
     const side=design.side(), printing=design.printing(), id=printing[side];
     const type=dtf.find(id), frame=guide(side), area=areaFor(side), safe=safeGuide(side);
+    const calibrated=printing.version===dtf.version && Boolean(dtf.calibratedPlacement(area,bridge.selection(),type,side));
+    resize.textContent=calibrated?'Fit selected artwork to print format':'Fit selected artwork to draft guide';
+    resize.disabled=!type || !design.selection().length;
+    resize.dataset.disabledReason=!type?'Choose a DTF format first.':'Select artwork first.';
+    resize.dataset.physical=String(calibrated);
     const ordered=window.JCNStudioPhase1State.snapshot().variants;
     const availability=resultForProduct()?.areas.filter(item=>item.side===side &&
       ordered.some(row=>row.size===item.size && row.color.toLowerCase()===item.color.toLowerCase()))??[];
@@ -78,7 +86,8 @@
     let boxes=[];
     if(frame||safe){
       guideNode.dataset.verified=String(frame?.verified??false);
-      if(canvas)boxes=bridge.layers()[side].map(layer=>bridge.artwork.footprint(canvas,layer,layer.sourcePixels))
+      if(canvas)boxes=bridge.layers()[side].filter(layer=>!layer.hidden && bridge.artwork.transform(layer).opacity>0)
+        .map(layer=>bridge.artwork.footprint(canvas,layer,layer.sourcePixels))
         .filter(Boolean).map(bridge.artwork.axisBounds);
     }
     const outside=Boolean((frame||safe) && boxes.some(box=>!dtf.fits(box,frame??safe)));
@@ -93,7 +102,8 @@
     const fitNotes=[];
     if(printing.version!==dtf.version)fitNotes.push('Reselect this side to use the current DTF rates.');
     if(safe){
-      const {widthIn,heightIn}=area.safeArea;
+      const widthIn=(safe.right-safe.left)/100*area.measurement.widthCm/2.54;
+      const heightIn=(safe.bottom-safe.top)/100*area.measurement.heightCm/2.54;
       fitNotes.push(`Calibrated for ${area.size} / ${area.color} · Safe area ${length.format(widthIn)}″ W × ${length.format(heightIn)}″ H.`);
       if(frame?.verified)fitNotes.push(area.placements[type.id].location+'.');
       else if(type)fitNotes.push('This format has no approved placement for the previewed variant.');
@@ -101,9 +111,10 @@
         const extent=(max,min,ratio)=>(Math.max(...boxes.map(box=>box[max]))-Math.min(...boxes.map(box=>box[min])))*ratio;
         const width=extent('right','left',widthIn/(safe.right-safe.left));
         const height=extent('bottom','top',heightIn/(safe.bottom-safe.top));
-        fitNotes.push(`Artwork preview ${length.format(width)}″ W × ${length.format(height)}″ H.`);
+        fitNotes.push(`All visible artwork bounds: ${length.format(width)}″ W × ${length.format(height)}″ H.`);
       }
     }else fitNotes.push(type?type.location+' · Calibration Pending. Draft guide.':'Calibration Pending · Verify the garment chart with JCN staff.');
+    fitNotes.push('Prices are reference amounts, pending final server quotation. Dimensions describe the format boundary, not a stretched image.');
     if(area?.calibrationStatus==='preview_only')fitNotes.push('Local garment preview only.');
     const blocked=type && availability.find(row=>row.availableTypeIds && !row.availableTypeIds.includes(type.id));
     setText(get('jcnDtfFit'),fitNotes.join(' '));
@@ -117,7 +128,29 @@
     }
   }
 
-  typeSelect.addEventListener('change',()=>design.setPrintType(typeSelect.value||null));
+  function resizeSelected(){
+    render();
+    const side=design.side(), frame=guide(side), physical=resize.dataset.physical==='true';
+    const selection=design.selection();
+    const layers=bridge.layers()[side];
+    const items=selection.map(selected=>{
+      const layer=layers.find(item=>item.id===selected.id);
+      const footprint=layer && bridge.artwork.footprint(canvas,layer,layer.sourcePixels);
+      return {layer,box:footprint && bridge.artwork.axisBounds(footprint)};
+    });
+    const result=dtf.fitArtwork(items,frame,{physical});
+    if(result.reason){resizeStatus.textContent=result.reason;return;}
+    if(selection.length>1 && !window.confirm(`Resize all ${selection.length} selected layers as one print group?`))return;
+    if(design.applyPrintTransforms(result.transforms))resizeStatus.textContent=physical
+      ? 'Selected artwork fitted proportionally inside the calibrated format. Actual artwork may be smaller than its bounding area. Production checks still apply.'
+      : 'Draft preview resized only. Physical inches and DPI remain unverified until garment calibration is available.';
+  }
+  resize.addEventListener('click',resizeSelected);
+  typeSelect.addEventListener('change',()=>{
+    design.setPrintType(typeSelect.value||null);
+    resizeStatus.textContent='';
+    if(typeSelect.value && design.selection().length)resizeSelected();
+  });
   window.addEventListener('jcn:studio-price-result',event=>{quote=event.detail;render();});
   for(const event of ['jcn:studio3d-step','jcn:studio3d-layers','jcn:studio3d-selection','jcn:studio3d-print-type','jcn:studio-draft-presentation']){
     window.addEventListener(event,render);

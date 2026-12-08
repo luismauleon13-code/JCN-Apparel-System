@@ -9943,17 +9943,46 @@ registerGraphicDesignerRoutes({
   notificationService
 });
 
-// =========================================================
- // JCN CUSTOM ORDER ROUTES
- // =========================================================
 
- require("./backend/routes/jcn-custom-order.js")({
-   app,
-   supabase,
-   verifyCustomerToken
- });
+/* =========================================================
+   JCN CUSTOM ORDER ROUTES
+   Existing legacy customization
+========================================================= */
 
- require("./backend/routes/jcn-studio-catalog.js")({
+require("./backend/routes/jcn-custom-order.js")({
+  app,
+  supabase,
+  verifyCustomerToken
+});
+
+
+/* =========================================================
+   JCN PERSONAL FIT STUDIO V2
+   SERVER-SIDE QUOTATION API
+
+   - Customer authentication required
+   - Multi-variant pricing validation
+   - DTF quotation validation
+   - No order creation
+   - No payment processing
+========================================================= */
+
+const registerJCNStudioV2Quote = require(
+  "./backend/routes/jcn-studio-v2-order.js"
+);
+
+registerJCNStudioV2Quote({
+  app,
+  supabase,
+  verifyCustomerToken
+});
+
+
+/* =========================================================
+   JCN STUDIO PRODUCT CATALOG
+========================================================= */
+
+require("./backend/routes/jcn-studio-catalog.js")({
   app,
   supabase
 });

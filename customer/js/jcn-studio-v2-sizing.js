@@ -21,7 +21,21 @@
     return {size:match.size, available:match.qty>0, widthCm:match.width*cmPerInch, targetCm,
       method:shirtWidth>0?'flat width':'chest and fit preference', ...(withLength ? {lengthCm:match.length*cmPerInch} : {})};
   }
-  const sizing = Object.freeze({estimate});
+  // A future calibrated provider must supply an actual circumference, not pose spans.
+  // This is a sizing input contract, never a checkout or measurement authorization.
+  function estimateScan(chart, evidence, {productId, scanId, preference, now = Date.now()} = {}) {
+    if (!evidence) return {reason:'calibration'};
+    if (evidence.productId !== productId || !scanId || evidence.scanId !== scanId ||
+        !Number.isFinite(evidence.expiresAt) || evidence.expiresAt <= now) return {reason:'stale'};
+    if (evidence.calibration?.status !== 'verified' || typeof evidence.calibration.source !== 'string' || !evidence.calibration.source.trim() ||
+        evidence.measurement?.status !== 'verified' || evidence.measurement.kind !== 'chest-circumference' ||
+        evidence.measurement.unit !== 'cm' || typeof evidence.measurement.source !== 'string' || !evidence.measurement.source.trim() ||
+        !Number.isFinite(evidence.measurement.value) || evidence.measurement.value < 50 || evidence.measurement.value > 180) {
+      return {reason:'measurement-evidence'};
+    }
+    return estimate(chart, {chest:evidence.measurement.value}, preference);
+  }
+  const sizing = Object.freeze({estimate, estimateScan});
   if (typeof module==='object' && module.exports) module.exports=sizing;
   else window.JCNStudioSizing=sizing;
 })();

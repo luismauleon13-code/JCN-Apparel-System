@@ -28,10 +28,14 @@
   <script defer src="../js/jcn-studio-v2-editor.js"></script>
   <script defer src="../js/jcn-studio-v3-experience.js"></script>
   <script defer src="../js/jcn-studio-v2-drafts.js"></script>
+  <script defer src="../js/jcn-studio-v2-cart-contract.js"></script>
+  <script defer src="../js/jcn-studio-v2-guidance.js"></script>
   <script defer src="../js/jcn-studio-v2-tools.js"></script>
   <script defer src="../js/jcn-studio-v2-dtf-editor.js"></script>
   <script type="module" src="../js/jcn-bodyfit-camera.js"></script>
   <script type="module" src="../js/jcn-studio-v2-3d-viewer.js"></script>
+  <script defer src="../js/jcn-studio-v2-cart-contract.js"></script>
+  <script defer src="../js/jcn-studio-v2-quote-review.js"></script>
 </head>
 <body class="nav-collapsed">
   <!-- Phase 1 development preview only. Original customization and production routes remain unchanged. -->
@@ -162,6 +166,8 @@
             <div class="jcn-dtf-readout">
               <p id="jcnDtfFormat"></p>
               <p id="jcnDtfFit"></p>
+              <button type="button" id="jcnDtfResize" class="secondary-btn" disabled>Fit selected artwork to draft guide</button>
+              <p id="jcnDtfResizeStatus" role="status"></p>
             </div>
           </section>
           <div class="jcn-design-surface">
@@ -282,7 +288,8 @@
         <div class="summary-section jcn-review-fit" hidden><h3>BodyFit</h3><p id="jcnReviewFit"></p></div>
         <div class="summary-section order-details-section"><h3>Variants &amp; quantities</h3><div id="jcnV2RightVariants" class="jcn-v2-right-variants" aria-live="polite"></div><div class="qty-row"><span>Total pieces</span><strong id="jcnV2SummaryPieces">0</strong><div class="qty-stepper"><button id="decreaseQty" type="button" aria-label="Decrease quantity">−</button><input type="number" id="orderQty" value="1" min="1" max="99" step="1" aria-label="Quantity"><button id="increaseQty" type="button" aria-label="Increase quantity">+</button></div></div><div class="detail-price-row"><span>Garment-only unit base</span><strong id="itemPrice">₱299.00</strong></div><div class="detail-price-row"><span>Printing charges</span><strong>Quoted separately</strong></div><div class="detail-price-row"><span>Quantity</span><strong id="qtySummary">×1</strong></div></div>
         <div class="summary-section totals"><h3>Garment price preview</h3><div><span>Garment-only subtotal</span><strong id="garmentSubtotal">₱299.00</strong></div><div class="grand-total"><strong>Final price</strong><b id="totalPrice">Pending</b></div><small>Printing fees are quoted separately. No stock is reserved.</small></div>
-        <div class="summary-actions"><button class="primary-btn" id="reviewButton" disabled>Checkout unavailable</button></div>
+        <div class="summary-actions"><button class="primary-btn" id="reviewButton" disabled>Add to Cart — unavailable</button></div>
+        <p class="muted" id="jcnCartUnavailable">Final customization pricing and artwork approval are not available yet. Save your design on this device to continue later.</p>
       </aside>
     </main>
   </div>
@@ -313,7 +320,7 @@
                 </ol>
                 <p id="bodyFitPrivacy" class="muted">Select Start scan and allow camera access to begin. Video stays in this tab. Audio is off.</p>
                 <p id="bodyFitPosition">Set the camera upright and level. Face it in even light and frame the top of your head through your hips.</p>
-                <p id="bodyFitScanStatus" class="jcn-scan-status" role="status" aria-live="polite">BodyFit captures after a five-second hold.</p>
+                <p id="bodyFitScanStatus" class="jcn-scan-status" role="status" aria-live="polite">BodyFit captures after a three-second hold, once your pose is stable.</p>
                 <div class="jcn-scan-actions">
                   <button type="button" id="bodyFitStart" class="manual-save">Start scan</button>
                   <button type="button" id="bodyFitCancel" class="secondary-btn" hidden>Stop camera</button>
@@ -323,7 +330,7 @@
                 </div>
               </div>
               <section id="bodyFitResults" class="jcn-scan-results" aria-labelledby="bodyFitResultsTitle" hidden>
-                <h3 id="bodyFitResultsTitle">Review your scan</h3>
+                <h3 id="bodyFitResultsTitle">Review your scan — BodyFit scan completed</h3>
                 <p id="bodyFitPairStatus" class="jcn-scan-pair-status"></p>
                 <dl class="jcn-scan-measures">
                   <div><dt>Shoulder landmark span</dt><dd id="bodyFitShoulderRatio"></dd></div>
@@ -331,7 +338,7 @@
                   <div><dt>Hip landmark span</dt><dd id="bodyFitHipRatio"></dd></div>
                 </dl>
                 <p class="muted">The camera compares projected proportions. For sizing, enter your measured chest circumference or the flat width of a similar garment.</p>
-                <button type="button" id="bodyFitAccept" class="manual-save jcn-scan-accept" hidden>Accept scan and check size</button>
+                <button type="button" id="bodyFitAccept" class="manual-save jcn-scan-accept" hidden>Check size recommendation</button>
                 <details id="bodyFitScale" hidden>
                   <summary>Estimate lengths with your height</summary>
                   <p class="muted">Align the lines with the top of your head and the floor at your heels on the front capture.</p>

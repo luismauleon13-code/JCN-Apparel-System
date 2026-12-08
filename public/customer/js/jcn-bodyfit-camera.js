@@ -155,7 +155,8 @@ function initializeCamera() {
     scaleStatus.textContent = '';
   }
 
-  function reset(message = 'BodyFit captures after a five-second hold.') {
+  function reset(message = 'BodyFit captures after a three-second hold, once your pose is stable.') {
+    window.JCNStudioBodyFit?.clearScan();
     release();
     clearFront();
     side = null;
@@ -254,22 +255,43 @@ function initializeCamera() {
       : 'Torso proportions differ between views. Retake a view in the same position or continue with manual measurements.';
     sync();
     say('Front and side captured. Camera off.');
+    window.JCNStudioBodyFit?.reviewScan({front, side, comparison});
   }
 
-  function keepFront(sample, now) {
-    if (!front) return true;
-    const uncertain = now - lastTrackedAt > 2000 || (sample.track && !measure.sameFraming(front.track, sample.track));
-    if (sample.reason === 'multiple' || uncertain) {
-      clearFront();
-      hold = null;
-      sync();
-      showCountdown(null);
-      say(sample.reason === 'multiple' ? quality.multiple : 'Tracking was lost. Face the camera to capture the front again.');
-      return false;
-    }
-    if (sample.track) lastTrackedAt = now;
+
+/* =========================================================
+   BODYFIT — FRONT TO SIDE TRANSITION FIX
+  ========================================================= */
+
+function keepFront(sample, now) {
+  const continuity = measure.continuity(front, sample, now, lastTrackedAt);
+  if (!continuity.keep) {
+    clearFront();
+    side = null;
+    comparison = null;
+    hold = null;
+
+    sync();
+    showCountdown(null);
+
+    say(
+      continuity.reason === 'multiple' ? 'More than one person was detected. Scan again with one person visible.'
+        : 'Tracking changed or was lost. Capture the front again in the same position.'
+    );
+
+    return false;
+  }
+
+  lastTrackedAt = continuity.trackedAt;
+  if (!sample.ok) {
+    hold = null;
+    showCountdown(null);
+    view.dataset.quality = "aligning";
     return true;
   }
+  return true;
+}
+
 
   function tick(now) {
     if (phase !== 'scanning') return;
@@ -383,6 +405,7 @@ function initializeCamera() {
     start.focus();
   });
   retakeSide.addEventListener('click', () => {
+    window.JCNStudioBodyFit?.clearScan();
     release();
     side = null;
     comparison = null;
@@ -396,11 +419,20 @@ function initializeCamera() {
     $('fitShirtWidth').focus();
   }
   manual.addEventListener('click', openManual);
-  accept.addEventListener('click', () => {
-    if (phase !== 'complete' || !comparison?.agrees) return;
-    openManual();
-    acceptedNotice.hidden = false;
-  });
+/* =========================================================
+   BODYFIT 3.0 — ACCEPT SCAN AND CHECK SIZE
+========================================================= */
+accept.addEventListener('click', () => {
+  if (phase !== 'complete' || !comparison?.agrees) {
+    say(
+      'Complete both front and side captures before checking your size.'
+    );
+    return;
+  }
+
+  window.JCNStudioBodyFit?.reviewScan({front, side, comparison});
+});
+
   dialog.addEventListener('click', event => {
     const method = event.target.closest('[data-fit-method]')?.dataset.fitMethod;
     if (method === 'manual') reset();

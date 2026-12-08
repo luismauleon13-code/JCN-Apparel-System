@@ -1,6 +1,52 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const artwork = require('../customer/js/jcn-studio-v2-artwork.js');
+const dtf = require('../customer/js/jcn-studio-v2-dtf.js');
+
+test('DTF resizes rotated text and images proportionally within a format without changing the canvas',()=>{
+  const {canvas,context}=createCanvas(512,{width:80,actualBoundingBoxAscent:30});
+  const frame={left:30,right:70,top:30,bottom:70,verified:true};
+  for(const item of [{kind:'text',text:'JCN'}, {kind:'image',sourcePixels:{width:800,height:400}}]){
+    const layer={id:1,x:50,y:50,scale:100,rotate:25,...item};
+    const before=artwork.footprint(context,layer,layer.sourcePixels);
+    const fitted=dtf.fitArtwork([{layer,box:artwork.axisBounds(before)}],frame);
+    assert.ok(fitted.transforms);
+    const after=artwork.footprint(context,{...layer,...fitted.transforms[0]},layer.sourcePixels);
+    assert.ok(dtf.fits(artwork.axisBounds(after),frame));
+    assert.ok(Math.abs(before.width/before.height-after.width/after.height)<1e-9);
+    assert.equal(canvas.width,512);assert.equal(canvas.height,512);
+    assert.equal(layer.scale,100);
+  }
+});
+test('DTF rejects unsupported physical scaling and locked artwork; draft resizing stays explicitly relative',()=>{
+  const layer={id:1,x:50,y:50,scale:100};
+  const item={layer,box:{left:40,right:60,top:40,bottom:60}};
+  const frame={left:30,right:70,top:30,bottom:70,verified:false};
+  assert.ok(dtf.fitArtwork([item],frame).reason);
+  assert.equal(dtf.fitArtwork([item],frame,{physical:false}).physical,false);
+  assert.ok(dtf.fitArtwork([{...item,layer:{...layer,locked:true}}],frame,{physical:false}).reason);
+  assert.ok(dtf.fitArtwork([item],{...frame,left:-1},{physical:false}).reason);
+});
+test('DTF group geometry stays proportional and moves only enough to fit the chosen zone',()=>{
+  const items=[{layer:{id:1,x:20,y:30,scale:100},box:{left:15,right:25,top:25,bottom:35}},
+    {layer:{id:2,x:40,y:30,scale:100},box:{left:35,right:45,top:25,bottom:35}}];
+  const result=dtf.fitArtwork(items,{left:25,right:70,top:25,bottom:70,verified:true});
+  assert.equal(result.transforms.length,2);
+  assert.equal(result.transforms[0].scale,150);
+  assert.equal(result.transforms[1].x-result.transforms[0].x,30);
+});
+test('physical DTF mapping requires matching product variant chart evidence and format dimensions',()=>{
+  const product={id:'tee',modelId:'regular',model:{chart:'front-v1'},size:'M',color:'Black'};
+  const type=dtf.find('pocket-3');
+  const area={measurement:{status:'verified',source:'Synthetic measurement',productId:'tee',modelId:'regular',chart:'front-v1',side:'front',
+    sizes:['M'],colors:['Black'],widthCm:25.4,heightCm:25.4},safeArea:{frame:{left:0,right:100,top:0,bottom:100}},
+    placements:{'pocket-3':{frame:{left:35,right:65,top:35,bottom:65,verified:true}}}};
+  assert.ok(dtf.calibratedPlacement(area,product,type,'front'));
+  assert.equal(dtf.calibratedPlacement(area,{...product,size:'S'},type,'front'),null);
+  assert.equal(dtf.calibratedPlacement(area,product,dtf.find('a4'),'front'),null);
+  assert.equal(dtf.calibratedPlacement({...area,calibrationStatus:'preview_only'},product,type,'front'),null);
+  assert.equal(dtf.calibratedPlacement({...area,measurement:{...area.measurement,widthCm:30}},product,type,'front'),null);
+});
 
 function createCanvas(width, metrics) {
   const calls = [];

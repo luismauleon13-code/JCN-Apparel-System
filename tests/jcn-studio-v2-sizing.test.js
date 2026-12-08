@@ -1,6 +1,31 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {estimate}=require('../customer/js/jcn-studio-v2-sizing');
+const {estimateScan}=require('../customer/js/jcn-studio-v2-sizing');
+const scanOptions={productId:'fixture-tee',scanId:'scan-1',preference:'Regular',now:100};
+const scanEvidence={productId:'fixture-tee',scanId:'scan-1',expiresAt:200,
+  calibration:{status:'verified',source:'Synthetic physical calibration'},
+  measurement:{status:'verified',source:'Synthetic circumference measurement',kind:'chest-circumference',unit:'cm',value:96}};
+
+test('scan sizing needs physical evidence and never converts projected spans or height into a size',()=>{
+  assert.equal(estimateScan([],null,scanOptions).reason,'calibration');
+  for(const measurement of [{shoulderCm:40,torsoCm:50},{...scanEvidence.measurement,kind:'shoulder-span'},
+    {...scanEvidence.measurement,value:NaN},{...scanEvidence.measurement,source:4}]){
+    assert.equal(estimateScan([],{...scanEvidence,measurement},scanOptions).reason,'measurement-evidence');
+  }
+});
+test('calibrated scan sizing uses the selected chart and fit preference, including stock and chart failures',()=>{
+  const chart=[{size:'S',width:19,qty:2},{size:'M',width:21,qty:3}];
+  assert.equal(estimateScan(chart,scanEvidence,scanOptions).size,'M');
+  assert.equal(estimateScan([{size:'L',width:21,qty:0}],scanEvidence,scanOptions).available,false);
+  assert.equal(estimateScan([],scanEvidence,scanOptions).reason,'chart');
+  assert.equal(estimateScan(chart,{...scanEvidence,measurement:{...scanEvidence.measurement,value:180}},scanOptions).reason,'range');
+});
+test('expired evidence and evidence for a different product or scan cannot be applied',()=>{
+  for(const patch of [{productId:'other'},{scanId:'other'},{expiresAt:100}]){
+    assert.equal(estimateScan([],{...scanEvidence,...patch},scanOptions).reason,'stale');
+  }
+});
 
 test('manual sizing compares rounded centimeter input with selected product widths in inches',()=>{
   const chart=[{size:'M',width:23,qty:4},{size:'S',width:22,qty:2}];

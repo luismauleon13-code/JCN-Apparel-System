@@ -165,13 +165,22 @@
     $('jcnV2Count').textContent=all()+' pcs';
     $('jcnV2Sum').textContent=subtotalText(p);
     $('jcnV2PriceLabel').textContent=state.validated?'Garment subtotal':'Garment estimate';
-    $('jcnV2Add').disabled=!p;
+    refreshAdd(p);
     $('jcnV2Check').disabled=!p||!state.items.length||state.checking;
+    $('jcnV2Check').dataset.disabledReason=state.checking?'Checking garment stock and price…':'You need to add a variant first.';
     $('nextToDesign').disabled=!p||!state.items.length||!state.validated;
+    $('nextToDesign').dataset.disabledReason='Validate your garment selection first.';
     document.body.dataset.jcnShirtValidated=String(Boolean(state.validated && state.items.length && p));
     $('nextToDesign').title=state.validated?'Continue to Design':'Add variants and validate selection before continuing';
     refreshSummary();
     renderRightVariants();
+  }
+  function refreshAdd(p){
+    const size=$('shirtSize').value,color=$('shirtColor').value;
+    const reason=!p || !sizes(p).some(row=>row.size===size) || !colors(p).includes(color)
+      ? 'Choose your size and color first.' : '';
+    $('jcnV2Add').disabled=Boolean(reason);
+    $('jcnV2Add').dataset.disabledReason=reason;
   }
   function renderRightVariants(){
     const summary=$('jcnV2RightVariants');
@@ -264,6 +273,7 @@
       if(p)say(cleared?'Previous variants cleared. Choose sizes and colors for the new apparel.':'Choose a size and color, then add pieces.');
     }
     renderQuickOptions(p);
+    refreshAdd(p);
     if(renderedProduct===p){
       refreshSummary();
       return;
@@ -337,7 +347,8 @@
   }
   $('jcnV2Check').addEventListener('click',checkSelection);
   $('reviewButton').disabled=true;
-  $('reviewButton').textContent='Checkout unavailable';
+  $('reviewButton').textContent='Add to Cart — unavailable';
+  $('reviewButton').dataset.disabledReason='Final customization pricing and approval are not available yet.';
   $('reviewButton').title='Studio checkout requires an approved print quote and the exact approved proof.';
   window.addEventListener('jcn:studio3d-selection',sync);
   // Prevent the old one-size quantity control from overwriting a multi-variant summary.

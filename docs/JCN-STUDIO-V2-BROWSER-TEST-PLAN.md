@@ -1,10 +1,36 @@
 # JCN Studio V2 local browser test plan
 
-**Ready for local static smoke and fixture-backed browser testing.** The isolated integration is on `feature/personal-fit-studio-v2-main-integration` at `85e27fa174114f9c105bf0841f32001ad56d3576`. Browser interactions remain to be tested.
+## Current integration acceptance — 8 December 2026
+
+Use the source-owned launcher from the repository root:
+
+```powershell
+node scripts/studio-browser-fixture.js fixture
+```
+
+Default URL: `http://127.0.0.1:5082/customer/html/jcn-customize-v2-phase1.html`.
+If another listener owns that port, leave it intact and use `node scripts/studio-browser-fixture.js fixture 5083`, with port 5083 in the URL. Stop only your fixture with Ctrl+C. The launcher has no real database, customer session, commerce, email or payment routes.
+
+The latest run passed **116/116 automated tests** and the build. HTTP-only checks passed on the new launcher at 5083; that listener was stopped. **Browser interactions were not executed:** this session exposed no Chrome or in-app browser. The checklists below are pending acceptance, not pass claims.
+
+1. At 1440 × 900 and 390 × 844, select both synthetic garments, add size/color/quantity variants, validate, and try a size-stock overage across colors.
+2. Before adding variants, hover/focus/tap Validate and Continue wrappers. Confirm a compact reason appears, stays in the viewport, disappears with Escape/scroll, and does not intercept clicks after validation enables the action. Check disabled Save without a garment and held Add to Cart on Review. No permanent guide should appear.
+3. Complete Front → Side captures: 800 ms stabilization followed by a three-second countdown per view. Turning in place and brief instability retain Front; multiple people, major framing changes or sustained tracking loss require Front again. Test denial, cancel, retake and camera release.
+4. After an ordinary camera scan, expect **Size recommendation unavailable** inside **Review your scan**, explaining missing physical calibration/circumference. Manual sizing must remain optional. Do not inject synthetic evidence and describe it as a real measurement. Verified-evidence sizing and picker application are covered by synthetic controller tests; a real provider is not connected.
+5. Optionally use manual flat width/chest input. Confirm the estimate uses the selected synthetic chart, and Use Recommended Size reloads the chart and checks live stock before updating the picker. Product/stock/chart changes must not apply a stale result.
+6. Add text and a disposable PNG/JPEG on Front and Back. Change DTF formats with one selected layer: only that layer changes. Expect **draft-guide** wording, not verified inches. Check position, rotation, preserved proportions, bounds, shared 2D/3D placement, undo and redo. Select a group and cancel/accept its resize confirmation; unrelated layers must stay fixed. Scale-limit errors must be explicit.
+7. Save Draft and confirm **Design saved successfully. Saved on this device.** Reload the same origin, open My Designs, and Continue Editing. Compare product/variants, fit preference, print settings, images, transforms, visibility and front/back layers. Confirm renewed stock/pricing validation. Save a garment-only selection and verify it appears in My Designs.
+8. In a disposable browser profile, exercise unavailable IndexedDB/quota failure and verify an error with no success toast. Automated tests simulate quota and controller recovery; real browser storage failure remains a separate check. Do not clear the user's regular browser data.
+9. Review must show the actual variants/artwork while Add to Cart remains disabled with its pricing/approval explanation. No cart, order, payment, asset upload or email request may be made.
+10. Inspect Console and Network, verify local resources and MediaPipe assets, and record whether pinned external Three.js modules and WebGL load. Test keyboard focus, mobile scrolling, long text, dialog controls and light preview-surface contrast.
+
+See [the integration report](JCN-STUDIO-V2-INTEGRATION-REPORT.md) for the file audit, data contracts and production blockers. The original standalone launcher description below remains useful for static mode; the script above is the maintained launcher.
+
+**Ready for local static smoke and fixture-backed browser testing.** The isolated integration is on `feature/manual-studio-v2-integration` (current local working tree). Browser interactions remain to be tested.
 
 | Item | Location |
 | --- | --- |
-| Isolated workspace | `C:\Users\Adrian\JCN-Integration-D5.25\studio-d5.28\working-copy\jcn-studio-v2-main-integration` |
+| Isolated workspace | `C:\Users\user\OneDrive\Desktop\JCN Clothing system\JCN-Apparel-System` |
 | Canonical entry | `customer/html/jcn-customize-v2-phase1.html` |
 | Generated entry | `public/customer/html/jcn-customize-v2-phase1.html` |
 | Desktop and mobile emulation | `http://127.0.0.1:5082/customer/html/jcn-customize-v2-phase1.html` |
@@ -18,7 +44,7 @@ The canonical and generated entries match. Serve the generated `public` assets o
 | Mode | What to verify |
 | --- | --- |
 | Static | Studio shell, desktop/mobile layout, local CSS and JS, catalog-unavailable feedback, disabled stage progression, and the empty guest My Designs dialog. Garment selection is required to open BodyFit or proceed to Design. |
-| Fixture | Catalog and variant selection, stock validation, Design and Review, 2D artwork, guest IndexedDB save and recovery, DTF placement guides, and BodyFit camera/manual UI. The fixtures supply sizes and stock with missing physical measurements, so the expected sizing fallback is manual selection. |
+| Fixture | Catalog and variant selection, stock validation, Design and Review, 2D artwork, guest IndexedDB save and recovery, DTF placement guides, and BodyFit camera/manual UI. The fixtures supply synthetic garment widths in inches for manual chart comparison. They provide no calibrated camera circumference or verified print-zone measurements, so automatic camera sizing and physical DTF output remain unavailable. |
 | Fixture with WebGL and the pinned Three.js modules | Split View, actual garment and avatar rendering, shared front/back artwork state, and direct 3D manipulation. Both garment GLBs, the avatar, outline images, and the MediaPipe JavaScript/WASM/pose model are present locally. |
 
 The integrated page imports Three.js `0.169.0` from `cdn.jsdelivr.net`. The catalog and selection fixture needs no internet connection. A fully disconnected browser needs those exact modules available through a verified cache or local browser interception to exercise 3D. Otherwise record 3D as **NOT TESTED** and continue with Full 2D. To test WebGL fallback specifically, allow the modules to load and use a browser context with WebGL unavailable. A missing CDN module exercises a different failure path.
@@ -30,7 +56,7 @@ Run this in PowerShell with a fresh browser profile. Use `static` first, stop wi
 The browser fixture uses the existing in-memory mock method from the catalog and selection tests with the two registry-approved model bindings. The launcher loads no `.env`, provider client, or `server.js`. It serves only the Studio entry and its asset directories with two optional mock API routes. Other app pages and APIs return 404. External fetches and form submissions are blocked by the fixture response policy. The pinned CDN module imports remain available when the browser has access. No login, payment, order, cloud draft, or production export handler is exposed.
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\Adrian\JCN-Integration-D5.25\studio-d5.28\working-copy\jcn-studio-v2-main-integration'
+Set-Location -LiteralPath 'C:\Users\user\OneDrive\Desktop\JCN Clothing system\JCN-Apparel-System'
 $studioBrowserMode = 'static' # Change to 'fixture' to load the two synthetic garments.
 @'
 const http = require('node:http');
@@ -59,7 +85,25 @@ if (mode === 'fixture') {
   ];
   const products = models.map(([id, , cut, price]) => ({
     id, title: `Fixture ${cut}`, price, category: 'T-Shirt', is_customizable: true,
-    sizes: [{size:'S', qty:2}, {size:'M', qty:3}], colors: ['Black', 'White']
+
+sizes: [
+  {
+    size: 'S',
+    qty: 2,
+    width: 19,
+    length: 27,
+    sleeve: 8
+  },
+  {
+    size: 'M',
+    qty: 3,
+    width: 21,
+    length: 28,
+    sleeve: 8.5
+  }
+],
+colors: ['Black', 'White']
+
   }));
   const app = {
     get: (url, handler) => routes.set(`GET ${url}`, handler),
@@ -136,7 +180,7 @@ Fixture API checks are `GET http://127.0.0.1:5082/api/customer/studio/catalog` a
 2. **Garments and sizes.** Start fixture mode. Open each product URL, add a size/color variant, and click **Validate Garment Selection**. Check a valid shared-stock total, the over-stock case, and variant edits invalidating prior validation. **Continue to Design** should become available after successful validation.
 3. **Desktop at 1440 × 900.** Check Split View, Full 2D, Full 3D, and On avatar. With a disposable image and text, move, resize, and rotate artwork on the front and back. Check layer order, print guides, undo/redo, and shared placement across views. Confirm Review keeps checkout and production export held and shows quotation/calibration limits.
 4. **Mobile emulation at 390 × 844 and landscape.** Use the same fixture URL in DevTools device mode. Switch between 2D editor, 3D garment, and Avatar preview. Check drag handles, touch selection, scrolling, and panel overlap. Emulation covers layout and pointer events. Real-phone camera and touch hardware remain separate checks.
-5. **BodyFit and drafts.** With a fixture garment selected, test camera denial and manual sizing. On the desktop, verify camera capture requires **Start Scan**, uses head-to-hip front and side steps, waits five seconds after a stable pose, and releases the camera when canceled or closed. Save a guest design, reload on the same origin, and reopen it from **My Designs**. Use a dedicated browser profile and disposable artwork for all storage checks.
+5. **BodyFit and drafts.** With a fixture garment selected, test camera denial and manual sizing. On the desktop, verify camera capture requires **Start Scan**, uses head-to-hip front and side steps, waits three seconds after a stable pose, and releases the camera when canceled or closed. Save a guest design, reload on the same origin, and reopen it from **My Designs**. Use a dedicated browser profile and disposable artwork for all storage checks.
 
 Loopback provides the secure browser context needed for local camera permission. This plan keeps the listener on the workstation. The direct URL on a phone points to the phone's own loopback. Physical-device access and independent measurement accuracy remain unverified. No missing required local Studio assets were found in preparation.
 

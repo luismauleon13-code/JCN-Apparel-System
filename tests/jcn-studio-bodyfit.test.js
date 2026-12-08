@@ -1,6 +1,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const bodyFit = require('../customer/js/jcn-bodyfit-measurements');
+test('front capture survives a turn and brief occlusion, but not lost continuity or a second person',()=>{
+  const front={track:{x:0,y:0.7,height:0.3,aspect:1.33}};
+  assert.equal(bodyFit.continuity(front,{ok:false,reason:'side',track:{...front.track}},2000,0).keep,true);
+  assert.equal(bodyFit.continuity(front,{ok:false,reason:'visibility'},1000,0).keep,true);
+  assert.equal(bodyFit.continuity(front,{ok:false,reason:'missing'},3501,0).keep,false);
+  assert.equal(bodyFit.continuity(front,{ok:true,track:{...front.track,x:0.4}},1000,0).keep,false);
+  assert.equal(bodyFit.continuity(front,{reason:'multiple'},1,0).keep,false);
+});
+test('multiple people remain blocked even when lighting is poor',()=>{
+  assert.equal(bodyFit.assess([[],[]],640,480,'front','dark').reason,'multiple');
+});
 
 function pose(side = false) {
   const points = Array(33);
@@ -141,21 +152,46 @@ test('BodyFit holds capture for representative underexposed and overexposed fram
   assert.equal(bodyFit.assess([pose()], 640, 480, 'front', 'dark').reason, 'dark');
 });
 
-test('BodyFit requires five continuous seconds after either head-to-hip view settles', () => {
-  for (const view of ['front', 'side']) verifyCountdown(assessUpper(upperBody(view === 'side'), view));
+
+test('BodyFit requires three continuous seconds after either head-to-hip view settles', () => {
+  for (const view of ['front', 'side']) {
+    verifyCountdown(
+      assessUpper(upperBody(view === 'side'), view)
+    );
+  }
+
   verifyCountdown(assess(pose()));
 });
 
 function verifyCountdown(sample) {
   let progress = bodyFit.advanceCapture(null, sample, 0);
-  for (let now = 200; now <= 5800; now += 200) {
+
+  // 800ms stabilization + 3000ms continuous hold.
+  for (let now = 200; now <= 3800; now += 200) {
     progress = bodyFit.advanceCapture(progress.hold, sample, now);
-    if (now === 600) assert.equal(progress.seconds, null);
-    if (now === 800) assert.equal(progress.seconds, 5);
-    if (now === 5600) assert.equal(progress.seconds, 1);
-    assert.equal(progress.captured, now === 5800);
+
+    if (now === 600) {
+      assert.equal(progress.seconds, null);
+    }
+
+    if (now === 800) {
+      assert.equal(progress.seconds, 3);
+    }
+
+    if (now === 2800) {
+      assert.equal(progress.seconds, 1);
+    }
+
+    // Capture must not complete early.
+    // It becomes valid at 3800ms.
+    assert.equal(
+      progress.captured,
+      now === 3800,
+      `Incorrect capture state at ${now}ms`
+    );
   }
 }
+
 
 test('BodyFit restarts its hold after motion, a missing frame or degraded quality', () => {
   const sample = assess(pose());

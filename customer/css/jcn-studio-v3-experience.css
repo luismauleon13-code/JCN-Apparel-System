@@ -1,18 +1,32 @@
 /* Studio chrome, artwork workspace, and garment presentation. */
+.jcn-action-help { display: contents; }
+.jcn-action-help[data-disabled="true"] { display: inline-grid; min-width: 0; position: relative; }
+.jcn-action-help[hidden] { display: none; }
+.jcn-action-help[data-disabled="true"] > button { pointer-events: none; }
+.jcn-action-help:focus-visible { outline: 2px solid #f4c542; outline-offset: 3px; border-radius: 6px; }
+.jcn-action-tip {
+  position: fixed; z-index: 10000; box-sizing: border-box; max-width: min(290px, calc(100vw - 16px));
+  padding: 9px 12px; background: #1b1b1b; border: 1px solid #666; border-radius: 8px;
+  color: #fff; font: 14px/1.45 "Segoe UI", sans-serif; pointer-events: none;
+}
+.jcn-action-tip[hidden] { display: none; }
+.summary-actions .jcn-action-help, .jcn-v2-selection > .jcn-action-help,
+#shirtPanel > .jcn-action-help { width: 100%; }
+#jcnCartUnavailable, #jcnDtfResizeStatus { font-size: 13px; line-height: 1.5; }
 body.jcn-premium-studio {
-  --studio-ink: #11100f;
-  --studio-panel: #191715;
-  --studio-well: #100f0e;
-  --studio-line: #38332c;
-  --studio-gold: #e2bf7e;
+  --studio-ink: #0c0c0d;
+  --studio-panel: #141414;
+  --studio-well: #1b1b1b;
+  --studio-line: #363636;
+  --studio-gold: #f4c542;
   --studio-gold-ink: #21190f;
-  --studio-text: #f5efe5;
-  --studio-muted: #bdb4a7;
+  --studio-text: #ffffff;
+  --studio-muted: #b8b8b8;
   --studio-radius: 16px;
   --studio-garment-backdrop: radial-gradient(ellipse at 50% 41%, #e4dad0 0%, #c9bbae 57%, #ac9c8d 100%);
   --header-h: 72px;
   --body-font: "Segoe UI", Arial, sans-serif;
-  background: radial-gradient(ellipse at 48% 0%, #211b15 0, var(--studio-ink) 570px);
+  background: var(--studio-ink);
   color: var(--studio-text);
 }
 
@@ -30,7 +44,7 @@ body.jcn-premium-studio .site-header {
 body.jcn-premium-studio .header-identity { width: auto; gap: 10px; }
 body.jcn-premium-studio .header-identity div { gap: 2px; }
 body.jcn-premium-studio .header-identity strong { color: var(--studio-text); font-size: 16px; }
-body.jcn-premium-studio .header-identity small { color: var(--studio-muted); font-size: 12px; }
+body.jcn-premium-studio .header-identity small { color: var(--studio-muted); font-size: 13px; }
 body.jcn-premium-studio .mini-jcn {
   display: grid;
   place-items: center;
@@ -63,9 +77,9 @@ body.jcn-premium-studio .header-actions :is(.outline-button, .jcn-focus-summary-
   border: 1px solid var(--studio-line);
   border-radius: 8px;
   color: var(--studio-text);
-  background: #201d19;
+  background: var(--studio-panel);
   box-shadow: none;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 body.jcn-premium-studio .site-header #draftButton { display: inline-flex !important; }
@@ -74,12 +88,12 @@ body.jcn-premium-studio .header-actions button:hover { border-color: #806943; }
 #jcnDraftStatus {
   color: var(--studio-muted);
   max-inline-size: 15rem;
-  font-size: 11px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 #jcnDraftStatus:empty, .jcn-draft-notice[hidden] { display: none; }
 #jcnDraftStatus[data-state="failed"], #jcnDesignsFeedback, .jcn-draft-notice { color: #ffe0a8; }
-.jcn-draft-notice { padding: 8px 16px; background: #30271b; font-size: 12px; }
+.jcn-draft-notice { padding: 8px 16px; background: #30271b; font-size: 13px; }
 .jcn-draft-dialog {
   width: min(36rem, calc(100% - 24px));
   max-height: 85dvh;
@@ -145,11 +159,11 @@ body.jcn-premium-studio #saveDraftButton { color: var(--studio-gold); }
   border-radius: 50%;
   background: #302b24;
   color: inherit;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
 }
 #jcnV3Flow [aria-current="step"] .step-icon { background: var(--studio-gold); color: var(--studio-gold-ink); }
-#jcnV3Flow .step-copy b { font-size: 12px; font-weight: 650; }
+#jcnV3Flow .step-copy b { font-size: 13px; font-weight: 650; }
 
 body.jcn-premium-studio #editorPanel { display: none; }
 body.jcn-premium-studio #workspace {
@@ -178,7 +192,7 @@ body.jcn-premium-studio #jcnFocusStepTitle {
 body.jcn-premium-studio #jcnFocusStepHelper { margin: 7px 0 0; color: var(--studio-muted); font-size: 13px; }
 .jcn-v3-workspace-garment { display: grid; gap: 4px; text-align: right; max-width: 48%; min-width: 0; }
 .jcn-v3-workspace-garment strong { color: var(--studio-text); font-size: 13px; overflow-wrap: anywhere; }
-.jcn-v3-workspace-garment small { color: var(--studio-muted); font-size: 12px; }
+.jcn-v3-workspace-garment small { color: var(--studio-muted); font-size: 13px; }
 
 body.jcn-premium-studio .jcn-focus-main {
   grid-template-columns: minmax(285px, 355px) minmax(0,1fr);
@@ -204,7 +218,7 @@ body.jcn-premium-studio :is(.jcn-focus-product-hero,.jcn-v2-selection,.jcn-v2-br
 body.jcn-premium-studio .jcn-focus-product-hero { margin: 12px 0 16px; padding: 14px; }
 body.jcn-premium-studio .jcn-focus-product-info strong { font-size: 16px; }
 body.jcn-premium-studio .jcn-focus-product-info :is(small,b) { color: var(--studio-gold); }
-body.jcn-premium-studio .jcn-focus-product-info span { color: var(--studio-muted); font-size: 12px; }
+body.jcn-premium-studio .jcn-focus-product-info span { color: var(--studio-muted); font-size: 13px; }
 body.jcn-premium-studio .jcn-focus-change-apparel { border-color: #756044; color: var(--studio-gold); background: #251e16; }
 body.jcn-premium-studio .jcn-v2-selection { padding: 13px; }
 body.jcn-premium-studio .step-next-btn:not(:disabled) {
@@ -214,7 +228,8 @@ body.jcn-premium-studio .step-next-btn:not(:disabled) {
   box-shadow: none;
 }
 body.jcn-premium-studio .step-next-btn:not(:disabled):hover { background: #f0d198; }
-body.jcn-premium-studio #shirtPanel > .step-next-btn {
+body.jcn-premium-studio #shirtPanel > .step-next-btn,
+body.jcn-premium-studio #shirtPanel > .jcn-action-help > .step-next-btn {
   position: static;
   width: 100%;
   margin-block: 12px 0;
@@ -290,7 +305,7 @@ body.jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage .jcn-v3-shirt-
   align-items: center;
   min-height: 36px;
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 body.jcn-premium-studio #designStage .jcn-v3-shirt-mode:disabled { opacity: .48; cursor: not-allowed; }
 body.jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage .view-tabs {
@@ -318,7 +333,7 @@ body.jcn-premium-studio[data-jcn-focus-step="design"] .jcn-v3-preview-title {
   border-radius: 6px;
   background: #2c221ad9;
   color: #ffeddb;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 650;
   pointer-events: none;
 }
@@ -405,7 +420,7 @@ body.jcn-premium-studio #designStage .design-accordion h3 { color: var(--studio-
 :is(#jcnSurfaceEditingHint,#jcnPrintZoneNote,#jcnPrintZoneWarning,#jcnImageResolution) {
   margin: 5px 0 0;
   color: var(--studio-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 #jcnPrintZoneWarning, #jcnImageResolution.jcn-print-spec-warning, .jcn-print-spec-warning {
   color: #ffe0a8;
@@ -413,10 +428,10 @@ body.jcn-premium-studio #designStage .design-accordion h3 { color: var(--studio-
 }
 #designStage[data-print-overflow="true"] .jcn-editor-panel #shirtPrintRegion { outline: 2px dashed #c06630; }
 .jcn-print-specification { min-width: 0; overflow-wrap: anywhere; }
-.jcn-print-specification summary { padding-block: 8px; color: var(--studio-gold); font-size: 12px; cursor: pointer; }
-.jcn-print-specification h4 { margin: 10px 0 5px; font-size: 12px; }
-.jcn-print-specification p { margin: 4px 0; font-size: 12px; }
-.jcn-print-specification ul { margin: 4px 0 10px; padding-inline-start: 18px; font-size: 12px; }
+.jcn-print-specification summary { padding-block: 8px; color: var(--studio-gold); font-size: 13px; cursor: pointer; }
+.jcn-print-specification h4 { margin: 10px 0 5px; font-size: 13px; }
+.jcn-print-specification p { margin: 4px 0; font-size: 13px; }
+.jcn-print-specification ul { margin: 4px 0 10px; padding-inline-start: 18px; font-size: 13px; }
 .jcn-print-specification li + li { margin-top: 6px; }
 body.jcn-premium-studio:not([data-jcn-focus-step="design"]) #jcnPrintZoneToggle { display: none; }
 #jcnTransformHandles {
@@ -457,7 +472,7 @@ body.jcn-premium-studio[data-jcn-focus-step="design"] .jcn-v3-artwork-selection:
   gap: 8px;
   min-width: 0;
   color: var(--studio-gold);
-  font-size: 12px;
+  font-size: 13px;
 }
 #jcnArtworkSelectionName { overflow-wrap: anywhere; }
 :is(#jcnInspectLayer,#jcnHandleVisibility) {
@@ -530,15 +545,15 @@ body.jcn-premium-studio[data-jcn-focus-step="design"] #designStage.jcn-v3-toolba
   body.jcn-premium-studio .site-header { padding: 8px 10px; }
   body.jcn-premium-studio .mini-jcn { display: none; }
   body.jcn-premium-studio .header-identity strong { font-size: 14px; }
-  body.jcn-premium-studio .header-identity small { font-size: 11px; }
+  body.jcn-premium-studio .header-identity small { font-size: 13px; }
   body.jcn-premium-studio .header-actions { gap: 4px; }
-  body.jcn-premium-studio .header-actions :is(.outline-button, .jcn-focus-summary-toggle) { min-height: 44px; padding-inline: 7px; font-size: 11px; }
+  body.jcn-premium-studio .header-actions :is(.outline-button, .jcn-focus-summary-toggle) { min-height: 44px; padding-inline: 7px; font-size: 13px; }
   body.jcn-premium-studio .header-actions svg { display: none; }
   #jcnV3Flow .step-card { min-height: 44px; }
   body.jcn-premium-studio .center-panel { gap: 12px; }
   body.jcn-premium-studio .jcn-focus-workspace-head { align-items: flex-start; }
-  body.jcn-premium-studio .jcn-v3-workspace-garment strong { font-size: 11px; }
-  body.jcn-premium-studio .jcn-v3-workspace-garment small { font-size: 10px; }
+  body.jcn-premium-studio .jcn-v3-workspace-garment strong { font-size: 13px; }
+  body.jcn-premium-studio .jcn-v3-workspace-garment small { font-size: 13px; }
   body.jcn-premium-studio[data-jcn-focus-step="design"] #designStage :is(.jcn-preview-mode,.view-tabs) button,
   #designStage :is(.jcn-v3-action,.jcn-v3-history button) { min-height: 44px; }
   body.jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage .jcn-v3-shirt-mode { min-height: 44px; }

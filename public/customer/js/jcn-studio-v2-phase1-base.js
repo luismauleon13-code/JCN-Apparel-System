@@ -1,81 +1,168 @@
 // JCN Personal Fit Studio 2.0 standalone workflow and shared artwork state.
 (() => {
+  // =========================================================
+  // 01. SHARED HELPERS AND REAL PRODUCT CATALOG
+  // =========================================================
   const $ = id => document.getElementById(id);
   const artwork = window.JCNStudioArtwork;
-  const money = value => value == null ? 'To be priced' : new Intl.NumberFormat('en-PH', {style:'currency', currency:'PHP'}).format(value);
   const garmentRegistry = window.JCNStudioGarments;
+  const money = value => value == null
+    ? 'To be priced'
+    : new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP'
+      }).format(value);
+
   const categories = ['All', ...garmentRegistry.categories];
-  // Real products come from the server. Never show demo garments as purchasable items.
+  const shopProduct = new URLSearchParams(location.search).get('product');
+
+  // Live Server runs on 5500; Express serves /api on 5000 locally.
+  // Production continues to use same-origin /api routes.
+  const IS_LOCAL_LIVE_SERVER =
+    ['localhost', '127.0.0.1'].includes(location.hostname) &&
+    location.port === '5500';
+
+  const API_BASE = IS_LOCAL_LIVE_SERVER
+    ? `http://${location.hostname}:5000`
+    : '';
+  const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
+
+  // Catalog rows are supplied exclusively by the backend, not demo data.
   let products = [];
-  let catalogRequest;
+  let catalogRequest = null;
   let catalogLoading = true;
   let catalogError = null;
-  const LOCAL_BACKEND = ['localhost','127.0.0.1'].includes(location.hostname)
-    && location.port === '5500';
-  const API_BASE = LOCAL_BACKEND ? 'http://127.0.0.1:5000' : '';
-  const shopProduct = location.search ? new URLSearchParams(location.search).get('product') : null;
+  let catalogDiagnostics = { received: 0, rejected: [], missingModels: [] };
+
   function safeImage(value) {
-    const url = String(value || '').trim();
-    return /^https:\/\//i.test(url) ? url : '';
-  }
-  function normalizeProduct(row) {
-    const category=garmentRegistry.canonicalCategory(row?.category);
-    if (!row?.id || !category) return null;
-    const colors = Array.isArray(row.colors) ? [...new Set(row.colors.map(v=>String(v).trim()).filter(Boolean))] : [];
-    const details = Array.isArray(row.sizes) ? row.sizes : [];
-    const sizeStock = {};
-    for (const entry of details) {
-      const size = String(typeof entry === 'string' ? entry : entry?.size || '').trim();
-      const qty = Number(typeof entry === 'string' ? 0 : entry?.qty);
-      if (size) sizeStock[size] = Math.max(0, Number.isFinite(qty) ? Math.floor(qty) : 0);
+    const raw = String(value || '').trim();
+    if (!raw || raw.startsWith('//')) return '';
+    try {
+      const url = new URL(raw, location.href);
+      if (!['http:', 'https:'].includes(url.protocol)) return '';
+      // On remote pages, images must be HTTPS or same-origin HTTP.
+      if (url.protocol !== 'https:' && url.origin !== location.origin &&
+          !(IS_LOCAL_LIVE_SERVER && ['localhost', '127.0.0.1'].includes(url.hostname))) {
+        return '';
+      }
+      return url.href;
+    } catch {
+      return '';
     }
-    const sizes = Object.keys(sizeStock).filter(size=>sizeStock[size]>0);
-    const p = Number(row.base_price ?? row.price);
-    if (!sizes.length || !colors.length || !Number.isFinite(p) || p<0) return null;
-    const model=garmentRegistry.resolve(row.studio_model_id,category,row.id);
-    if (!model) return null;
-    const image=safeImage(row.image || row.product_image);
+  }
+
+  function normalizeProduct(row) {
+    const category = garmentRegistry.canonicalCategory(row?.category);
+    const id = String(row?.id || '');
+    if (!id || !category) return { reason: 'Missing ID or unsupported category', id };
+
+    const colors = Array.isArray(row.colors)
+      ? [...new Set(row.colors.map(value => String(value).trim()).filter(Boolean))]
+      : [];
+    const sizeEntries = Array.isArray(row.sizes) ? row.sizes : [];
+    const sizeStock = {};
+    for (const entry of sizeEntries) {
+      const size = String(typeof entry === 'string' ? entry : entry?.size || '').trim();
+      const quantity = Number(typeof entry === 'string' ? 0 : entry?.qty);
+      if (!size) continue;
+      sizeStock[size] = Math.max(0, Number.isFinite(quantity) ? Math.floor(quantity) : 0);
+    }
+
+    const sizes = Object.keys(sizeStock).filter(size => sizeStock[size] > 0);
+    const price = Number(row.base_price ?? row.price);
+    if (!sizes.length || !colors.length || !Number.isFinite(price) || price < 0) {
+      return { reason: 'Missing available size, color, or valid price', id };
+    }
+
+    // Do not hide real, stock-verified products just because a GLB assignment
+    // is missing. The existing Studio renderer can display an unavailable
+    // model note; production checkout remains separately blocked.
+    const model = garmentRegistry.resolve(row.studio_model_id, category, id);
     return {
-      id:String(row.id), category,model,
-      name:String(row.title || 'Untitled apparel'), desc:String(row.description || '').slice(0,250),
-      base:p, image, colors, sizes, sizeStock
+      product: {
+        id,
+        category,
+        model: model || null,
+        name: String(row.title || 'Untitled apparel'),
+        desc: String(row.description || '').slice(0, 250),
+        base: price,
+        image: safeImage(row.image || row.product_image),
+        colors,
+        sizes,
+        sizeStock
+      },
+      missingModel: !model
     };
   }
+
+  async function fetchCatalog() {
+    const response = await fetch(CATALOG_URL, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store'
+    });
+    const contentType = response.headers?.get?.('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error(`Catalog returned HTTP ${response.status} instead of JSON. Check the API server at ${CATALOG_URL}.`);
+    }
+    const data = await response.json();
+    if (!response.ok || data.success !== true || !Array.isArray(data.products)) {
+      throw new Error(data.message || `Catalog request failed (HTTP ${response.status}).`);
+    }
+    return data.products;
+  }
+
   async function loadCatalog(selectDefault = true) {
-    catalogLoading = true; catalogError = null; renderCatalog();
+    catalogLoading = true;
+    catalogError = null;
+    renderCatalog();
+
     try {
-      catalogRequest = fetch(API_BASE + '/api/customer/studio/catalog', {
-        headers: {Accept:'application/json'}, cache:'no-store'
-      }).then(async res => {
-        const data = await res.json().catch(()=>({}));
-        if (!res.ok || !data.success) throw new Error(data.message || 'Catalog unavailable');
-        return Array.isArray(data.products) ? data.products : [];
-      });
-      products = (await catalogRequest).map(normalizeProduct).filter(Boolean);
+      catalogRequest = fetchCatalog();
+      const rows = await catalogRequest;
+      const normalized = rows.map(normalizeProduct);
+      products = normalized.filter(entry => entry.product).map(entry => entry.product);
+      catalogDiagnostics = {
+        received: rows.length,
+        rejected: normalized.filter(entry => !entry.product).map(entry => entry),
+        missingModels: normalized.filter(entry => entry.missingModel).map(entry => entry.product.name)
+      };
       catalogLoading = false;
-      if(!selectDefault){renderCatalog();return;}
-      if (!products.length) {
-        resetProductUI(); renderCatalog();
-        showToast('No in-stock apparel with a Studio model is available yet.');
+      if (catalogDiagnostics.rejected.length || catalogDiagnostics.missingModels.length) {
+        console.warn('JCN Studio catalog normalization:', catalogDiagnostics);
+      }
+
+      if (!selectDefault) {
+        renderCatalog();
         return;
       }
+      if (!products.length) {
+        resetProductUI();
+        renderCatalog();
+        showToast(rows.length
+          ? 'Apparel received, but sizes, colors, or prices need review.'
+          : 'No enabled blank apparel was returned by the server.');
+        return;
+      }
+
       const selected = state.product ?? shopProduct;
       const match = products.find(product => product.id === selected);
       if (shopProduct && !state.product && !match) {
-        resetProductUI(); renderCatalog();
+        resetProductUI();
+        renderCatalog();
         showToast('This product is no longer available for customization. Choose another garment.');
         return;
       }
-      const preselect = match?.id ?? products[0].id;
-      selectProduct(preselect);
+      selectProduct(match?.id ?? products[0].id);
     } catch (error) {
-      catalogLoading = false; catalogError = error.message;
+      catalogLoading = false;
+      catalogError = error.message;
       products = [];
-      if(selectDefault)resetProductUI();
+      if (selectDefault) resetProductUI();
       renderCatalog();
-      console.error('JCN real apparel catalog:',error);
+      console.error('JCN Studio catalog request:', CATALOG_URL, error);
     }
   }
+
   const state = {
     step:'shirt', category:'All', product:null, size:'M', color:'White', placement:'front', angle:'back', qty:1,
     fitMethod:$('bodyFitModeUpper')?'auto':'manual', fitPreference:'Regular', manual:{}, layers:{front:[], back:[]}, selectedId:null, nextId:1
@@ -158,6 +245,16 @@
     },
     selected:()=>{const layer=findSelected();return layer ? {side:activeSide(),id:layer.id} : null;},
     selection:()=>selectedLayers().map(item=>({...item})),
+    applyPrintTransforms(transforms){
+      const items=selectedLayers();
+      if(state.step!=='design' || activeTransform || items.some(item=>item.locked || item.hidden) ||
+        items.length!==transforms.length || new Set(transforms.map(t=>t.id)).size!==items.length || transforms.some(t=>!items.some(i=>i.id===t.id) ||
+          ![t.x,t.y,t.scale].every(Number.isFinite) || t.x<0 || t.x>100 || t.y<0 || t.y>100 || t.scale<20 || t.scale>300))return false;
+      captureHistory();
+      for(const t of transforms)Object.assign(items.find(item=>item.id===t.id),{x:t.x,y:t.y,scale:t.scale});
+      renderLayers();
+      return true;
+    },
     selectSurfaceLayer, beginSurfaceTransform, clearSelection, nudgeSelection,
     update:editProperties, batch:editSelection, addTemplate, addVector:element=>{
       if(state.step==='design' && artwork.elementBounds({kind:'shape',element}))addLayer('shape',{name:element,element,color:'#181a1b'});
@@ -168,6 +265,7 @@
     const toast = $('toast');toast.textContent = message;toast.classList.add('show');
     clearTimeout(toastTimer);toastTimer = setTimeout(() => toast.classList.remove('show'), 3400);
   };
+  window.addEventListener('jcn:studio-notice', event => showToast(String(event.detail)));
   const showDialog = (title,message) => { $('dialogTitle').textContent=title;$('dialogText').textContent=message;$('demoDialog').showModal(); };
   function discardUnusedArtwork() {
     if(!artImages.size)return;
@@ -213,7 +311,9 @@
     empty.hidden=found.length>0;
     empty.textContent=catalogLoading ? 'Loading JCN apparel from the shop…' :
       catalogError ? 'Unable to load the real catalog: '+catalogError+' Start the backend or check your Vercel deployment.' :
-      !products.length ? 'No blank apparel is enabled for customization yet. Ask the shop administrator to activate a product.' :
+      !products.length ? (catalogDiagnostics.received
+        ? 'Apparel was returned, but no valid in-stock sizes, colors, or prices could be used.'
+        : 'No blank apparel is enabled for customization yet. Ask the shop administrator to activate a product.') :
       'No matching customizable apparel. Try another category or search.';
     const holder=$('demoProductList');holder.replaceChildren();
     found.forEach(p=>{
@@ -244,7 +344,8 @@
     if(!previous || previous.id===next.id)return true;
     const hasVariants=window.JCNStudioPhase1State?.snapshot().variants.length;
     const hasDesign=state.layers.front.length || state.layers.back.length || undoStack.length || redoStack.length;
-    const compatible=garmentRegistry.canTransferArtwork(previous.model,next.model);
+    const compatible=Boolean(previous.model && next.model &&
+      garmentRegistry.canTransferArtwork(previous.model,next.model));
     const discardDesign=hasDesign && !compatible;
     const items=[];
     if(hasVariants)items.push('selected variants');
@@ -769,7 +870,35 @@
   }
   const measurementFields=[['shirtWidth','fitShirtWidth'],['garmentLength','fitGarmentLength'],['height','fitHeight'],['chest','fitChest'],
     ['waist','fitWaist'],['hip','fitHip'],['shoulder','fitShoulder']];
-  let pendingFit=null, fitValidation=null;
+  let pendingFit=null, fitValidation=null, scanContext=null;
+  const recommendationHome=$('bodyFitRecommendation').parentElement;
+  function clearScan() {
+    scanContext=null;
+    if(pendingFit?.basis==='scan')showFitResult('');
+  }
+  window.JCNStudioBodyFit={clearScan, reviewScan({front,side,comparison,evidence=null,scanId=null}) {
+    if(!front?.ok || !side?.ok || !comparison?.agrees){
+      clearScan();
+      $('bodyFitResults').append($('bodyFitRecommendation'));
+      showFitResult('Size recommendation unavailable. Retake matching front and side views.');
+      return;
+    }
+    scanContext={evidence,scanId,productId:state.product};
+    $('bodyFitResults').append($('bodyFitRecommendation'));
+    const result=estimateConfirmedFit();
+    if(result.size){
+      state.fitResult={...result,productId:state.product,basis:'scan',applied:false};
+      showFitResult('Selected garment: '+currentProduct().name+'. Fit preference: '+state.fitPreference+
+        '. Measurement basis: validated calibrated circumference. '+(result.available?'In stock; checked again when applied.':'Currently out of stock.'),state.fitResult);
+    }else{
+      const reason={calibration:'This camera provides 2D pose proportions, without physical scale or measured chest circumference. Height calibration only estimates projected lengths; it cannot measure chest depth.',
+        stale:'The calibrated measurement expired or belongs to another scan or garment.',
+        'measurement-evidence':'A verified physical calibration and measured chest circumference are required.',
+        chart:'The selected garment has no configured physical size-chart widths.',
+        range:'The measured chest and fit allowance exceed the available garment widths.'}[result.reason] || 'Verified garment dimensions are unavailable.';
+      showFitResult('Size recommendation unavailable. '+reason+' Manual sizing is optional.');
+    }
+  }};
   function cancelFitValidation() {
     if(!fitValidation)return;
     fitValidation.abort();
@@ -779,31 +908,36 @@
   }
   function showFitResult(message, result=null) {
     cancelFitValidation();
-    pendingFit=result;
+    pendingFit=result ? {...result,chartKey:JSON.stringify(window.JCNStudioPhase1State.sizeChart())} : null;
     $('manualStatus').textContent=message;
     const recommendation=$('bodyFitRecommendation'), sizeHeading=$('bodyFitRecommendedSize');
     if(recommendation){
       recommendation.hidden=!message;
-      sizeHeading.hidden=!result;
-      sizeHeading.textContent=result ? 'Estimated size '+result.size : '';
+      sizeHeading.hidden=!message;
+      sizeHeading.textContent=result ? 'Estimated recommended size: '+result.size : 'Size recommendation unavailable';
       $('bodyFitStockStatus').textContent='';
     }
     const confidence=$('manualFitConfidence');
     if(confidence){
       confidence.hidden=!result;
-      confidence.textContent=!result ? '' : result.method==='flat width'
+      confidence.textContent=!result ? '' : result.basis==='scan' ? 'Calibrated measurement estimate; fit still depends on garment cut and fabric.' : result.method==='flat width'
         ? 'Direct chart comparison using your garment measurements. Fabric and cut can affect fit.'
         : 'Approximate fit using your chest circumference and selected fit allowance. A similar garment gives a more direct comparison.';
     }
-    $('applyBodyFit').hidden=!result?.available;
+    $('applyBodyFit').hidden=!message;
+    $('applyBodyFit').disabled=!result?.available;
+    $('applyBodyFit').dataset.disabledReason=result && !result.available ? 'The recommended size is out of stock.' : 'Complete BodyFit measurement verification first.';
     $('bodyFitApplyHint').hidden=!result?.available;
-    if(result?.available)$('applyBodyFit').textContent='Use '+result.size+' in size picker';
+    $('applyBodyFit').textContent=result?.available ? 'Use recommended size '+result.size : 'Use Recommended Size';
   }
   function estimateConfirmedFit() {
     const chart=window.JCNStudioPhase1State?.sizeChart() ?? [];
+    if(state.fitMethod==='auto')return window.JCNStudioSizing.estimateScan(chart,scanContext?.evidence,
+      {productId:state.product,scanId:scanContext?.scanId,preference:state.fitPreference});
     return window.JCNStudioSizing.estimate(chart,state.manual,state.fitPreference);
   }
   function renderFitMethod() {
+    if(state.fitMethod==='manual')recommendationHome.append($('bodyFitRecommendation'));
     document.querySelectorAll('[data-fit-method]').forEach(b=>{const active=b.dataset.fitMethod===state.fitMethod;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
     $('autoFitSettings').hidden=state.fitMethod!=='auto';$('manualFitSettings').hidden=state.fitMethod!=='manual';
     $('cameraStage').hidden=state.fitMethod!=='auto';
@@ -842,7 +976,7 @@
     const fit=$('jcnReviewFit');
     if(!fit)return;
     const result=state.fitResult?.productId===state.product ? state.fitResult : null;
-    const text=result ? 'Manual estimate: '+result.size+' ('+result.method+'). '
+    const text=result ? (result.basis==='scan'?'Calibrated estimate: ':'Manual estimate: ')+result.size+' ('+result.method+'). '
       +(result.applied?'Applied to the size picker.':'The size picker was left as selected.')
       : Object.values(state.manual||{}).some(value=>value!=null) ? 'Manual measurements recorded.' : '';
     fit.textContent=text;
@@ -939,11 +1073,12 @@
   document.querySelectorAll('[data-edit-side]').forEach(b=>b.onclick=()=>selectEditSide(b.dataset.editSide));
   document.querySelectorAll('[data-fit-method]').forEach(b=>b.onclick=()=>{
     cancelFitValidation();
+    showFitResult('');
     state.fitMethod=b.dataset.fitMethod;
     renderFitMethod();
     notifyDraft();
   });
-  $('fitPreference').addEventListener('change',()=>{state.fitPreference=$('fitPreference').value;notifyDraft();});
+  $('fitPreference').addEventListener('change',()=>{state.fitPreference=$('fitPreference').value;showFitResult('');notifyDraft();});
   $('openBodyFit').onclick=()=>{
     const product=currentProduct();
     if(state.step!=='shirt' || !product)return;
@@ -966,7 +1101,7 @@
     if(!dialog.open || fitValidation || !recommendation?.available || recommendation.productId!==productId ||
       !currentProduct()?.sizes.includes(size))return;
     const current=estimateConfirmedFit();
-    if(current.size!==size || !current.available){
+    if(current.size!==size || !current.available || recommendation.chartKey!==JSON.stringify(window.JCNStudioPhase1State.sizeChart())){
       showFitResult('The size chart or availability changed. Estimate again to check the current chart.');
       return;
     }
@@ -976,6 +1111,12 @@
     apply.disabled=true;
     status.textContent='Checking live garment availability…';
     try {
+      await loadCatalog(false);
+      await window.JCNStudioPhase1State.refreshCatalog();
+      if(request.signal.aborted || pendingFit!==recommendation || state.product!==productId || state.color!==color)return;
+      if(!currentProduct()?.sizes.includes(size) || recommendation.chartKey!==JSON.stringify(window.JCNStudioPhase1State.sizeChart())){
+        throw Error('The garment size chart or stock changed. Estimate again before applying a size.');
+      }
       await window.JCNStudioPhase1State.validateFitSize({productId,size,color},request.signal);
     }catch(error){
       if(fitValidation===request && dialog.open)status.textContent=error.message || 'Garment availability could not be verified.';
@@ -984,7 +1125,7 @@
       if(fitValidation===request){fitValidation=null;apply.disabled=false;}
     }
     if(request.signal.aborted || !dialog.open || pendingFit!==recommendation || state.step!=='shirt' ||
-      state.product!==productId || state.color!==color || state.fitMethod!=='manual')return;
+      state.product!==productId || state.color!==color)return;
     const latest=estimateConfirmedFit();
     if(latest.size!==size || !latest.available){
       showFitResult('The size chart or availability changed. Estimate again to check the current chart.');

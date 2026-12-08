@@ -3,7 +3,7 @@
   const frame = Object.freeze({ left: 0.1, right: 0.9, top: 0.05, bottom: 0.95 });
   const confidence = 0.55;
   const stableMs = 800;
-  const countdownMs = 5000;
+  const countdownMs = 3000;
   const upperSides = [[11, 23, 13], [12, 24, 14]];
   const fullSides = [[11, 23, 25, 27, 29, 31], [12, 24, 26, 28, 30, 32]];
   const finite = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
@@ -30,8 +30,8 @@
   }
 
   function assess(people, width, height, view, lighting, mode = 'upper', preferredSide) {
-    if (lighting) return blocked(lighting);
     if (people?.length > 1) return blocked('multiple');
+    if (lighting) return blocked(lighting);
     const points = people?.[0];
     if (!points || width <= 0 || height <= 0) return blocked('missing');
     if (![11, 12, 23, 24].every(id => finite(points[id])) || !upperSides.some(([shoulder, hip]) =>
@@ -110,6 +110,16 @@
       captured: elapsed >= stableMs + countdownMs, moved: Boolean(moved) };
   }
 
+  function continuity(front, sample, now, lastTrackedAt) {
+    if (!front) return {keep:true, trackedAt:now};
+    if (sample.reason === 'multiple') return {keep:false, reason:'multiple'};
+    // Turning in place is allowed; losing the subject or changing distance is not.
+    if (now - lastTrackedAt > 3500 || (sample.track && !sameFraming(front.track, sample.track))) {
+      return {keep:false, reason:'tracking'};
+    }
+    return {keep:true, trackedAt:sample.track ? now : lastTrackedAt};
+  }
+
   function summarizeCapture(observations) {
     const summary = { ...observations.at(-1) };
     for (const key of ['shoulderSpan', 'hipSpan', 'torsoSpan', 'span']) {
@@ -148,7 +158,7 @@
   }
 
   const measurements = Object.freeze({ lightProblem, assess, sameFraming, advanceCapture, summarizeCapture,
-    compareViews, proportions, estimateScale });
+    compareViews, proportions, estimateScale, continuity });
   if (typeof module === 'object' && module.exports) module.exports = measurements;
   else window.JCNBodyFitMeasurements = measurements;
 })();
