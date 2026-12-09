@@ -1135,6 +1135,11 @@ const PAGE_SIZE = 10;
 
       <h3>Ordered items</h3>
 
+      ${items.some(item => item.is_customized === true) ? `
+        <p style="color:#e6c35c;font-weight:600">Customized product · Approved artwork</p>
+        <button type="button" data-jcn-approved-order="${escapeHTML(order.id)}">View Design Details</button>
+      ` : ""}
+
       <div class="table-wrap">
 
         <table>
