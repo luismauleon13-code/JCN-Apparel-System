@@ -23,6 +23,9 @@ const {
 const supabase = require("./backend/config/supabaseClient");
 
 
+const { isCustomized, verifiedPayableTotal, releaseBalanceSatisfied } =
+  require("./backend/services/unified-order-policy");
+
 const app = express();
 
 const JCN_SITE_URL = "https://jcn-apparel-system.vercel.app";
@@ -3543,15 +3546,7 @@ async function calculateVerifiedOrder({
 
     // Customized pricing requires separate validation.
 
-    if (
-      item.is_customized ||
-      item.customized ||
-      item.design_id ||
-      item.custom_design ||
-      item.design_data ||
-      item.customization ||
-      item.customization_id
-    ) {
+    if (isCustomized(item)) {
       throw Object.assign(
         new Error(
           "Customized products require design pricing verification."
@@ -3638,8 +3633,10 @@ async function calculateVerifiedOrder({
     const finalPrice = finalPriceCents / 100;
 
     return {
-      ...item,
-
+      // Persist verified commerce fields only.
+      size: item.size,
+      color: item.color,
+      image: typeof item.image === "string" ? item.image.slice(0, 2048) : "",
       product_id: productId,
 
       title: product.title,
@@ -4763,7 +4760,7 @@ const canVerify =
     verified &&
     prepared &&
     hasItems &&
-    paymentStatus === "paid";
+    releaseBalanceSatisfied(row);
 
   // =====================================================
   // PRINT WAYBILL VALIDATION
@@ -4840,8 +4837,10 @@ const canVerify =
   releaseReason =
     "Review the customer and items, then click Verify order.";
 
+  } else if (!releaseBalanceSatisfied(row)) {
+
     releaseReason =
-      "Waiting for a recorded Paid payment status.";
+      "Waiting for full verified payment and zero outstanding balance.";
 
   } else if (!prepared) {
 
@@ -5078,6 +5077,16 @@ function cashierActionHandler(action) {
           success: false,
           message: "A valid Idempotency-Key is required."
         });
+      }
+
+      // Additional server boundary; the existing cashier RPC still owns the
+      // transaction and all verification/preparation/release conditions.
+      // Deposit checkout stays disabled until the RPC's balance lock is audited.
+      if (action === 'release') {
+        const {data:current,error:readError} = await supabase.from('orders').select('*').eq('id',id).maybeSingle();
+        if (readError) throw readError;
+        if (!current) return res.status(404).json({success:false,message:'Order not found.'});
+        if (!releaseBalanceSatisfied(current)) return res.status(409).json({success:false,message:'Full verified payment and zero outstanding balance are required before release.'});
       }
 
       const { data: row, error } = await supabase.rpc(
@@ -9474,12 +9483,7 @@ function ensurePayPalOrderOwner(order, userId) {
 }
 
 function paypalAmount(order) {
-  const amount = Number(order.total_amount);
-  if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 100))) {
-    throw new Error("Invalid stored order total.");
-  }
-  const formatted = amount.toFixed(2);
-  return formatted;
+  return verifiedPayableTotal(order);
 }
 
 function verifyPayPalDetails(details, order, paypalId) {
@@ -9500,7 +9504,6 @@ async function createPayPalOrder(systemOrderId, customerId, redirectMode = false
     throw new Error("This order cannot be paid. Check its order and payment status.");
   }
   const amount = paypalAmount(order);
-  if (amount !== "1.00") throw new Error("This earlier order has a different payment amount. Contact JCN support to review it.");
   if (order.paypal_order_id || order.paypal_capture_id) {
     throw new Error("Existing payment attempt. Check or reconcile it before paying again.");
   }
@@ -9582,7 +9585,28 @@ app.post(
           items: input.items
         });
 
-        // PREPARE PAYPAL TEST ORDER
+        if (Number(input.total_amount) !== verified.total_amount) {
+          throw new Error('Prices or shipping changed. Refresh checkout before paying.');
+        }
+
+        // =====================================================
+        // JCN PAYPAL DEMO / UNIFIED CHECKOUT SAFETY GUARD
+        // Integration branch only.
+        // =====================================================
+
+        const paypalCheckoutMode = String(
+          process.env.JCN_PAYPAL_CHECKOUT_MODE || "legacy"
+        ).trim().toLowerCase();
+
+        if (paypalCheckoutMode !== "verified") {
+          throw new Error(
+            "PayPal checkout is temporarily unavailable: " +
+            "the database payment mode must be reconciled " +
+            "before an order can be created."
+          );
+        }
+
+        // PREPARE ORDER FROM SERVER-VERIFIED PRICES
 
         const payload = {
 
@@ -9621,9 +9645,9 @@ app.post(
 
         payment_method: "PayPal",
 
-        // RETAIN PAYPAL TEST MODE
+        // CHARGE THE SERVER-VERIFIED ORDER TOTAL
 
-        total_amount: 1,
+        total_amount: verified.total_amount,
 
         // VERIFIED PRODUCTS
 
@@ -9634,7 +9658,7 @@ app.post(
         p_request_id: requestId, p_payload: payload
       });
       if (error) throw error;
-      if (!order?.id || String(order.user_id) !== req.paypalCustomerId || Number(order.total_amount) !== 1) throw new Error("Invalid saved order.");
+      if (!order?.id || String(order.user_id) !== req.paypalCustomerId || paypalAmount(order) !== verified.total_amount.toFixed(2)) throw new Error("Invalid saved order.");
       orderId = String(order.id);
       if (order.paypal_order_id) {
         const details = await paypalLiveRequest(`/v2/checkout/orders/${encodeURIComponent(order.paypal_order_id)}`);
@@ -9704,7 +9728,7 @@ async function capturePayPalOrder(systemOrderId, paypalOrderId, customerId = nul
   if (order.payment_method !== "PayPal" || order.paypal_order_id !== paypalOrderId) {
     throw new Error("PayPal order ID mismatch.");
   }
-  const expected = Number(order.total_amount).toFixed(2);
+  const expected = paypalAmount(order);
   const apiPath = `/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}`;
   let details = await paypalLiveRequest(apiPath);
   let unit = verifyPayPalDetails(details, order, paypalOrderId);
@@ -9975,6 +9999,10 @@ registerJCNStudioV2Quote({
   app,
   supabase,
   verifyCustomerToken
+});
+
+require('./backend/routes/jcn-studio-v2-workflow')({
+  app, supabase, verifyCustomerToken, notificationService
 });
 
 

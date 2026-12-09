@@ -14,7 +14,6 @@ const API_URL =
     ? "http://localhost:5000"
     : "";
 
-const PAYPAL_TEST_AMOUNT = 1;
 
 let checkoutSubmitting = false;
 let checkoutNavigating = false;
@@ -93,6 +92,14 @@ function getCheckoutSession() {
     return null;
   }
 
+    if (
+    session.items.some(
+      item => item?.source === "studio-v2"
+    )
+  ) {
+    return null;
+  }
+
   return session;
 }
 
@@ -109,6 +116,38 @@ function getCheckoutItems() {
   }
 
   return session.items;
+}
+
+// =========================================================
+// JCN STUDIO V2 — CUSTOMIZED CHECKOUT SAFETY
+// =========================================================
+
+function isCustomizedCheckoutItem(item) {
+  if (!item || typeof item !== "object") {
+    return false;
+  }
+
+  return (
+    item.source === "studio-v2" ||
+    item.is_customized === true ||
+    item.customized === true ||
+    Boolean(
+      item.design_id ||
+      item.custom_design ||
+      item.design_data ||
+      item.customization ||
+      item.customization_id ||
+      item.custom_design_request_id ||
+      item.approved_design_id ||
+      item.approved_design_version ||
+      item.production_snapshot ||
+      item.model_id
+    )
+  );
+}
+
+function hasUnverifiedCustomizedCheckoutItems() {
+  return getCheckoutItems().some(isCustomizedCheckoutItem);
 }
 
 
@@ -483,13 +522,8 @@ function updateTotals() {
     ? subtotal + deliveryFee
     : null;
 
-  // Retain existing PayPal test amount.
-
-  const grandTotal = regularTotal !== null
-    ? isPayPal
-      ? PAYPAL_TEST_AMOUNT
-      : regularTotal
-    : null;
+  // Both methods display merchandise plus shipping.
+  const grandTotal = regularTotal;
 
   const setText = (id, value) => {
     const element = document.getElementById(id);
@@ -581,7 +615,7 @@ function updateTotals() {
       isPayPal && quote ? "block" : "none";
 
     note.textContent =
-      "PayPal test mode: ₱1.00 payment.";
+      "PayPal charges the verified merchandise total plus shipping.";
   }
 
   // CHECKOUT BUTTON
@@ -1055,7 +1089,8 @@ async function createPayPalOrder() {
     const address = (document.getElementById("address")?.value || user.address || "").trim();
     const phone = (document.getElementById("phone")?.value || user.phone || "").trim();
     if (!address || !phone) throw new Error("Shipping address and contact number are required.");
-    const payload = { shipping_address: address, customer_phone: phone, items: cart };
+    const payload = { shipping_address: address, customer_phone: phone, items: cart,
+      total_amount: Math.round((calculateSubtotal() + Number(checkoutShippingQuote.delivery_fee)) * 100) / 100 };
     const key = `jcnDirectPayPal_${user.id}`;
     const fingerprint = JSON.stringify(payload);
     let previous = JSON.parse(sessionStorage.getItem(key) || "null");
@@ -1343,11 +1378,7 @@ async function createSystemOrder(
   return null;
 }
 
-const totalAmount =
-  paymentMethod === "PayPal"
-    ? PAYPAL_TEST_AMOUNT
-    : calculateSubtotal() +
-      Number(checkoutShippingQuote.delivery_fee);
+const totalAmount = calculateSubtotal() + Number(checkoutShippingQuote.delivery_fee);
 
   if (
     !Number.isFinite(totalAmount) ||

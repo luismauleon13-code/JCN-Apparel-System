@@ -115,12 +115,18 @@
       line('Quantity', quote.total_quantity),
       line('Garment per unit', money(quote.garment_unit_price)),
       line('DTF prints per unit', money(quote.print_unit_price)),
+      line('Additional design charge', money(0)),
       line('Unit estimate', money(quote.unit_price)),
       line('Subtotal (before shipping)', money(quote.subtotal))
     );
     for (const variant of quote.variants || []) {
       details.append(line(`${variant.size} / ${variant.color} × ${variant.quantity}`,
         money(variant.subtotal)));
+    }
+    for (const print of quote.prints || []) details.append(line('Print placement', `${print.zone} / ${print.format}`));
+    if (quote.total_quantity >= 10) {
+      details.append(line('Bulk downpayment preview', money(Math.ceil(quote.subtotal * 100 / 2) / 100)),
+        line('Payment policy', '50% of approved customized items; regular items and shipping paid in full. COD unavailable. Final amount requires designer approval.'));
     }
     details.append(line('Status', 'Estimate only — NOT APPROVED FOR CHECKOUT'));
     for (const blocker of quote.blockers || []) details.append(line('Required before cart', blocker));

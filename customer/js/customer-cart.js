@@ -171,8 +171,14 @@ function getCartSizes(product) {
     }));
 }
 
+
 function isCustomizedCartItem(item) {
+  if (!item || typeof item !== "object") {
+    return false;
+  }
+
   return (
+    item.source === "studio-v2" ||
     item.is_customized === true ||
     item.customized === true ||
     Boolean(
@@ -180,10 +186,17 @@ function isCustomizedCartItem(item) {
       item.custom_design ||
       item.design_data ||
       item.customization ||
-      item.customization_id
+      item.customization_id ||
+      item.custom_design_request_id ||
+      item.approved_design_id ||
+      item.approved_design_version ||
+      item.production_snapshot ||
+      item.studio_approval ||
+      item.model_id
     )
   );
 }
+
 
 function getSizeStock(item, size = item.size) {
   const product = getCartProduct(item);
@@ -1210,6 +1223,24 @@ function setupPaymentMethod() {
 ========================================== */
 
 async function checkout() {
+
+    // STUDIO V2 — TEMPORARY CHECKOUT PROTECTION
+  const selectedStudioV2Items =
+    getSelectedItems().filter(
+      item => item?.source === "studio-v2"
+    );
+
+  if (selectedStudioV2Items.length > 0) {
+    return showAlert(
+      "warning",
+      "Customized Checkout Not Yet Available",
+      "Your approved Studio V2 design is saved in " +
+      "the cart, but payment integration is still " +
+      "under verification. Unselect the Studio V2 " +
+      "items to proceed with regular products."
+    );
+  }
+  
   if (checkoutBusy || !checkLogin()) return;
 
   checkoutBusy = true;

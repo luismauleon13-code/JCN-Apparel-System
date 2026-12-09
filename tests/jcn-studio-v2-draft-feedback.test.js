@@ -22,7 +22,7 @@ function setup({fail=false}={}){
       current={record,design:structuredClone(value),assets:media};saves.push({publish,...current});return record;
     }};
   const bridge={capture:()=>({design,assets}),restore:async(value,media)=>{restored={value,media};return [];}};
-  const window={JCNStudioDrafts:{...core,newId:()=> 'draft',identifyOwner:async()=>({key:'guest',unchanged:()=>true}),
+  const window={location:{hostname:'localhost',port:'5000'},JCNStudioDrafts:{...core,newId:()=> 'draft',identifyOwner:async()=>({key:'guest',unchanged:()=>true}),
     createStore:()=>store,autosave:(write,status)=>core.autosave(write,status,{setTimer:()=>1,clearTimer(){}})},
     JCNStudioDraftBridge:bridge,addEventListener(){},dispatchEvent(event){if(event.type==='jcn:studio-notice')notices.push(event.detail);}};
   vm.runInNewContext(fs.readFileSync(require.resolve('../customer/js/jcn-studio-v2-drafts'),'utf8'),{

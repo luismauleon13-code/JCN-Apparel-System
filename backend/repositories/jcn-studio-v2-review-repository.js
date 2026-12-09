@@ -87,7 +87,7 @@ function createJCNStudioV2ReviewRepository({
     // 03. CREATE DESIGNER REVIEW SUBMISSION
     // =====================================================
 
-    async createSubmission({ customerId, selection }) {
+    async createSubmission({ customerId, selection, production }) {
       if (
         !UUID.test(customerId || '') ||
         !selection ||
@@ -347,7 +347,11 @@ function createJCNStudioV2ReviewRepository({
 
           total_quantity: total,
 
-          artwork_paths: proof.paths
+          artwork_paths: proof.paths,
+
+          // Only the authenticated workflow supplies this server-normalized
+          // snapshot and checksum manifest; never copy raw request metadata.
+          ...(production ? {production} : {})
         },
 
         status: 'Submitted',

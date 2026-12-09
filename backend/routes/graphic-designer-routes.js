@@ -6,6 +6,9 @@
 ========================================================== */
 
 const crypto = require("crypto");
+const {prepareStudioReview} = require('../services/jcn-studio-v2-approval');
+const {checkStagingEnvironment} = require('../services/jcn-studio-v2-review-wiring');
+const {makeQuote} = require('../services/jcn-studio-v2-pricing');
 
 module.exports = function registerGraphicDesignerRoutes({
   app,
@@ -171,6 +174,12 @@ module.exports = function registerGraphicDesignerRoutes({
 
   async function notifyDesignReview(previous, row) {
 
+    if (row.design_data?.review_decision === 'Rejected' &&
+        (previous.design_data?.review_decision !== 'Rejected' || previous.designer_notes !== row.designer_notes)) {
+      return notifyDesignCustomer(row,'design_rejected','Design rejected',
+        'Your design was rejected. Designer notes: ' + row.designer_notes,'warning');
+    }
+
 
     /* ===============================================
        DESIGN UNDER REVIEW
@@ -323,6 +332,8 @@ module.exports = function registerGraphicDesignerRoutes({
 
   function serverError(res, error) {
 
+    if (error.status || error.statusCode) return fail(res, error.status || error.statusCode, error.message);
+
     console.error(
 
       "DESIGNER ERROR:",
@@ -371,9 +382,30 @@ module.exports = function registerGraphicDesignerRoutes({
 
     if (!row) return null;
 
+    let studio_review = null;
+    if (row.design_data?.source === 'studio-v2') {
+      const data = row.design_data;
+      let quote = null;
+      try { quote = await makeQuote({supabase,input:data}); } catch { /* Read access survives missing rates/stock. */ }
+      const prefix = `${row.user_id}/${data.local_draft?.id}/${data.local_draft?.revision}/`;
+      const assets = data.production?.assets || [];
+      const proofs = [];
+      for (let i = 0; i < assets.length; i++) {
+        const path = data.artwork_paths?.[i];
+        if (!['proof-front','proof-back'].includes(assets[i].id) ||
+            typeof path !== 'string' || !path.startsWith(prefix) ||
+            !/^[a-z0-9_-]+\.png$/i.test(path.slice(prefix.length))) continue;
+        proofs.push({side:assets[i].id.slice(6),url:await signedUrl(path)});
+      }
+      studio_review = {model_id:data.production?.model_id,variants:data.variants,prints:data.prints,
+        snapshot_sha256:data.production?.sha256,quote,proofs};
+    }
+
     return {
 
       ...row,
+
+      studio_review,
 
       logo_url:
 
@@ -549,6 +581,10 @@ module.exports = function registerGraphicDesignerRoutes({
            Customer identity comes from the verified
            authenticated account.
         ============================================= */
+
+        if (design_data.source === 'studio-v2' || design_data.production || design_data.studio_approval) {
+          return fail(res, 409, 'Use Studio V2 to submit a verified design snapshot.');
+        }
 
         const payload = {
 
@@ -901,6 +937,10 @@ module.exports = function registerGraphicDesignerRoutes({
            PREVENT FINALIZED DESIGN MODIFICATION
         ============================================= */
 
+        if (row.design_data?.source === 'studio-v2') {
+          return fail(res, 409, 'Studio V2 uses the submitted front/back proofs. Request a customer revision to change artwork.');
+        }
+
         if (row.status === "Finalized") {
 
           return fail(
@@ -1171,6 +1211,10 @@ module.exports = function registerGraphicDesignerRoutes({
            GET DESIGN REVIEW DATA
         ============================================= */
 
+        const rejected = row.design_data?.source === 'studio-v2' && req.body?.status === 'Rejected';
+        if (rejected) req.body.status = 'Revision Requested';
+        if (row.design_data?.source === 'studio-v2') checkStagingEnvironment(process.env);
+
         const {
 
           status,
@@ -1280,7 +1324,7 @@ module.exports = function registerGraphicDesignerRoutes({
 
           status === "Finalized" &&
 
-          !row.designer_preview_path
+          !row.designer_preview_path && row.design_data?.source !== 'studio-v2'
 
         ) {
 
@@ -1363,6 +1407,13 @@ module.exports = function registerGraphicDesignerRoutes({
         /* =============================================
            UPDATE DESIGN REQUEST
         ============================================= */
+
+        if (row.design_data?.source === 'studio-v2') {
+          Object.assign(updates, await prepareStudioReview({supabase,row,staff,status,
+            notes:designer_notes,rejected,expectedSubtotal:req.body.approved_quote_subtotal}));
+        } else if (design_data?.source === 'studio-v2' || design_data?.production || design_data?.studio_approval) {
+          return fail(res, 409, 'A legacy design cannot be converted into a verified Studio V2 approval.');
+        }
 
         const { data, error } = await supabase
 

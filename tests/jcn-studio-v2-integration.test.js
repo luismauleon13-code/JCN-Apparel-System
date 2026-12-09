@@ -178,6 +178,9 @@ function recordServer(overrides = {}, activeStatus = "active") {
     // NEW STUDIO V2 QUOTATION API
     // =====================================================
 
+    "./backend/services/unified-order-policy": require('../backend/services/unified-order-policy'),
+    "./backend/routes/jcn-studio-v2-workflow": require('../backend/routes/jcn-studio-v2-workflow'),
+
     "./backend/routes/jcn-studio-v2-order.js":
       require("../backend/routes/jcn-studio-v2-order.js"),
 

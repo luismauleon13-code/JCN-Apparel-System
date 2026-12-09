@@ -373,6 +373,7 @@ async function openEditor(id) {
       $(elementId).disabled = finalized;
     });
 
+    renderStudioReview();
     draw();
 
     notify("", "editorMessage");
@@ -496,6 +497,36 @@ function designData() {
   };
 }
 
+function renderStudioReview() {
+  document.getElementById('studioReviewDetails')?.remove();
+  const studio=current?.studio_review;
+  const select=$('editorStatus');
+  select.querySelector('option[value="Rejected"]')?.remove();
+  const finalized=select.querySelector('option[value="Finalized"]');
+  if(finalized) finalized.textContent=studio?'Approved':'Finalized';
+  $('designCanvas').hidden=Boolean(studio);
+  for(const id of ['savePreviewBtn','designText','fontSize','posX','posY','textColor','apparelColor']) {
+    $(id).disabled=Boolean(studio) || current.status==='Finalized';
+  }
+  if(!studio)return;
+  const rejected=document.createElement('option');rejected.value='Rejected';rejected.textContent='Rejected';select.append(rejected);
+  if(current.design_data.review_decision==='Rejected')select.value='Rejected';
+  const panel=document.createElement('section');panel.id='studioReviewDetails';
+  panel.style.cssText='max-width:100%;overflow-wrap:anywhere';
+  const line=(label,value)=>{const p=document.createElement('p');p.textContent=`${label}: ${value}`;panel.append(p);};
+  line('Model',studio.model_id || 'Production snapshot unavailable');
+  for(const v of studio.variants || [])line('Variant',`${v.size} / ${v.color} × ${v.quantity}`);
+  for(const p of studio.prints || [])line('Print',`${p.zone} / ${p.format}`);
+  line('Final quote before shipping',studio.quote?`₱${studio.quote.subtotal.toFixed(2)} (garment + print; additional design charge ₱0.00)`:'Unavailable — approval blocked');
+  line('Review', 'Inspect both submitted proofs. Artwork changes require a new customer revision. Approval does not enable checkout until shared order integration is verified.');
+  for(const proof of studio.proofs || []) {
+    const figure=document.createElement('figure');const caption=document.createElement('figcaption');caption.textContent=proof.side;
+    const img=document.createElement('img');img.src=proof.url;img.alt=`Submitted ${proof.side} production proof`;
+    img.style.cssText='width:100%;max-width:420px;background:#bbb';figure.append(caption,img);panel.append(figure);
+  }
+  $('designCanvas').insertAdjacentElement('beforebegin',panel);
+}
+
 /* ==========================================
    UPLOAD FINAL PREVIEW
 ========================================== */
@@ -562,7 +593,7 @@ async function saveReview() {
 
   if (
     status === "Finalized" &&
-    !current.designer_preview_path
+    !current.designer_preview_path && !current.studio_review
   ) {
     notify(
       "Upload a preview before finalizing.",
@@ -582,6 +613,7 @@ async function saveReview() {
       designer_notes: $("designerNotes").value,
       design_data: designData()
     };
+    if (current.studio_review) body.approved_quote_subtotal = current.studio_review.quote?.subtotal;
 
     const result = await fetchAPI(
       `/requests/${current.id}`,
