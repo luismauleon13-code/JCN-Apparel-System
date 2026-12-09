@@ -915,20 +915,10 @@ app.post(
 // Product READ is public because customers must be able to view products.
 // Product WRITE routes are protected again at route level for inventory staff/admin.
 app.use("/api/admin", (req, res, next) => {
-  const method = String(req.method || "GET").toUpperCase();
   const path = String(req.path || "");
 
   // Products are handled by their own route-level permissions below.
   if (path === "/products" || path.startsWith("/products/")) {
-    return next();
-  }
-
-  // Current admin dashboard JS calls these without an Authorization header.
-  // Keep only these read-only dashboard endpoints compatible.
-  if (
-    method === "GET" &&
-    (path === "/overview" || path === "/sales-summary")
-  ) {
     return next();
   }
 
@@ -8584,42 +8574,19 @@ app.get(
 // CUSTOMER PROFILE
 // =========================================================
 
-app.get("/api/customer/profile/:id", async (req, res) => {
+function requireCustomerAccountOwner(req, res, next) {
+  if (!req.customer?.id) {
+    return res.status(401).json({ success: false, message: "Customer authentication required." });
+  }
+  if (String(req.customer.id) !== String(req.params.id)) {
+    return res.status(403).json({ success: false, message: "Access denied." });
+  }
+  res.set("Cache-Control", "no-store");
+  return next();
+}
+
+app.get("/api/customer/profile/:id", verifyCustomerToken, requireCustomerAccountOwner, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization || "";
-
-    const token = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7)
-      : "";
-
-    if (!token || !process.env.JWT_SECRET) {
-      return res.status(401).json({
-        success: false,
-        message: "Authentication required."
-      });
-    }
-
-    let decoded;
-
-    try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET);
-    } catch (error) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid or expired session."
-      });
-    }
-
-    if (
-      decoded.role !== "customer" ||
-      String(decoded.id) !== String(req.params.id)
-    ) {
-      return res.status(403).json({
-        success: false,
-        message: "Access denied."
-      });
-    }
-
     const { data: customer, error } = await supabase
       .from("customer_users")
       .select(`
@@ -8635,7 +8602,7 @@ app.get("/api/customer/profile/:id", async (req, res) => {
         region,
         address
       `)
-      .eq("id", decoded.id)
+      .eq("id", req.customer.id)
       .maybeSingle();
 
     if (error) {
@@ -8975,15 +8942,15 @@ app.put(
 
 );
 
-app.put("/api/customer/change-password/:id", async (req, res) => {
+app.put("/api/customer/change-password/:id", verifyCustomerToken, requireCustomerAccountOwner, async (req, res) => {
   try {
-    const { id } = req.params;
-    const { currentPassword, newPassword } = req.body;
+    const id = req.customer.id;
+    const { currentPassword, newPassword } = req.body || {};
 
-    if (!currentPassword || !newPassword) {
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string" || !currentPassword || !newPassword || Buffer.byteLength(newPassword, "utf8") > 72) {
       return res.status(400).json({
         success: false,
-        message: "Current password and new password are required."
+        message: "Current and new passwords are required; the new password must not exceed 72 UTF-8 bytes."
       });
     }
 
@@ -8992,7 +8959,7 @@ app.put("/api/customer/change-password/:id", async (req, res) => {
       error: findError
     } = await supabase
       .from("customer_users")
-      .select("*")
+      .select("id,password")
       .eq("id", id)
       .maybeSingle();
 
