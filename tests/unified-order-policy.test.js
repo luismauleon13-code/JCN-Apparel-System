@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const policy = require('../backend/services/unified-order-policy');
 
 test('all custom reference forms are rejected by the regular pricing path', async () => {
-  const source = fs.readFileSync(require.resolve('../server'), 'utf8');
+  const source = fs.readFileSync(require.resolve('../server'), 'utf8').replace(/\r\n/g, '\n');
   const start = source.indexOf(
   'async function calculateVerifiedOrder('
 );
