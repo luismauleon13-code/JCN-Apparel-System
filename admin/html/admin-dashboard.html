@@ -947,7 +947,10 @@ function createActivityCard(item, history = false) {
 
       try {
 
-        const res = await fetch(`${API_URL}/overview`);
+        const res = await fetch(`${API_URL}/overview`, {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${localStorage.getItem("adminToken") || ""}` }
+        });
 
         if (!res.ok) {
 
@@ -1070,7 +1073,10 @@ function createActivityCard(item, history = false) {
 
       try {
 
-        const res = await fetch(`${API_URL}/sales-summary`);
+        const res = await fetch(`${API_URL}/sales-summary`, {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${localStorage.getItem("adminToken") || ""}` }
+        });
 
         if (!res.ok) {
 
