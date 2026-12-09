@@ -40,6 +40,8 @@ test('cashier, verified inventory and admin can read only linked approved proofs
     const h=setup(role);const r=await call(h,role);
     assert.equal(r.code,200);assert.equal(r.body.order_id,O);assert.equal(r.body.review_id,R);
     assert.equal(r.body.version,1);assert.equal(r.body.proofs.length,2);
+    assert.equal(r.body.category,'T-Shirt');assert.equal(r.body.garment.productId,P);
+    assert.equal(r.body.model_id,'jcn-classic-regular-tee-v1');
     assert.equal(r.body.prints[0].format,'a4_8_2x11_6');
     const copy={...r.body,proofs:[]};const json=JSON.stringify(copy);
     for(const key of ['studio_approval','artwork_paths','snapshot','customer_email','PRIVATE-SIGNATURE'])assert.equal(json.includes(key),false);
