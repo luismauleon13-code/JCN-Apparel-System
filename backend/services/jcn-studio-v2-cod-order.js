@@ -41,58 +41,50 @@ function fail(message, status = 409) {
 
 
 /* =========================================================
-   02. STAGING SAFETY
+   02. STAGING / CONTROLLED MAIN-LOCAL SAFETY
 
-   Prevent actual Main or hosted order creation
-   during controlled COD testing.
+   Main requires an explicit local-only customer allowlist.
+   Hosted checkout remains disabled.
 ========================================================= */
 
-function verifyEnvironment(
-  supabase,
-  env
-) {
-
-  let configuredOrigin;
-  let clientOrigin;
-
+function verifyEnvironment(supabase, env, customerId, localRequest = false) {
+  let configuredOrigin, clientOrigin;
   try {
-
-    configuredOrigin =
-      new URL(env.SUPABASE_URL).origin;
-
-    clientOrigin =
-      new URL(supabase.supabaseUrl).origin;
-
+    configuredOrigin = new URL(env.SUPABASE_URL).origin;
+    clientOrigin = new URL(supabase.supabaseUrl).origin;
   } catch {
-
-    fail(
-      "Checkout database configuration unavailable.",
-      503
-    );
+    fail("Checkout database configuration unavailable.", 503);
   }
 
   if (
-
     env.NODE_ENV !== "development" ||
-
     env.VERCEL ||
-
+    env.VERCEL_ENV ||
+    env.VERCEL_TARGET_ENV ||
     env.JCN_STUDIO_V2_COD_ENABLED !== "true" ||
-
     env.JCN_STUDIO_V2_DB_CONFIG_ENABLED !== "true" ||
-
-    configuredOrigin !== STAGING_ORIGIN ||
-
-    clientOrigin !== STAGING_ORIGIN
-
+    configuredOrigin !== clientOrigin
   ) {
-
-    fail(
-      "Customized COD checkout is not enabled in this environment.",
-      503
-    );
+    fail("Customized COD checkout is not enabled in this environment.", 503);
   }
 
+  if (configuredOrigin === STAGING_ORIGIN) return;
+
+  const MAIN_ORIGIN = "https://wxnhqntrydzzwzwrqghk.supabase.co";
+  const allowed = String(env.JCN_STUDIO_V2_COD_TEST_CUSTOMER_ID || "").trim();
+  if (
+    configuredOrigin !== MAIN_ORIGIN ||
+    env.JCN_STUDIO_V2_REVIEW_ENV !== "normal-local" ||
+    env.JCN_STUDIO_V2_NORMAL_LOCAL_ENABLED !== "true" ||
+    env.JCN_STUDIO_V2_MAIN_SUPABASE_URL !== MAIN_ORIGIN ||
+    env.JCN_STUDIO_V2_MAIN_LOCAL_COD_ENABLED !== "true" ||
+    env.JCN_STAGING_LOCAL_ONLY === "true" ||
+    localRequest !== true ||
+    !UUID.test(allowed) ||
+    allowed !== customerId
+  ) {
+    fail("Customized COD checkout is restricted to the authorized local test customer.", 503);
+  }
 }
 
 
@@ -239,11 +231,13 @@ async function createStudioCODOrder({
 
   body,
 
-  env = process.env
+  env = process.env,
+
+  localRequest = false
 
 }) {
 
-  verifyEnvironment(supabase, env);
+  verifyEnvironment(supabase, env, customerId, localRequest);
 
 
   /* CUSTOMER AUTHENTICATION */
@@ -456,8 +450,7 @@ async function createStudioCODOrder({
 
       existing.payment_method !== "COD" ||
 
-      String(existing.status || "")
-        .toLowerCase() === "cancelled" ||
+      ["cancelled", "canceled"].includes(String(existing.status || "").toLowerCase()) ||
 
       cents(existing.total_amount) !== requestedTotal ||
 
