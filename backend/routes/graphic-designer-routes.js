@@ -872,6 +872,72 @@ module.exports = function registerGraphicDesignerRoutes({
 
 
 
+  // Staff production read-only view. Never accept a customer-supplied
+  // review ID or sign artwork that is not bound to the selected order.
+  app.get(
+    '/api/staff/orders/:id/approved-design',
+    verifyStaffToken,
+    allowRoles('admin', 'cashier', 'inventory_staff'),
+    async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      try {
+        const id = String(req.params.id || '');
+        if (!validUUID(id)) return fail(res, 400, 'Invalid order reference.');
+        const {data: order, error} = await supabase.from('orders')
+          .select('id,user_id,status,cashier_verified_at,inventory_items')
+          .eq('id', id).maybeSingle();
+        if (error) return fail(res, 503, 'Order verification unavailable.');
+        if (!order || order.id !== id) return fail(res, 404, 'Order not found.');
+        if (['cancelled','canceled'].includes(String(order.status).toLowerCase()))
+          return fail(res, 409, 'Order is cancelled.');
+        if (req.staff.role === 'inventory_staff' && !order.cashier_verified_at)
+          return fail(res, 403, 'Cashier verification required.');
+        const items = Array.isArray(order.inventory_items) ? order.inventory_items : [];
+        const custom = items.filter(item => item?.source === 'studio-v2' && item.is_customized === true);
+        if (!custom.length) return fail(res, 404, 'No approved Studio V2 design for this order.');
+        const reviewId = custom[0].approved_design_id;
+        if (!validUUID(reviewId)) return fail(res, 409, 'Invalid approved design reference.');
+        const {data: row, error: reviewError} = await supabase.from(TABLE)
+          .select('*').eq('id', reviewId).eq('order_id', id)
+          .eq('user_id', order.user_id).maybeSingle();
+        if (reviewError) return fail(res, 503, 'Design verification unavailable.');
+        if (!row || row.order_id !== id || row.user_id !== order.user_id ||
+            row.id !== reviewId || row.design_data?.source !== 'studio-v2' ||
+            !verifyApproval(row, env))
+          return fail(res, 409, 'Order design approval could not be verified.');
+        const data = row.design_data;
+        const approval = data.studio_approval;
+        if (custom.some(item => item.approved_design_id !== row.id ||
+            item.custom_design_request_id !== row.id ||
+            item.approved_design_version !== row.revision ||
+            item.approved_snapshot_sha256 !== data.production.sha256 ||
+            item.product_id !== data.product_id ||
+            item.model_id !== data.production.model_id ||
+            Number(item.price) !== approval.unit_price))
+          return fail(res, 409, 'Order design references changed.');
+        const variantSet = values => JSON.stringify(values.map(item =>
+          JSON.stringify([item.size,item.color,item.quantity])).sort());
+        if (variantSet(custom) !== variantSet(data.variants))
+          return fail(res, 409, 'Order variants do not match approval.');
+        const detail = await withUrls(row);
+        const studio = detail.studio_review;
+        if (!studio || !Array.isArray(studio.proofs) || studio.proofs.length !== 2 ||
+            !['front','back'].every(side => studio.proofs.some(proof => proof.side === side)))
+          return fail(res, 503, 'Approved artwork unavailable.');
+        return res.json({
+          success: true, order_id: id, review_id: row.id, version: row.revision,
+          status: 'Approved', model_id: studio.model_id,
+          variants: studio.variants, prints: studio.prints, proofs: studio.proofs,
+          unit_price: approval.unit_price, subtotal: approval.subtotal,
+          currency: 'PHP'
+        });
+      } catch {
+        return fail(res, 503, 'Approved design preview unavailable.');
+      }
+    }
+  );
+
+
   /* =====================================================
      16. DESIGNER: LIST DESIGN REQUESTS
   ===================================================== */
