@@ -32,7 +32,17 @@
     src="../js/order-preparation.js"
   ></script>
 
-<script defer src="../../shared/js/jcn-approved-order-design.js"></script>
+  <!-- Reuse the verified Studio garment registry and read-only 3D renderer. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script defer src="../../customer/js/jcn-studio-v2-garments.js"></script>
+  <script defer src="../../shared/js/jcn-approved-order-design.js?v=2"></script>
 </head>
 
 <body data-page="order-preparation">
