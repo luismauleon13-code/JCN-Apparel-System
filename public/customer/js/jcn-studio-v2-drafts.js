@@ -25,6 +25,7 @@
   const list = $('jcnDesignsList');
   const feedback = $('jcnDesignsFeedback');
   const indicator = $('jcnDraftStatus');
+  let showDraftStatus = false;
   const recover = $('jcnRecoverDraft');
   const importLegacy = $('jcnImportDraft');
   const nameDialog = $('jcnDraftNameDialog');
@@ -220,11 +221,6 @@
       }
 
       recover.disabled = !lastId;
-
-      if (lastId && !saver.dirty()) {
-        indicator.textContent =
-          'Previous session available in My Designs';
-      }
 
       return guard();
     } catch (cause) {
@@ -752,6 +748,283 @@
   // MY DESIGNS LIST
   // =========================================================
 
+  /* ===================================================
+     MY DESIGNS - VERIFIED REVIEW STATUS
+  =================================================== */
+
+  function setDraftReviewNotice(
+    element,
+    state,
+    label
+  ) {
+
+    const colors = {
+      approved: "#70e2af",
+      pending: "#f2c14e",
+      revision: "#ffb36b",
+      rejected: "#ffaaaa",
+      draft: "#aab5c6",
+      loading: "#aab5c6",
+      unavailable: "#aab5c6"
+    };
+
+    element.textContent = label;
+
+    if (element.dataset) {
+      element.dataset.reviewStatus = state;
+    }
+
+    if (element.style) {
+      element.style.cssText =
+        "display:block;" +
+        "padding:9px 12px;" +
+        "margin:9px 0;" +
+        "border:1px solid currentColor;" +
+        "border-radius:8px;" +
+        "font-size:12px;" +
+        "font-weight:600;" +
+        "overflow-wrap:anywhere;" +
+        "color:" +
+        (colors[state] || colors.unavailable);
+    }
+  }
+
+  /* ===================================================
+     GET REVIEW OF EXACT SAVED DRAFT VERSION
+  =================================================== */
+
+  async function loadDraftReviewNotice(
+    row,
+    element,
+    token
+  ) {
+
+    const stillCurrent = () =>
+      guard() &&
+      dialog.open &&
+      list.contains(element) &&
+      localStorage.getItem("customerToken") === token;
+
+    if (!stillCurrent()) return;
+
+    try {
+
+      const response = await fetch(
+
+        API_BASE +
+        "/api/customer/studio-v2/reviews?draft_id=" +
+        encodeURIComponent(row.id),
+
+        {
+          method: "GET",
+
+          cache: "no-store",
+
+          headers: {
+            Authorization: "Bearer " + token,
+            Accept: "application/json"
+          },
+
+          signal: AbortSignal.timeout(8000)
+        }
+      );
+
+      const result = await response.json();
+
+      if (
+        !response.ok ||
+        result.success !== true ||
+        !Array.isArray(result.reviews)
+      ) {
+
+        throw new Error(
+          "Review status unavailable."
+        );
+      }
+
+      if (!stillCurrent()) return;
+
+      /* MATCH EXACT DRAFT ID AND REVISION */
+
+      const review = result.reviews.find(
+        item =>
+          item.draft?.id === row.id &&
+          item.draft?.revision === row.revision
+      );
+
+      if (!review) {
+
+        const previousReview = result.reviews.some(
+          item =>
+            item.draft?.id === row.id &&
+            item.draft?.revision < row.revision
+        );
+
+        setDraftReviewNotice(
+
+          element,
+
+          "draft",
+
+          previousReview
+            ? "Draft - New version requires review."
+            : "Draft - No review found for this version."
+        );
+
+        return;
+      }
+
+      /* VERIFIED APPROVAL */
+
+      if (
+        review.status === "Approved" &&
+        review.approved === true &&
+        Number.isSafeInteger(review.revision) &&
+        review.revision > 0
+      ) {
+
+        setDraftReviewNotice(
+
+          element,
+
+          "approved",
+
+          "Approved - Open your design to add it to your cart."
+        );
+
+        return;
+      }
+
+      /* REVISION REQUESTED */
+
+      if (
+        review.status === "Revision Required" ||
+        review.status === "Revision Requested"
+      ) {
+
+        setDraftReviewNotice(
+
+          element,
+
+          "revision",
+
+          "Revision Required - " +
+          (
+            review.designer_notes ||
+            "Check the Graphic Designer feedback."
+          )
+        );
+
+        return;
+      }
+
+      /* REJECTED DESIGN */
+
+      if (review.status === "Rejected") {
+
+        setDraftReviewNotice(
+
+          element,
+
+          "rejected",
+
+          "Rejected - " +
+          (
+            review.designer_notes ||
+            "Check the Graphic Designer feedback."
+          )
+        );
+
+        return;
+      }
+
+      /* WAITING FOR APPROVAL */
+
+      if (
+        review.status === "Pending Review" ||
+        review.status === "Submitted" ||
+        review.status === "In Review"
+      ) {
+
+        setDraftReviewNotice(
+
+          element,
+
+          "pending",
+
+          "Pending Review - Waiting for Graphic Designer."
+        );
+
+        return;
+      }
+
+      setDraftReviewNotice(
+
+        element,
+
+        "unavailable",
+
+        "Review status could not be verified."
+      );
+
+    } catch (error) {
+
+      if (!stillCurrent()) return;
+
+      setDraftReviewNotice(
+
+        element,
+
+        "unavailable",
+
+        "Review status unavailable. Reopen My Designs to retry."
+      );
+    }
+  }
+
+  /* ===================================================
+     LOAD REVIEW NOTICES WITH LIMITED CONCURRENCY
+  =================================================== */
+
+  async function loadDraftReviewNotices(jobs, token) {
+
+    let index = 0;
+
+    async function worker() {
+
+      while (
+        index < jobs.length &&
+        guard() &&
+        dialog.open &&
+        localStorage.getItem("customerToken") === token
+      ) {
+
+        const job = jobs[index++];
+
+        await loadDraftReviewNotice(
+
+          job.row,
+
+          job.element,
+
+          token
+        );
+      }
+    }
+
+    await Promise.all(
+
+      Array.from(
+
+        {
+          length: Math.min(3, jobs.length)
+        },
+
+        () => worker()
+      )
+    );
+  }
+
   async function refreshList() {
     let remote = [];
     let remoteAvailable = false;
@@ -809,6 +1082,11 @@
 
     list.replaceChildren();
 
+    const reviewJobs = [];
+
+    const reviewToken =
+      localStorage.getItem("customerToken");
+
     if (!visible.length) {
       append(
         list,
@@ -840,6 +1118,77 @@
           : 'Date unavailable';
 
       append(card, 'p', modified);
+
+      const reviewNotice = append(
+
+        card,
+
+        "p",
+
+        ""
+      );
+
+      if (
+        row.deleted ||
+        row.remoteOnly ||
+        row.cloud?.conflict
+      ) {
+
+        setDraftReviewNotice(
+
+          reviewNotice,
+
+          "unavailable",
+
+          "Restore or synchronize this design to verify review status."
+        );
+
+      } else if (
+        !reviewToken ||
+        owner.key === "guest"
+      ) {
+
+        setDraftReviewNotice(
+
+          reviewNotice,
+
+          "draft",
+
+          "Draft - Sign in to check review status."
+        );
+
+      } else if (
+        !Number.isSafeInteger(row.revision) ||
+        row.revision < 1
+      ) {
+
+        setDraftReviewNotice(
+
+          reviewNotice,
+
+          "draft",
+
+          "Draft - Save this design before requesting review."
+        );
+
+      } else {
+
+        setDraftReviewNotice(
+
+          reviewNotice,
+
+          "loading",
+
+          "Checking review status..."
+        );
+
+        reviewJobs.push({
+
+          row,
+
+          element: reviewNotice
+        });
+      }
 
       const changed =
         row.cloud &&
@@ -1059,6 +1408,16 @@
           )
         );
       }
+    }
+
+    if (reviewJobs.length && reviewToken) {
+
+      void loadDraftReviewNotices(
+
+        reviewJobs,
+
+        reviewToken
+      );
     }
   }
 

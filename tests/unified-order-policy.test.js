@@ -7,7 +7,21 @@ const policy = require('../backend/services/unified-order-policy');
 
 test('all custom reference forms are rejected by the regular pricing path', async () => {
   const source = fs.readFileSync(require.resolve('../server'), 'utf8');
-  const fn = source.slice(source.indexOf('async function calculateVerifiedOrder('), source.indexOf('/* =========================================================\n   CREATE COD ORDER'));
+  const start = source.indexOf(
+  'async function calculateVerifiedOrder('
+);
+
+const end = source.indexOf(
+  '/* =========================================================\n   STUDIO V2 - VERIFIED UNIFIED CHECKOUT PREVIEW',
+  start
+);
+
+assert.ok(
+  start >= 0 && end > start,
+  'Regular order-pricing function boundaries not found.'
+);
+
+const fn = source.slice(start, end);
   const context = {isCustomized: policy.isCustomized,
     createShippingQuote: async () => ({delivery_fee: 85}),
     supabase: {from: () => ({select: () => ({in: async () => ({data: [{id:'p',title:'Tee',price:100,colors:['White']}]})})})}};

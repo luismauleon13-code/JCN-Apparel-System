@@ -147,6 +147,11 @@ function createDesignerReadModel(record) {
     source: 'studio-v2',
     requestId: record.id,
     status: record.status,
+    // Display metadata only, never the raw production envelope.
+    modelId: typeof data.production?.model_id === 'string' &&
+      /^[a-z0-9][a-z0-9_-]{0,95}$/i.test(data.production.model_id)
+        ? data.production.model_id : null,
+    reviewDecision: data.review_decision === 'Rejected' ? 'Rejected' : null,
 
     garment: Object.freeze({
       productId: data.product_id,

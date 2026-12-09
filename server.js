@@ -3,7 +3,9 @@ const path = require("path");
 const cors = require("cors");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-require("dotenv").config();
+require("dotenv").config({
+  path: process.env.JCN_ENV_FILE || ".env"
+});
 
 const axios = require("axios");
 const multer = require("multer");
@@ -15,6 +17,10 @@ const {
 const upload = multer({
   storage: multer.memoryStorage()
 });
+
+const {
+  buildCheckoutPreview
+} = require("./backend/services/jcn-studio-v2-checkout-preview");
 
 const {
   createShippingQuote
@@ -47,6 +53,100 @@ app.use(cors());
 app.use(express.json({
   limit: "8mb"
 }));
+
+
+/* =========================================================
+   JCN STUDIO V2 — MAIN-LOCAL SAFETY GUARD
+
+   Blocks payment and operational routes during
+   local testing against main Supabase.
+
+   Must run BEFORE all API route handlers.
+========================================================= */
+
+
+/* =========================================================
+   JCN STUDIO V2 — PHASE 3.7
+   MAIN-LOCAL SAFETY GUARD
+
+   Default: Deny all mutations.
+
+   This is a temporary isolation layer while testing
+   against the MAIN Supabase database.
+========================================================= */
+
+function jcnMainLocalSafetyGuard(req, res, next) {
+  if (
+    process.env.JCN_STUDIO_V2_REVIEW_ENV !== "main-local"
+  ) {
+    return next();
+  }
+
+  const pathname = req.path.toLowerCase();
+  const method = req.method.toUpperCase();
+  if (pathname !== "/api" && !pathname.startsWith("/api/")) return next();
+
+  function deny() {
+    res.set("Cache-Control", "no-store");
+
+    return res.status(503).json({
+      success: false,
+      code: "MAIN_LOCAL_SAFETY_BLOCK",
+      message:
+        "This operation is temporarily disabled " +
+        "during JCN Studio V2 main-local testing."
+    });
+  }
+
+  // Block the entire PayPal route family,
+  // including callbacks using GET.
+  if (
+    pathname === "/api/paypal" ||
+    pathname.startsWith("/api/paypal/")
+  ) {
+    return deny();
+  }
+
+
+  // Existing read-only probes remain available by default.
+  if (method === "GET" && [
+    "/api/customer/studio/session",
+    "/api/customer/studio-v2/reviews"
+  ].includes(pathname)) return next();
+
+  // Explicit opt-in for controlled review testing against Main.
+  // Route handlers still enforce authentication and role/ownership.
+  if (process.env.JCN_STUDIO_V2_MAIN_LOCAL_REVIEW_TEST_ENABLED === "true") {
+    try {
+      require("./backend/services/jcn-studio-v2-environment")
+        .checkReviewEnvironment(process.env);
+    } catch { return deny(); }
+
+    if (method === "POST" && [
+      "/api/auth/customer-login", "/api/auth/admin-login",
+      "/api/admin/login", "/api/staff/heartbeat", "/api/staff/logout",
+      "/api/customer/studio-v2/reviews",
+      "/api/customer/studio/selection-preview", "/api/customer/studio-v2/quote"
+    ].includes(pathname)) return next();
+
+    if (method === "GET" && [
+      "/api/products", "/api/customer/products", "/api/admin/products",
+      "/api/graphic-designer/requests", "/api/customer/studio/catalog"
+    ].includes(pathname)) return next();
+
+    if (["GET", "PATCH"].includes(method) &&
+        /^\/api\/graphic-designer\/requests\/[0-9a-f-]{36}$/i.test(pathname)) {
+      return next();
+    }
+  }
+
+  // Everything else remains blocked.
+  return deny();
+
+}
+
+// Register once, before every API route.
+app.use(jcnMainLocalSafetyGuard);
 
 const otpStore = {};
 const resetOtps = {};
@@ -1781,18 +1881,17 @@ app.post("/api/auth/customer-login", async (req, res) => {
       });
     }
 
-    if (customer.status === "restricted") {
+    if (String(customer.status || "").trim().toLowerCase() !== "active") {
       return res.status(403).json({
         success: false,
-        message: "Your account has been restricted by admin."
+        message: "Your account is inactive or restricted."
       });
     }
 
     const { error: updateLoginError } = await supabase
       .from("customer_users")
       .update({
-        last_login: new Date().toISOString(),
-        status: "active"
+        last_login: new Date().toISOString()
       })
       .eq("id", customer.id);
 
@@ -3689,6 +3788,195 @@ async function calculateVerifiedOrder({
     shipping
   };
 }
+
+
+
+/* =========================================================
+   STUDIO V2 - VERIFIED UNIFIED CHECKOUT PREVIEW
+========================================================= */
+
+app.post(
+
+  "/api/customer/studio-v2/checkout-preview",
+
+  verifyCustomerToken,
+
+  async (req, res) => {
+
+    res.set("Cache-Control", "no-store");
+
+    try {
+
+      const preview = await buildCheckoutPreview({
+
+        supabase,
+
+        customerId: req.customer.id,
+
+        items: req.body?.items,
+
+        calculateVerifiedOrder,
+
+        createShippingQuote
+
+      });
+
+      return res.json({
+
+        success: true,
+
+        quote: preview.shipping,
+
+        preview
+
+      });
+
+    } catch (error) {
+
+      console.error(
+        "STUDIO CHECKOUT PREVIEW:",
+        error.message
+      );
+
+      return res.status(
+        error.status || 500
+      ).json({
+
+        success: false,
+
+        message: error.status
+
+          ? error.message
+
+          : "Unable to verify customized checkout."
+
+      });
+
+    }
+
+  }
+
+);
+
+
+/* =========================================================
+   STUDIO V2 - CUSTOMIZED COD ORDER
+
+   - Authenticated customer only
+   - Verified designer approval
+   - Server-side pricing validation
+   - Verified shipping fee
+   - Atomic inventory deduction
+   - Duplicate order protection
+   - Approved design binding
+   - Staging environment protection
+========================================================= */
+
+app.post(
+
+  "/api/customer/studio-v2/orders/cod",
+
+  verifyCustomerToken,
+
+  async (req, res) => {
+
+    res.set("Cache-Control", "no-store");
+
+    try {
+
+      /* ==========================================
+         01. CHECK FEATURE AVAILABILITY
+      ========================================== */
+
+      if (
+        process.env.JCN_STUDIO_V2_COD_ENABLED !== "true"
+      ) {
+
+        return res.status(503).json({
+
+          success: false,
+
+          message:
+            "Customized COD checkout is not yet enabled."
+
+        });
+
+      }
+
+
+      /* ==========================================
+         02. LOAD CUSTOMIZED COD SERVICE
+      ========================================== */
+
+      const {
+
+        createStudioCODOrder
+
+      } = require(
+        "./backend/services/jcn-studio-v2-cod-order"
+      );
+
+
+      /* ==========================================
+         03. CREATE VERIFIED CUSTOMIZED ORDER
+      ========================================== */
+
+      const order = await createStudioCODOrder({
+
+        supabase,
+
+        customerId: req.customer.id,
+
+        body: req.body
+
+      });
+
+
+      /* ==========================================
+         04. RETURN CONFIRMED ORDER
+      ========================================== */
+
+      return res.status(200).json({
+
+        success: true,
+
+        order
+
+      });
+
+    } catch (error) {
+
+      console.error(
+
+        "CUSTOMIZED COD ORDER ERROR:",
+
+        error.name
+
+      );
+
+      return res.status(
+
+        error.status || 500
+
+      ).json({
+
+        success: false,
+
+        message: error.status
+
+          ? error.message
+
+          : "Unable to create customized order."
+
+      });
+
+    }
+
+  }
+
+);
+
+
 
 /* =========================================================
    CREATE COD ORDER
@@ -10400,18 +10688,102 @@ app.use("/api", (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-const server = app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+const MODE =
+  process.env.JCN_STUDIO_V2_REVIEW_ENV || "standard";
+
+const IS_LOCAL =
+
+  process.env.JCN_STAGING_LOCAL_ONLY === "true" ||
+
+  MODE === "main-local" ||
+
+  MODE === "normal-local";
+
+const HOST = IS_LOCAL
+  ? "127.0.0.1"
+  : undefined;
+
+// Verify normal-local before starting the server.
+if (MODE === "normal-local") {
+
+  require(
+    "./backend/services/jcn-studio-v2-environment"
+  ).checkReviewEnvironment(process.env);
+
+}
+
+function showStartup() {
+
+  console.log("");
+  console.log("========================================");
+  console.log("       JCN APPAREL PRINTING SERVICES");
+  console.log("========================================");
+
+  console.log(
+    `Server running at http://localhost:${PORT}`
+  );
+
+  console.log(`Mode: ${MODE}`);
+
+  if (MODE === "normal-local") {
+
+    console.log(
+      "Temporary main-local API restrictions: OFF"
+    );
+
+    console.log(
+      "Authentication and payment validation: ON"
+    );
+
+  }
+
+  if (MODE === "main-local") {
+
+    console.log(
+      "Controlled review testing: ON"
+    );
+
+  }
+
+  console.log("========================================");
+  console.log("");
+
+}
+
+const server = HOST
+
+  ? app.listen(
+      PORT,
+      HOST,
+      showStartup
+    )
+
+  : app.listen(
+      PORT,
+      showStartup
+    );
 
 server.on("error", error => {
+
   if (error.code === "EADDRINUSE") {
+
     console.error(
-      `Port ${PORT} is already in use. Stop the previous backend process, then restart this file.`
+      `Port ${PORT} is already in use.`
     );
+
+    console.error(
+      "Stop the previous backend process and restart."
+    );
+
   } else {
-    console.error("SERVER START ERROR:", error.message);
+
+    console.error(
+      "SERVER START ERROR:",
+      error.message
+    );
+
   }
 
   process.exitCode = 1;
+
 });

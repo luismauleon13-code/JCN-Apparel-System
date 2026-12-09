@@ -1,5 +1,9 @@
 'use strict';
 
+const {
+  checkReviewEnvironment
+} = require('../services/jcn-studio-v2-environment');
+
 // Phase 1F: RPC adapters only. NOT automatically mounted or enabled.
 // The client must be a trusted server-side Supabase service client connected
 // to a verified, isolated STAGING project. Never expose it in browser code.
@@ -14,15 +18,18 @@ class AtomicStoreError extends Error {
   }
 }
 
+
 function stagingGuard(env) {
-  if (env.JCN_STUDIO_V2_ATOMIC_STORE_ENABLED !== 'true' ||
-      env.JCN_STUDIO_V2_REVIEW_ENV !== 'staging' ||
-      env.NODE_ENV === 'production' ||
-      ['production', 'preview'].includes(env.VERCEL_ENV) ||
-      ['production', 'preview'].includes(env.VERCEL_TARGET_ENV)) {
-    throw new AtomicStoreError('Studio V2 atomic persistence is disabled outside approved staging.');
+  try {
+    checkReviewEnvironment(env);
+  } catch (error) {
+    throw new AtomicStoreError(
+      error.message ||
+      'Studio V2 atomic persistence is disabled.'
+    );
   }
 }
+
 
 function checkIdentity(customerId, draftId, revision) {
   return UUID.test(String(customerId || '')) && UUID.test(String(draftId || '')) &&

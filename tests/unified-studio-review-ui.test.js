@@ -83,6 +83,17 @@ function setup({ failure = false, dirty = false } = {}) {
       return node;
     }
 
+    prepend(...nodes) {
+      for (const node of nodes) node.parentNode = this;
+      this.children.unshift(...nodes);
+    }
+
+    replaceChildren(...nodes) {
+      for (const node of this.children) node.parentNode = null;
+      this.children = [];
+      this.append(...nodes);
+    }
+
     addEventListener(name, handler) {
       this.listeners[name] = handler;
     }
@@ -114,6 +125,10 @@ function setup({ failure = false, dirty = false } = {}) {
   }
 
   const anchor = new Element('button');
+  const mount = new Element('div');
+  const body = new Element('body');
+  body.dataset.jcnFocusStep = 'review';
+  const created = [];
 
   const design = drafts.designSnapshot({
     format: 1,
@@ -208,12 +223,20 @@ function setup({ failure = false, dirty = false } = {}) {
   };
 
   const document = {
-    getElementById() {
-      return anchor;
+    body,
+    hidden: false,
+    getElementById(id) {
+      return ({jcnV2QuoteReviewButton:anchor, jcnStudioReviewMount:mount})[id] ||
+        created.find(node => node.id === id) || null;
     },
 
+    querySelector() { return null; },
+    addEventListener() {},
+
     createElement(tag) {
-      return new Element(tag);
+      const node = new Element(tag);
+      created.push(node);
+      return node;
     },
 
     fonts: {
@@ -237,6 +260,9 @@ function setup({ failure = false, dirty = false } = {}) {
     Blob,
     Map,
     JSON,
+    MutationObserver: class { observe() {} },
+    // Keep automatic refresh queued so these tests isolate explicit submission.
+    queueMicrotask() {},
 
     FileReader: class {
       readAsDataURL(blob) {
@@ -319,22 +345,22 @@ function setup({ failure = false, dirty = false } = {}) {
   );
 
   assert.ok(
-    anchor.after,
-    'Review workflow did not insert its UI section.'
+    mount.children[0],
+    'Review workflow did not mount its UI section.'
   );
 
   assert.ok(
-    Array.isArray(anchor.after.children),
+    Array.isArray(mount.children[0].children),
     'Review section is missing child elements.'
   );
 
   assert.ok(
-    anchor.after.children.length >= 3,
+    mount.children[0].children.length >= 3,
     'Review section is missing required controls.'
   );
 
-  const submit = anchor.after.children[0];
-  const status = anchor.after.children[2];
+  const submit = document.getElementById('jcnSendDesignerTopBtn');
+  const status = created.find(node => node.className === 'jcn-review-status');
 
   assert.ok(
     submit.listeners.click,
@@ -344,6 +370,8 @@ function setup({ failure = false, dirty = false } = {}) {
   return {
     submit,
     status,
+    section: mount.children[0],
+    cart: created.find(node => node.className === 'jcn-review-cart primary-btn'),
     requests,
     events
   };
@@ -370,8 +398,10 @@ test(
 
     assert.match(
       ui.status.textContent,
-      /Pending Review.*confirmed-review/
+      /design has been submitted to the Graphic Designer/
     );
+    assert.equal(ui.section.dataset.reviewState, 'pending');
+    assert.equal(ui.cart.disabled, true);
 
     assert.equal(
       typeof ui.events['jcn:studio-draft-change'],
@@ -423,7 +453,7 @@ test(
 
     assert.doesNotMatch(
       ui.status.textContent,
-      /Pending Review/
+      /Pending Review|design has been submitted/
     );
 
     assert.equal(

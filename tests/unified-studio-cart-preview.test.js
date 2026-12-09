@@ -303,4 +303,3 @@ test('changed approved pricing is rejected', async () => {
   assert.equal(result.code, 409);
   assert.equal(api.getBuilderCalls(), 1);
 });
-

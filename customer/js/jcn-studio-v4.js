@@ -12,7 +12,7 @@
   const navLinks=[
     ['fa-house','Home','dashboard.html'],
     ['fa-shirt','Shop Products','customer-shop.html'],
-    ['fa-palette','Customization','customer-customize.html'],
+    ['fa-palette', 'Customization', 'jcn-customize-v2-phase1.html'],
     ['fa-bell','Notifications','customer-notifications.html'],
     ['fa-cart-shopping','Cart','customer-cart.html'],
     ['fa-bag-shopping','Orders','customer-orders.html'],

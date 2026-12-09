@@ -89,7 +89,31 @@ test('catalog exposes only valid product and category assignments',async()=>{
     catalog({app:{get:(path,route)=>{assert.equal(path,'/api/customer/studio/catalog');handler=route;}},
       supabase:{from:()=>({select:()=>({limit:async()=>({data:rows})})})}});
     let response;
-    await handler({}, {json:value=>{response=value;}});
+    let statusCode = 200;
+
+const headers = {};
+
+const mockResponse = {
+  set(name, value) {
+    headers[name.toLowerCase()] = value;
+    return this;
+  },
+
+  status(code) {
+    statusCode = code;
+    return this;
+  },
+
+  json(value) {
+    response = value;
+    return this;
+  }
+};
+
+await handler({}, mockResponse);
+
+assert.equal(statusCode, 200);
+assert.equal(headers['cache-control'], 'no-store');
     assert.equal(response.success,true);
     assert.deepEqual(response.products.map(p=>[p.id,p.studio_model_id]),[
       [tee,profile],[other,null],[hoodie,null],[longSleeve,null],[blackPolo,null],[whitePolo,null]

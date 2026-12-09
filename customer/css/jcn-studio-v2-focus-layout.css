@@ -2074,3 +2074,335 @@ body.jcn-focused-studio[data-jcn-focus-step="review"] .jcn-focus-main {
     min-height: 44px;
   }
 }
+
+
+/* =====================================================
+   JCN DESIGN STEP — RESTORE YOUR CREATION DRAWER
+   Preserve 2D/3D workspace layout.
+===================================================== */
+
+body.jcn-focused-studio[data-jcn-focus-step="design"]
+.site-header .header-actions {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+body.jcn-focused-studio[data-jcn-focus-step="design"]
+#jcnFocusSummaryToggle {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The summary is a drawer, not another grid column. */
+
+body.jcn-focused-studio[data-jcn-focus-step="design"]
+#jcnFocusSummary {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+
+  width: min(390px, 94vw);
+  max-height: 100dvh;
+  height: 100dvh;
+
+  z-index: 1501;
+  overflow-y: auto;
+
+  visibility: hidden;
+  transform: translateX(105%);
+  transition: transform 0.22s ease;
+
+  background: #151515;
+  border-left: 1px solid #59492a;
+  box-shadow: -15px 0 45px #0008;
+}
+
+body.jcn-focused-studio[data-jcn-focus-step="design"]
+.jcn-focus-summary-close {
+  display: inline-flex;
+}
+
+body.jcn-focused-studio.jcn-focus-show-summary
+[data-jcn-focus-step="design"] #jcnFocusSummary,
+body.jcn-focused-studio[data-jcn-focus-step="design"]
+.jcn-focus-show-summary #jcnFocusSummary,
+body.jcn-focused-studio.jcn-focus-show-summary[data-jcn-focus-step="design"]
+#jcnFocusSummary {
+  visibility: visible;
+  transform: translateX(0);
+}
+
+body.jcn-focused-studio[data-jcn-focus-step="design"]
+#jcnFocusDtfEstimate {
+  border-top: 1px solid #59492a;
+  padding-top: 14px;
+}
+
+body.jcn-focused-studio[data-jcn-focus-step="design"]
+#jcnFocusEstimatedTotal {
+  color: #f1c967;
+  font-weight: 800;
+}
+
+body.jcn-focused-studio[data-jcn-focus-step="design"]
+#jcnFocusDtfBreakdown {
+  color: #cfc5ad;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+body.jcn-focused-studio .jcn-focus-summary-veil:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+
+/* =====================================================
+   JCN REVIEW — YOUR CREATION SUMMARY
+===================================================== */
+
+body[data-jcn-focus-step="review"] #jcnFocusSummary {
+  position: relative !important;
+  inset: auto !important;
+
+  display: block;
+  visibility: visible !important;
+  transform: none !important;
+
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: none;
+
+  overflow: visible;
+
+  margin: 0 0 22px;
+  padding: 18px;
+
+  background: #151515;
+  border: 1px solid #3f3b30;
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+/* DTF pricing inside the existing summary */
+
+body[data-jcn-focus-step="review"]
+#jcnFocusDtfEstimate {
+  display: block;
+  padding-top: 15px;
+  border-top: 1px solid #3f3b30;
+}
+
+body[data-jcn-focus-step="review"]
+#jcnFocusEstimatedTotal {
+  color: #f0c76b;
+  font-weight: 800;
+}
+
+/* Remove old informational copy from Review only.
+   Do not touch real pricing or approval controls. */
+
+body[data-jcn-focus-step="review"]
+#jcnCartUnavailable {
+  display: none;
+}
+
+body[data-jcn-focus-step="review"]
+#reviewButton {
+  display: none;
+}
+
+/* Review title and buttons stay below summary */
+
+body[data-jcn-focus-step="review"]
+.jcn-review-heading {
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  body[data-jcn-focus-step="review"]
+  #jcnFocusSummary {
+    padding: 13px;
+    border-radius: 11px;
+  }
+}
+
+
+/* =====================================================
+   JCN REVIEW LAYOUT — BELOW 3D PREVIEW
+===================================================== */
+
+/* Keep the main Review layout in two columns. */
+body[data-jcn-focus-step="review"] .jcn-focus-main {
+  display: grid;
+  grid-template-columns:
+    minmax(230px, 280px)
+    minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+/* Left column: original Your Creation summary */
+body[data-jcn-focus-step="review"] .jcn-focus-content {
+  min-width: 0;
+}
+
+body[data-jcn-focus-step="review"] #jcnFocusSummary {
+  position: relative !important;
+  inset: auto !important;
+  visibility: visible !important;
+  transform: none !important;
+
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+}
+
+/* Right column contains 3D, then Review. */
+body[data-jcn-focus-step="review"] .jcn-focus-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Review directly below the 3D stage */
+body[data-jcn-focus-step="review"]
+.jcn-focus-preview #reviewPanel:not([hidden]) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 22px;
+
+  background: #151515;
+  border: 1px solid #51452c;
+  border-radius: 14px;
+}
+
+/* Review heading */
+body[data-jcn-focus-step="review"]
+#reviewPanel .jcn-review-heading {
+  margin: 0 0 16px;
+}
+
+/* Cart and Checkout: side by side */
+body[data-jcn-focus-step="review"]
+#reviewPanel .jcn-review-order-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+body[data-jcn-focus-step="review"]
+#reviewPanel .jcn-review-order-actions button {
+  width: 100%;
+  min-height: 46px;
+}
+
+/* Edit Apparel and Edit Design: side by side */
+body[data-jcn-focus-step="review"]
+#reviewPanel .jcn-review-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+body[data-jcn-focus-step="review"]
+#reviewPanel .jcn-review-actions button {
+  width: 100%;
+  min-height: 44px;
+}
+
+/* Hide manual Refresh button */
+#jcnReviewRefreshButton {
+  display: none !important;
+}
+
+/* Preserve disabled state for approval-controlled actions */
+#reviewPanel button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Mobile */
+@media (max-width: 850px) {
+  body[data-jcn-focus-step="review"] .jcn-focus-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body[data-jcn-focus-step="review"]
+  .jcn-focus-preview #reviewPanel:not([hidden]) {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  body[data-jcn-focus-step="review"]
+  #reviewPanel .jcn-review-order-actions,
+  body[data-jcn-focus-step="review"]
+  #reviewPanel .jcn-review-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* =====================================================
+   JCN REVIEW — ALIGN SEND BUTTON TO RIGHT
+===================================================== */
+
+body[data-jcn-focus-step="review"]
+.jcn-designer-action-area {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+
+  width: 100%;
+  min-height: 0;
+
+  margin: -65px 0 20px;
+  padding: 0 24px 0 0;
+
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+body[data-jcn-focus-step="review"]
+#jcnSendDesignerTopBtn {
+  width: auto;
+  min-width: 200px;
+  min-height: 46px;
+  padding: 11px 18px;
+
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+/* Mobile: position normally to avoid overlapping */
+@media (max-width: 760px) {
+  body[data-jcn-focus-step="review"]
+  .jcn-designer-action-area {
+    margin: 0 0 15px;
+    padding: 0;
+    justify-content: stretch;
+  }
+
+  body[data-jcn-focus-step="review"]
+  #jcnSendDesignerTopBtn {
+    width: 100%;
+    min-width: 0;
+  }
+}

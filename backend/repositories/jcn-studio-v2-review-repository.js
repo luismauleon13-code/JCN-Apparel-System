@@ -10,6 +10,8 @@
 // atomic duplicate-submission protection are connected.
 // =========================================================
 
+const { validateDatabaseProduct } = require('../services/jcn-studio-v2-pricing');
+
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -182,10 +184,39 @@ function createJCNStudioV2ReviewRepository({
         );
       }
 
-      // Match catalog eligibility.
+      // Database mode never falls back to the environment allowlist.
+      const databaseMode = String(env.JCN_STUDIO_V2_DB_CONFIG_ENABLED || '')
+        .trim().toLowerCase() === 'true';
 
-      const enabled =
-        Object.prototype.hasOwnProperty.call(
+      if (databaseMode) {
+        let model;
+
+        try {
+          model = await validateDatabaseProduct({
+            supabase,
+            product
+          });
+        } catch (error) {
+          throw new SubmissionError(
+            error.message || 'Garment verification unavailable.',
+            error.status || 503
+          );
+        }
+
+        if (
+          !model ||
+          production?.model_id !== model.id ||
+          production?.snapshot?.garment?.productId !== selection.product_id
+        ) {
+          throw new SubmissionError(
+            'Garment model assignment changed. Select the garment again.',
+            409
+          );
+        }
+
+      } else {
+
+        const enabled = Object.prototype.hasOwnProperty.call(
           product,
           'is_customizable'
         )
@@ -194,11 +225,12 @@ function createJCNStudioV2ReviewRepository({
               String(product.id).toLowerCase()
             );
 
-      if (!enabled) {
-        throw new SubmissionError(
-          'This garment is not enabled for customization.',
-          409
-        );
+        if (!enabled) {
+          throw new SubmissionError(
+            'This garment is not enabled for customization.',
+            409
+          );
+        }
       }
 
       // ===================================================
@@ -256,7 +288,7 @@ function createJCNStudioV2ReviewRepository({
       if (
         total !== selection.total_quantity ||
         total < 1 ||
-        total > 1000 ||
+        total > (databaseMode ? 30 : 1000) ||
         [...perSize].some(
           ([size, quantity]) =>
             !stock.has(size) ||

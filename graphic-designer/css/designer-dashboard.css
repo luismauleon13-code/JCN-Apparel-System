@@ -1233,3 +1233,223 @@ canvas {
   }
 
 }
+
+
+/* =====================================================
+   JCN STUDIO V2 READ-ONLY DESIGNER VIEWER
+===================================================== */
+
+#editorDialog[data-studio-review="true"] {
+  width: min(1360px, 96vw);
+}
+
+#editorDialog[data-studio-review="true"] .edit-grid {
+  grid-template-columns:
+    minmax(260px, 0.8fr)
+    minmax(0, 1.6fr);
+}
+
+/* Hide legacy modification controls only for Studio V2. */
+
+#editorDialog[data-studio-review="true"] .controls,
+#editorDialog[data-studio-review="true"] #savePreviewBtn,
+#editorDialog[data-studio-review="true"] #savedPreview,
+#editorDialog[data-studio-review="true"] #designCanvas,
+#editorDialog[data-studio-review="true"] .edit-grid > section:nth-child(2) > .hint {
+  display: none !important;
+}
+
+#editorDialog[data-studio-review="true"] .canvas-wrap {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.jcn-designer-3d {
+  padding: 14px;
+  margin-bottom: 20px;
+  background: #0b0d11;
+  border: 1px solid #5c4b23;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.jcn-viewer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.jcn-viewer-heading strong {
+  color: var(--gold);
+  font-size: 15px;
+}
+
+.jcn-readonly-label {
+  color: var(--gold);
+  border: 1px solid #665323;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.jcn-designer-3d-viewport {
+  width: 100%;
+  height: clamp(340px, 48vh, 560px);
+  background: #aeb4bb;
+  border-radius: 10px;
+  overflow: hidden;
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+}
+
+.jcn-designer-3d-viewport:active {
+  cursor: grabbing;
+}
+
+.jcn-designer-3d-viewport canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none;
+  outline: none;
+}
+
+.jcn-designer-3d-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.jcn-designer-3d-toolbar button {
+  flex: 1;
+  min-width: 90px;
+  color: var(--gold);
+  border-color: #574920;
+  background: #161616;
+}
+
+.jcn-designer-3d-toolbar button:hover {
+  background: #302817;
+}
+
+.jcn-viewer-variant {
+  margin: 12px 0;
+}
+
+.jcn-viewer-message {
+  padding: 20px;
+  text-align: center;
+}
+
+.jcn-viewer-error {
+  color: var(--danger);
+  padding: 12px;
+}
+
+#studioReviewDetails {
+  width: 100%;
+}
+
+#studioReviewDetails figure {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #0e1015;
+}
+
+#studioReviewDetails figcaption {
+  color: var(--gold);
+  text-transform: capitalize;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+#studioReviewDetails figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  margin: auto;
+}
+
+@media (max-width: 900px) {
+
+  #editorDialog[data-studio-review="true"] .edit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .jcn-designer-3d-viewport {
+    height: 380px;
+  }
+}
+
+@media (max-width: 480px) {
+
+  .jcn-designer-3d {
+    padding: 10px;
+  }
+
+  .jcn-designer-3d-viewport {
+    height: 320px;
+  }
+}
+
+
+/* JCN SUBMITTED GARMENT DOWNLOADS */
+
+.jcn-proof-download,
+.jcn-proof-toggle {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 9px;
+  padding: 10px 12px;
+
+  border: 1px solid var(--gold-dark);
+  border-radius: 8px;
+
+  background: #171717;
+  color: var(--gold);
+
+  font-size: 12px;
+  font-weight: 700;
+
+  transition: 0.2s ease;
+}
+
+.jcn-proof-download:hover:not(:disabled) {
+  background: var(--gold);
+  color: #111;
+}
+
+.jcn-proof-download:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.jcn-proof-toggle {
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.jcn-proof-note {
+  display: block;
+  margin-top: 8px;
+
+  color: var(--muted);
+
+  font-size: 11px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

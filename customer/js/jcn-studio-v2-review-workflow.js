@@ -1,159 +1,249 @@
 
 /* =========================================================
    JCN APPAREL PRINTING SERVICES
-   STUDIO V2 — DESIGNER REVIEW WORKFLOW
+   STUDIO V2 — GRAPHIC DESIGNER REVIEW WORKFLOW
 
-   FEATURES:
-   - Submit design for graphic designer review
-   - Refresh designer review status
-   - Validate saved draft before submission
-   - Generate artwork and front/back PNG proofs
-   - Display approved design pricing
-   - Add approved design preview to shared cart
+   01. Configuration
+   02. Review UI
+   03. Send Button Placement
+   04. Review State
+   05. Draft Validation
+   06. API Requests
+   07. Review Status
+   08. Artwork Proof Generation
+   09. Submit to Graphic Designer
+   10. Automatic Status Refresh
+   11. Approved Design to Cart
 
    SECURITY:
    - No direct checkout
    - No payment capture
    - No stock deduction
-   - Approval is reverified through the backend
+   - Backend verifies approval before Cart
 ========================================================= */
 
 (() => {
-  'use strict';
+  "use strict";
 
-  // =======================================================
-  // CONFIGURATION
-  // =======================================================
+  /* =======================================================
+     01. CONFIGURATION
+  ======================================================= */
 
-  const anchor = document.getElementById(
-    'jcnV2QuoteReviewButton'
-  );
+  const $ = id => document.getElementById(id);
 
-  if (!anchor) return;
+  const anchor = $("jcnV2QuoteReviewButton");
+  const mount = $("jcnStudioReviewMount");
+
+  if (!mount) return;
 
   const base =
-    ['localhost', '127.0.0.1'].includes(location.hostname) &&
-    location.port === '5500'
-      ? 'http://localhost:5000'
-      : '';
+    ["localhost", "127.0.0.1"].includes(
+      location.hostname
+    ) && location.port === "5500"
+      ? "http://localhost:5000"
+      : "";
 
-  // =======================================================
-  // CREATE REVIEW INTERFACE
-  // =======================================================
+  // Keep the existing quote anchor for compatibility.
+  if (anchor) {
+    anchor.hidden = true;
+    anchor.style.display = "none";
+  }
 
-  const section = document.createElement('section');
+  /* =======================================================
+     02. CREATE GRAPHIC DESIGNER REVIEW UI
+  ======================================================= */
 
+  const section = document.createElement("section");
+
+  section.className = "jcn-designer-review";
   section.setAttribute(
-    'aria-label',
-    'Designer review'
+    "aria-label",
+    "Design approval and designer review"
   );
 
-  section.style.cssText =
-    'display:flex;' +
-    'flex-wrap:wrap;' +
-    'gap:10px;' +
-    'align-items:center;' +
-    'max-width:100%;' +
-    'padding:12px 0';
+  section.dataset.reviewState = "draft";
 
-  // SUBMIT BUTTON
-  const submit = document.createElement('button');
+  // SEND BUTTON
 
-  submit.type = 'button';
-  submit.className = anchor.className;
-  submit.textContent = 'Submit to Designer Review';
+  const submit = document.createElement("button");
 
-  // REFRESH BUTTON
-  const refresh = document.createElement('button');
+  submit.type = "button";
+  submit.id = "jcnSendDesignerTopBtn";
+  submit.className = "jcn-review-submit primary-btn";
+  submit.textContent = "Send to Graphic Designer";
+  submit.hidden = true;
 
-  refresh.type = 'button';
-  refresh.className = anchor.className;
-  refresh.textContent = 'Refresh Review Status';
+  // HIDDEN REFRESH CONTROL
 
-  // ADD APPROVED DESIGN TO CART
-  const addToCart = document.createElement('button');
+  const refresh = document.createElement("button");
 
-  addToCart.type = 'button';
-  addToCart.className = anchor.className;
-  addToCart.textContent = 'Add Approved Design to Cart';
+  refresh.type = "button";
+  refresh.id = "jcnReviewRefreshButton";
+  refresh.className = "jcn-review-refresh secondary-btn";
+  refresh.textContent = "Refresh Review Status";
+  refresh.hidden = true;
 
-  addToCart.disabled = true;
-  addToCart.hidden = true;
+  // REVIEW STATUS
 
-  addToCart.setAttribute(
-    'aria-label',
-    'Add approved customized design to cart'
-  );
+  const status = document.createElement("p");
 
-  // REVIEW STATUS MESSAGE
-  const status = document.createElement('p');
-
-  status.setAttribute('role', 'status');
-
-  status.style.cssText =
-    'flex-basis:100%;' +
-    'overflow-wrap:anywhere';
+  status.className = "jcn-review-status";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
 
   status.textContent =
-    'Draft — save your design before submitting it for review.';
+    "Draft — save your design before submitting it for review.";
 
-  // CHECKOUT INFORMATION
-  const checkoutNotice = document.createElement('p');
+  // CART BUTTON
 
-  checkoutNotice.style.cssText =
-    'flex-basis:100%;' +
-    'font-size:13px;' +
-    'opacity:0.8;' +
-    'overflow-wrap:anywhere';
+  const addToCart = document.createElement("button");
 
-  checkoutNotice.textContent =
-    'Designer-approved designs can be added to the ' +
-    'shared cart as a preview. Customized checkout ' +
-    'is not yet available.';
+  addToCart.type = "button";
+  addToCart.className = "jcn-review-cart primary-btn";
+  addToCart.textContent = "Add to Cart";
+  addToCart.disabled = true;
 
-  // APPEND ELEMENTS
- 
-    section.append(
-      submit,
-      refresh,
-      status,
-      addToCart,
-      checkoutNotice
-    );
-
-
-  anchor.insertAdjacentElement(
-    'afterend',
-    section
+  addToCart.setAttribute(
+    "aria-label",
+    "Add designer-approved customized design to cart"
   );
 
-  // =======================================================
-  // WORKFLOW STATE
-  // =======================================================
+  // CHECKOUT BUTTON
+
+  const checkout = document.createElement("button");
+
+  checkout.type = "button";
+  checkout.className = "jcn-review-checkout secondary-btn";
+  checkout.textContent = "Checkout";
+  checkout.disabled = true;
+
+  checkout.title =
+    "Customized checkout requires verified order integration.";
+
+  // INFORMATION NOTICE
+
+  const checkoutNotice = document.createElement("p");
+
+  checkoutNotice.className = "jcn-review-notice muted";
+
+  checkoutNotice.textContent =
+    "Only designer-approved designs can be added to " +
+    "the cart. Customized checkout remains unavailable " +
+    "until secure order integration is complete.";
+
+  // ACTION GROUPS
+
+  const actionGroup = document.createElement("div");
+
+  actionGroup.className = "jcn-review-primary-actions";
+
+  const cartGroup = document.createElement("div");
+
+  cartGroup.className = "jcn-review-order-actions";
+
+  actionGroup.append(refresh);
+  cartGroup.append(addToCart, checkout);
+
+  section.append(
+    actionGroup,
+    status,
+    cartGroup,
+    checkoutNotice
+  );
+
+  mount.replaceChildren(section);
+
+  /* =======================================================
+     03. SEND BUTTON — CORRECT WORKSPACE POSITION
+
+     Desired:
+     - Below workspace heading
+     - Above artwork/3D preview
+     - Visible only on Review
+     - Not inside My Designs
+  ======================================================= */
+
+  const centerPanel = document.querySelector(
+    ".center-panel"
+  );
+
+  const workspaceHeader = document.querySelector(
+    ".jcn-focus-workspace-head"
+  );
+
+  const designerActionArea = document.createElement("div");
+
+  designerActionArea.id = "jcnDesignerActionArea";
+  designerActionArea.className = "jcn-designer-action-area";
+  designerActionArea.hidden = true;
+
+  designerActionArea.append(submit);
+
+  if (
+    centerPanel &&
+    workspaceHeader?.parentNode === centerPanel
+  ) {
+    workspaceHeader.insertAdjacentElement(
+      "afterend",
+      designerActionArea
+    );
+
+  } else if (centerPanel) {
+    centerPanel.prepend(designerActionArea);
+
+  } else {
+    // Safe fallback if layout structure changes.
+    actionGroup.prepend(submit);
+  }
+
+  /* =======================================================
+     04. WORKFLOW STATE
+  ======================================================= */
 
   let approvedCartReview = null;
-
   let cartAdding = false;
-
   let reviewBusy = false;
 
-  // Incremented when the active draft changes.
-  // Prevents stale asynchronous results from enabling
-  // Add to Cart after a customer edits the design.
+  // Prevent stale asynchronous results from being applied
+  // after the customer edits/restores another draft.
   let draftGeneration = 0;
 
-  // =======================================================
-  // APPROVAL STATE HELPERS
-  // =======================================================
+  const currentStep = () =>
+    document.body.dataset.jcnFocusStep || "shirt";
+
+  function syncDesignerButtonVisibility() {
+    const isReview = currentStep() === "review";
+
+    designerActionArea.hidden = !isReview;
+    submit.hidden = !isReview;
+    refresh.hidden = !isReview;
+    refresh.disabled = !isReview || reviewBusy || cartAdding;
+
+    submit.disabled =
+      !isReview || reviewBusy || cartAdding;
+  }
+
+  const stepObserver = new MutationObserver(() => {
+    syncDesignerButtonVisibility();
+    scheduleReviewRefresh();
+  });
+
+  stepObserver.observe(document.body, {
+    attributes: true,
+    attributeFilter: ["data-jcn-focus-step"]
+  });
+
+  /* =======================================================
+     05. APPROVAL STATE HELPERS
+  ======================================================= */
 
   function resetApprovedCart() {
     approvedCartReview = null;
 
     addToCart.disabled = true;
-    addToCart.hidden = true;
+    addToCart.textContent = "Add to Cart";
 
-    addToCart.textContent =
-      'Add Approved Design to Cart';
+    section.dataset.reviewState = "draft";
   }
 
   function invalidateReview(message) {
@@ -162,129 +252,109 @@
     resetApprovedCart();
 
     status.textContent = message;
+    section.dataset.reviewState = "draft";
   }
 
-  // =======================================================
-  // HANDLE DESIGN CHANGES
-  // =======================================================
-
   for (const event of [
-    'jcn:studio-draft-change',
-    'jcn:studio-draft-restored'
+    "jcn:studio-draft-change",
+    "jcn:studio-draft-restored"
   ]) {
     window.addEventListener(event, () => {
       invalidateReview(
-        'Draft — save your changes and refresh review ' +
-        'status. A changed version requires a new review.'
+        "Draft — save your changes before sending " +
+        "or checking this design. A changed version " +
+        "requires a new review."
       );
     });
   }
 
-  // =======================================================
-  // AUTHENTICATED API REQUEST
-  // =======================================================
+  /* =======================================================
+     06. AUTHENTICATED REVIEW API
+  ======================================================= */
 
   async function request(path, body) {
-    const token = localStorage.getItem(
-      'customerToken'
-    );
+    const token = localStorage.getItem("customerToken");
 
     if (!token) {
       throw new Error(
-        'Sign in to submit or check a design review.'
+        "Sign in to submit or check a design review."
       );
     }
 
-    const response = await fetch(
-      base + path,
-      {
-        method: body ? 'POST' : 'GET',
+    const hasBody = body !== undefined;
 
-        cache: 'no-store',
+    const response = await fetch(base + path, {
+      method: hasBody ? "POST" : "GET",
+      cache: "no-store",
 
-        headers: {
-          Authorization: `Bearer ${token}`,
+      headers: {
+        Authorization: `Bearer ${token}`,
 
-          ...(
-            body
-              ? {
-                  'Content-Type': 'application/json'
-                }
-              : {}
-          )
-        },
+        ...(hasBody
+          ? { "Content-Type": "application/json" }
+          : {})
+      },
 
-        ...(
-          body
-            ? {
-                body: JSON.stringify(body)
-              }
-            : {}
-        )
-      }
-    );
+      ...(hasBody
+        ? { body: JSON.stringify(body) }
+        : {})
+    });
 
-    const data = await response.json().catch(
-      () => ({})
-    );
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok || !data.success) {
       throw new Error(
         data.message ||
-        'Review could not be confirmed. ' +
-        'Refresh status before retrying.'
+        "Review request could not be confirmed."
       );
     }
 
     return data;
   }
 
-  // =======================================================
-  // GET COMMITTED SAVED DESIGN
-  // =======================================================
+  /* =======================================================
+     07. VALIDATE SAVED DESIGN
+  ======================================================= */
 
   async function savedDesign() {
     const bridge = window.JCNStudioDraftBridge;
+    const drafts = window.JCNStudioDrafts;
 
-    if (
-      !bridge ||
-      !window.JCNStudioDrafts
-    ) {
+    if (!bridge || !drafts) {
       throw new Error(
-        'Studio draft service is unavailable.'
+        "Studio draft service is unavailable."
       );
     }
 
     const saved = await bridge.readForReview();
 
-    const current =
-      window.JCNStudioDrafts.designSnapshot(
-        bridge.capture().design
-      );
+    const current = drafts.designSnapshot(
+      bridge.capture().design
+    );
 
     if (
       JSON.stringify(current) !==
       JSON.stringify(saved.design)
     ) {
       throw new Error(
-        'The design has unsaved changes. ' +
-        'Save Draft before reviewing.'
+        "The design has unsaved changes. " +
+        "Save Draft before submitting."
       );
     }
 
     return saved;
   }
 
-  // =======================================================
-  // DISPLAY REVIEW RESULT
-  // =======================================================
+  /* =======================================================
+     08. DISPLAY REVIEW STATUS
+  ======================================================= */
 
   function show(review, revision) {
     resetApprovedCart();
 
     if (!review) {
       status.textContent =
-        'Draft — this saved version has not been submitted.';
+        "Draft — this saved design has not been submitted.";
 
       return;
     }
@@ -294,117 +364,100 @@
       review.draft.revision !== revision
     ) {
       status.textContent =
-        'Draft — the saved design has changed. ' +
-        'Submit this version for a new review.';
+        "Draft — the saved design has changed. " +
+        "Submit this version for a new review.";
 
       return;
     }
 
     const isApproved =
       review.approved === true &&
-      review.status === 'Approved' &&
-      typeof review.id === 'string' &&
-      Number.isSafeInteger(
-        Number(review.revision)
-      ) &&
+      review.status === "Approved" &&
+      typeof review.id === "string" &&
+      Number.isSafeInteger(Number(review.revision)) &&
       Number(review.revision) > 0;
 
-    // Use textContent to avoid interpreting
-    // designer notes as HTML.
-    status.textContent =
-      `${review.status} · Review ${review.id}` +
+    const parts = [
+      review.status,
+      `Review ${review.id}`
+    ];
 
-      (
-        review.designer_notes
-          ? ` · ${review.designer_notes}`
-          : ''
-      ) +
+    if (review.designer_notes) {
+      parts.push(review.designer_notes);
+    }
 
-      (
-        isApproved && review.approval
-          ? (
-              ' · Approved total before shipping: ₱' +
-              Number(
-                review.approval.subtotal
-              ).toFixed(2)
-            )
-          : ''
-      ) +
-
-      (
-        review.checkout_message
-          ? ` · ${review.checkout_message}`
-          : ''
+    if (
+      isApproved &&
+      Number.isFinite(Number(review.approval?.subtotal))
+    ) {
+      parts.push(
+        "Approved total before shipping: ₱" +
+        Number(review.approval.subtotal).toFixed(2)
       );
+    }
+
+    if (review.checkout_message) {
+      parts.push(review.checkout_message);
+    }
+
+    // Never interpret server-provided notes as HTML.
+    status.textContent = parts.join(" · ");
 
     if (!isApproved) {
+      section.dataset.reviewState =
+        review.status === "Revision Requested"
+          ? "revision"
+          : "pending";
+
       return;
     }
 
-    // Keep the exact approved review reference.
-    // This is not trusted as payment authorization.
+    section.dataset.reviewState = "approved";
+
+    // This reference is not itself a payment authorization.
+    // The Cart adapter must reverify it with the backend.
     approvedCartReview = {
       reviewId: review.id,
-
-      version: Number(
-        review.revision
-      ),
-
-      draftId: String(
-        review.draft.id || ''
-      ),
-
+      version: Number(review.revision),
+      draftId: String(review.draft.id || ""),
       draftRevision: revision
     };
 
-    addToCart.hidden = false;
     addToCart.disabled = false;
+    addToCart.textContent = "Add to Cart";
   }
 
-  // =======================================================
-  // PNG HELPERS
-  // =======================================================
+  /* =======================================================
+     09. PNG / FILE HELPERS
+  ======================================================= */
 
-  const png = canvas =>
-    new Promise((resolve, reject) => {
-      canvas.toBlob(
-        blob => {
-          if (blob) {
-            resolve(blob);
-          } else {
-            reject(
-              new Error(
-                'Unable to render PNG proof.'
-              )
-            );
-          }
-        },
-        'image/png'
-      );
-    });
-
-  const dataURL = blob =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-
-      reader.onload = () => {
-        resolve(reader.result);
-      };
-
-      reader.onerror = () => {
+  const png = canvas => new Promise((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (blob) {
+        resolve(blob);
+      } else {
         reject(
-          new Error(
-            'Artwork could not be read.'
-          )
+          new Error("Unable to render PNG proof.")
         );
-      };
+      }
+    }, "image/png");
+  });
 
-      reader.readAsDataURL(blob);
-    });
+  const dataURL = blob => new Promise((resolve, reject) => {
+    const reader = new FileReader();
 
-  // =======================================================
-  // PREPARE REVIEW SUBMISSION
-  // =======================================================
+    reader.onload = () => resolve(reader.result);
+
+    reader.onerror = () => reject(
+      new Error("Artwork could not be read.")
+    );
+
+    reader.readAsDataURL(blob);
+  });
+
+  /* =======================================================
+     10. BUILD FRONT / BACK PROOFS
+  ======================================================= */
 
   async function submission(saved) {
     const snapshot =
@@ -412,141 +465,94 @@
         .createSnapshot(saved);
 
     const images = new Map();
-
     const files = [];
 
     try {
       if (snapshot.artwork.length > 6) {
         throw new Error(
-          'A review supports six original images ' +
-          'plus front and back proofs.'
+          "A review supports six original images " +
+          "plus front and back proofs."
         );
       }
 
-      // ---------------------------------------------------
-      // ORIGINAL ARTWORK
-      // ---------------------------------------------------
-
+      // Original artwork files
       for (const asset of snapshot.artwork) {
-        const original = saved.assets.get(
-          asset.assetId
-        );
+        const original = saved.assets.get(asset.assetId);
 
         if (!original) {
           throw new Error(
-            'An artwork file is missing. ' +
-            'Restore the saved artwork.'
+            "An artwork file is missing. " +
+            "Restore the saved artwork."
           );
         }
 
-        const image = await createImageBitmap(
-          original
-        );
+        const image = await createImageBitmap(original);
 
-        images.set(
-          asset.assetId,
-          image
-        );
+        images.set(asset.assetId, image);
 
         let blob = original;
 
-        // Normalize non-PNG artwork to PNG.
-        if (original.type !== 'image/png') {
-          const canvas =
-            document.createElement('canvas');
+        // Normalize non-PNG artwork into PNG.
+        if (original.type !== "image/png") {
+          const canvas = document.createElement("canvas");
 
           canvas.width = image.width;
           canvas.height = image.height;
 
           canvas
-            .getContext('2d')
-            .drawImage(
-              image,
-              0,
-              0
-            );
+            .getContext("2d")
+            .drawImage(image, 0, 0);
 
           blob = await png(canvas);
         }
 
-        asset.mimeType = 'image/png';
-
+        asset.mimeType = "image/png";
         asset.byteLength = blob.size;
 
         files.push({
           id: asset.assetId,
-
           data: await dataURL(blob)
         });
       }
 
-      // ---------------------------------------------------
-      // FRONT AND BACK PROOFS
-      // ---------------------------------------------------
-
+      // Render front and back artwork proofs.
       await document.fonts.ready;
 
-      for (const side of [
-        'front',
-        'back'
-      ]) {
-        const canvas =
-          document.createElement('canvas');
+      for (const side of ["front", "back"]) {
+        const canvas = document.createElement("canvas");
 
-        canvas.width =
-          window.JCNStudioArtwork.resolution;
+        canvas.width = window.JCNStudioArtwork.resolution;
+        canvas.height = window.JCNStudioArtwork.resolution;
 
-        canvas.height =
-          window.JCNStudioArtwork.resolution;
+        const context = canvas.getContext("2d");
 
-        const context =
-          canvas.getContext('2d');
-
-        for (
-          const layer of
-          snapshot.design.layers[side]
-        ) {
+        for (const layer of snapshot.design.layers[side]) {
           if (!layer.hidden) {
             window.JCNStudioArtwork.paint(
               context,
-
               layer,
-
-              images.get(
-                layer.assetId
-              )
+              images.get(layer.assetId)
             );
           }
         }
 
         files.push({
           id: `proof-${side}`,
-
-          data: await dataURL(
-            await png(canvas)
-          )
+          data: await dataURL(await png(canvas))
         });
       }
 
-      // ---------------------------------------------------
-      // SERVER REVIEW PAYLOAD
-      // ---------------------------------------------------
-
+      // Review payload uses the existing DTF configuration.
       const review =
         window.JCNStudioV2ReviewPayload
-          .createReviewPayload(
-            snapshot,
+          .createReviewPayload(snapshot, {
+            dtf: window.JCNStudioDTF
+          });
 
-            {
-              dtf: window.JCNStudioDTF
-            }
-          );
-
-      // Normalize the frontend DTF aliases.
+      // Normalize frontend DTF aliases.
       for (const print of review.prints) {
-        snapshot.design.printing[
-          print.zone
-        ] = print.format;
+        snapshot.design.printing[print.zone] =
+          print.format;
       }
 
       const body = {
@@ -555,43 +561,33 @@
         assets: files
       };
 
-      // ---------------------------------------------------
-      // UPLOAD SIZE LIMIT
-      // ---------------------------------------------------
-
       const payloadBytes = new Blob([
         JSON.stringify(body)
       ]).size;
 
-      if (
-        payloadBytes >
-        7 * 1024 * 1024
-      ) {
+      if (payloadBytes > 7 * 1024 * 1024) {
         throw new Error(
-          'Review upload exceeds 7 MB. ' +
-          'Use smaller original artwork and ' +
-          'save a new revision.'
+          "Review upload exceeds 7 MB. " +
+          "Use smaller original artwork and " +
+          "save a new revision."
         );
       }
 
       return body;
 
     } finally {
-      // Release decoded image resources.
       for (const image of images.values()) {
         image.close();
       }
     }
   }
 
-  // =======================================================
-  // RUN REVIEW ACTION
-  // =======================================================
+  /* =======================================================
+     11. RUN REVIEW ACTION SAFELY
+  ======================================================= */
 
   async function run(action) {
-    if (reviewBusy || cartAdding) {
-      return;
-    }
+    if (reviewBusy || cartAdding) return;
 
     reviewBusy = true;
 
@@ -599,266 +595,272 @@
     refresh.disabled = true;
     addToCart.disabled = true;
 
-    const generationAtStart =
-      draftGeneration;
+    const generationAtStart = draftGeneration;
 
     try {
       await action(generationAtStart);
 
     } catch (error) {
-      if (
-        generationAtStart === draftGeneration
-      ) {
+      if (generationAtStart === draftGeneration) {
         resetApprovedCart();
 
         status.textContent =
-          error.message ||
-          'Review request failed.';
+          error.message || "Review request failed.";
       }
 
     } finally {
       reviewBusy = false;
 
-      submit.disabled = false;
       refresh.disabled = false;
+      addToCart.disabled = !approvedCartReview;
 
-      addToCart.disabled =
-        !approvedCartReview;
+      syncDesignerButtonVisibility();
     }
   }
 
-  // =======================================================
-  // REFRESH REVIEW STATUS
-  // =======================================================
+  /* =======================================================
+     12. REFRESH REVIEW STATUS
+  ======================================================= */
 
-  refresh.addEventListener(
-    'click',
-    () => run(async generation => {
-
+  async function refreshReview() {
+    await run(async generation => {
       resetApprovedCart();
 
       const saved = await savedDesign();
 
       const data = await request(
-        '/api/customer/studio-v2/reviews' +
-        '?draft_id=' +
-        encodeURIComponent(
-          saved.record.id
-        )
+        "/api/customer/studio-v2/reviews" +
+        "?draft_id=" +
+        encodeURIComponent(saved.record.id)
       );
 
-      if (
-        generation !== draftGeneration
-      ) {
-        return;
-      }
+      if (generation !== draftGeneration) return;
 
       const matchingReview =
-        data.reviews.find(
-          row =>
-            row.draft?.revision ===
-            saved.record.revision
-        );
+        (Array.isArray(data.reviews) ? data.reviews : [])
+          .find(row =>
+            row.draft?.id === saved.record.id &&
+            row.draft?.revision === saved.record.revision
+          );
 
       show(
         matchingReview,
         saved.record.revision
       );
-    })
-  );
+    });
+  }
 
-  // =======================================================
-  // SUBMIT DESIGN FOR REVIEW
-  // =======================================================
+  // Retain the hidden Refresh control for compatibility.
+  refresh.addEventListener("click", refreshReview);
 
-  submit.addEventListener(
-    'click',
-    () => run(async generation => {
+  /* =======================================================
+     13. SUBMIT DESIGN TO GRAPHIC DESIGNER
+  ======================================================= */
 
+  submit.addEventListener("click", () => run(
+    async generation => {
       resetApprovedCart();
 
       status.textContent =
-        'Preparing the saved version and ' +
-        'production proofs…';
+        "Preparing the saved version and production proofs…";
 
       const saved = await savedDesign();
 
-      const body = await submission(
-        saved
-      );
+      const body = await submission(saved);
 
-      // ---------------------------------------------------
-      // CHECK IF THE DRAFT CHANGED
-      // ---------------------------------------------------
-
+      // Revalidate immediately before submitting.
       const latest = await savedDesign();
 
       if (
-        latest.record.id !==
-          saved.record.id ||
-
-        latest.record.revision !==
-          saved.record.revision ||
-
+        latest.record.id !== saved.record.id ||
+        latest.record.revision !== saved.record.revision ||
         generation !== draftGeneration
       ) {
         throw new Error(
-          'Draft changed while preparing proofs. ' +
-          'Submit the new saved version.'
+          "Draft changed while preparing proofs. " +
+          "Submit the new saved version."
         );
       }
 
-      // ---------------------------------------------------
-      // SUBMIT TO DESIGNER
-      // ---------------------------------------------------
-
       const data = await request(
-        '/api/customer/studio-v2/reviews',
-
+        "/api/customer/studio-v2/reviews",
         body
       );
 
-      if (
-        generation !== draftGeneration
-      ) {
-        return;
-      }
+      if (generation !== draftGeneration) return;
 
       show(
         data.review,
         saved.record.revision
       );
-    })
-  );
 
-  // =======================================================
-  // ADD APPROVED DESIGN TO SHARED CUSTOMER CART
-  // =======================================================
-
-  addToCart.addEventListener(
-    'click',
-    async () => {
-
+      // Show a submitted confirmation only for pending requests.
+      // Do not mask a Revision Requested or Approved response.
       if (
-        cartAdding ||
-        reviewBusy ||
-        !approvedCartReview
-      ) {
-        return;
-      }
-
-      const adapter =
-        window.JCNStudioV2Cart;
-
-      if (
-        typeof adapter?.addApprovedReview !==
-        'function'
+        data.review &&
+        !data.review.approved &&
+        section.dataset.reviewState === "pending"
       ) {
         status.textContent =
-          'Studio V2 Cart Adapter is unavailable. ' +
-          'Refresh the page.';
-
-        return;
-      }
-
-      const selectedReview = {
-        ...approvedCartReview
-      };
-
-      const generationAtStart =
-        draftGeneration;
-
-      cartAdding = true;
-
-      addToCart.disabled = true;
-      submit.disabled = true;
-      refresh.disabled = true;
-
-      addToCart.textContent =
-        'Verifying Approved Design...';
-
-      try {
-        // Revalidate the committed draft immediately
-        // before using the approved reference.
-        const saved = await savedDesign();
-
-        if (
-          generationAtStart !==
-            draftGeneration ||
-
-          !approvedCartReview ||
-
-          approvedCartReview.reviewId !==
-            selectedReview.reviewId ||
-
-          saved.record.id !==
-            selectedReview.draftId ||
-
-          saved.record.revision !==
-            selectedReview.draftRevision
-        ) {
-          throw new Error(
-            'The saved design has changed. ' +
-            'Refresh the designer review status.'
-          );
-        }
-
-        // The backend re-verifies the approval,
-        // production snapshot and price.
-        const result =
-          await adapter.addApprovedReview({
-            reviewId:
-              selectedReview.reviewId,
-
-            version:
-              selectedReview.version
-          });
-
-        if (
-          generationAtStart !==
-            draftGeneration
-        ) {
-          status.textContent =
-            'The design changed while adding to cart. ' +
-            'Refresh the review status.';
-
-          return;
-        }
-
-        status.textContent =
-          result.message ||
-          'Approved design added to cart preview.';
-
-        addToCart.textContent =
-          'Added to Cart Preview';
-
-      } catch (error) {
-        if (
-          generationAtStart ===
-          draftGeneration
-        ) {
-          status.textContent =
-            error.message ||
-            'Could not add approved design.';
-
-          addToCart.textContent =
-            'Add Approved Design to Cart';
-        }
-
-      } finally {
-        cartAdding = false;
-
-        submit.disabled = false;
-        refresh.disabled = false;
-
-        addToCart.disabled =
-          !approvedCartReview;
-
-        if (!approvedCartReview) {
-          addToCart.hidden = true;
-        }
+          "Your design has been submitted to the Graphic Designer. " +
+          "Please wait for review or revision instructions.";
       }
     }
+  ));
+
+  /* =======================================================
+     14. AUTOMATIC REVIEW STATUS CHECK
+
+     - On entering Review
+     - On returning to browser tab
+     - No polling loop
+     - No duplicate concurrent requests
+  ======================================================= */
+
+  let autoRefreshScheduled = false;
+
+  function scheduleReviewRefresh() {
+    if (
+      autoRefreshScheduled ||
+      currentStep() !== "review" ||
+      document.hidden ||
+      reviewBusy ||
+      cartAdding ||
+      !localStorage.getItem("customerToken")
+    ) {
+      return;
+    }
+
+    autoRefreshScheduled = true;
+
+    queueMicrotask(() => {
+      autoRefreshScheduled = false;
+
+      if (
+        currentStep() !== "review" ||
+        document.hidden ||
+        reviewBusy ||
+        cartAdding
+      ) {
+        return;
+      }
+
+      refreshReview();
+    });
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      scheduleReviewRefresh();
+    }
+  });
+
+  // Restore server approval after returning to Review.
+  window.addEventListener(
+    "focus",
+    scheduleReviewRefresh
   );
+
+  window.addEventListener(
+    "jcn:studio-draft-restored",
+    scheduleReviewRefresh
+  );
+
+  // Handles the case when the page begins on Review.
+  syncDesignerButtonVisibility();
+  scheduleReviewRefresh();
+
+  /* =======================================================
+     15. ADD APPROVED DESIGN TO SHARED CART
+  ======================================================= */
+
+  addToCart.addEventListener("click", async () => {
+    if (
+      cartAdding ||
+      reviewBusy ||
+      !approvedCartReview
+    ) {
+      return;
+    }
+
+    const adapter = window.JCNStudioV2Cart;
+
+    if (
+      typeof adapter?.addApprovedReview !== "function"
+    ) {
+      status.textContent =
+        "Studio V2 Cart Adapter is unavailable. " +
+        "Refresh the page.";
+
+      return;
+    }
+
+    const selectedReview = {
+      ...approvedCartReview
+    };
+
+    const generationAtStart = draftGeneration;
+
+    cartAdding = true;
+
+    addToCart.disabled = true;
+    submit.disabled = true;
+    refresh.disabled = true;
+
+    addToCart.textContent = "Verifying Approved Design…";
+
+    try {
+      const saved = await savedDesign();
+
+      if (
+        generationAtStart !== draftGeneration ||
+        !approvedCartReview ||
+        approvedCartReview.reviewId !==
+          selectedReview.reviewId ||
+        saved.record.id !== selectedReview.draftId ||
+        saved.record.revision !==
+          selectedReview.draftRevision
+      ) {
+        throw new Error(
+          "The saved design has changed. " +
+          "Refresh the designer review status."
+        );
+      }
+
+      // Backend verifies the exact approved reference.
+      const result = await adapter.addApprovedReview({
+        reviewId: selectedReview.reviewId,
+        version: selectedReview.version
+      });
+
+      if (generationAtStart !== draftGeneration) {
+        status.textContent =
+          "The design changed while adding to cart.";
+        return;
+      }
+
+      status.textContent =
+        result.message ||
+        "Approved design added to cart preview.";
+
+      addToCart.textContent = "Added to Cart Preview";
+
+    } catch (error) {
+      if (generationAtStart === draftGeneration) {
+        status.textContent =
+          error.message || "Could not add approved design.";
+
+        addToCart.textContent = "Add to Cart";
+      }
+
+    } finally {
+      cartAdding = false;
+
+      refresh.disabled = false;
+      addToCart.disabled = !approvedCartReview;
+
+      syncDesignerButtonVisibility();
+    }
+  });
 
 })();

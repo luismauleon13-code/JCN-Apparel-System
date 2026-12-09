@@ -567,6 +567,7 @@ scheduleShippingQuote();
   }
 
   cart.forEach((item, index) => {
+    const studioLocked = item.source === "studio-v2";
     const availability = getCartAvailability(index);
     const stock = getSizeStock(item);
     const quantity = cartQuantity(item);
@@ -579,6 +580,12 @@ scheduleShippingQuote();
         : "Weight not set";
 
     const element = document.createElement("div");
+
+    // Identify the exact customized cart variant.
+if (item.source === "studio-v2") {
+  element.dataset.jcnStudioCartKey =
+    String(item.cartKey || "");
+}
 
     element.className = availability.valid
       ? "cart-item"
@@ -603,6 +610,8 @@ scheduleShippingQuote();
         <h3>
           ${escapeCartHTML(item.title || "Untitled Product")}
         </h3>
+
+        ${studioLocked ? '<p class="stock-status">Studio V2 - Approved design preview</p><p>Size, color and quantity are locked.</p>' : ""}
 
         <div class="cart-size-field">
 
@@ -648,7 +657,7 @@ scheduleShippingQuote();
             type="button"
             class="qty-minus"
             aria-label="Decrease quantity"
-            ${quantity <= 1 ? "disabled" : ""}
+            ${studioLocked || quantity <= 1 ? "disabled" : ""}
           >−</button>
 
           <input
@@ -658,6 +667,7 @@ scheduleShippingQuote();
             value="${quantity}"
             min="1"
             step="1"
+            ${studioLocked ? "disabled" : ""}
             ${stock > 0 ? `max="${stock}"` : ""}
           >
 
@@ -665,7 +675,7 @@ scheduleShippingQuote();
             type="button"
             class="qty-plus"
             aria-label="Increase quantity"
-            ${!stockLoaded || quantity >= stock
+            ${studioLocked || !stockLoaded || quantity >= stock
               ? "disabled"
               : ""}
           >+</button>
@@ -674,7 +684,7 @@ scheduleShippingQuote();
 
         <button type="button" class="remove-btn">
           <i class="fa-solid fa-trash"></i>
-          Remove
+          ${studioLocked ? "Remove Design" : "Remove"}
         </button>
 
       </div>
@@ -687,6 +697,7 @@ scheduleShippingQuote();
     image.src =
       item.image ||
       item.product_image ||
+      getCartProduct(item)?.product_image ||
       "https://placehold.co/120x120?text=JCN";
 
     image.onerror = () => {
@@ -756,6 +767,17 @@ async function setQty(index, value) {
 
   if (!item) return;
 
+  if (item.source === "studio-v2") {
+
+    renderCart();
+
+    return showAlert(
+      "warning",
+      "Approved Design Locked",
+      "Change quantity in the customization studio and submit a new review."
+    );
+  }
+
   const quantity = Number(value);
   const current = cartQuantity(item);
 
@@ -794,17 +816,37 @@ async function setQty(index, value) {
 function removeItem(index) {
   if (!cart[index]) return;
 
-  cart.splice(index, 1);
+  const target = cart[index];
+
+  const group =
+    target.source === "studio-v2" &&
+    target.approved_design_id;
+
+  const retained = [];
 
   const newSelection = new Set();
 
-  selectedCartIndexes.forEach(i => {
-    if (i < index) {
-      newSelection.add(i);
-    } else if (i > index) {
-      newSelection.add(i - 1);
+  cart.forEach((item, i) => {
+
+    if (
+      i === index ||
+      (
+        group &&
+        item.source === "studio-v2" &&
+        item.approved_design_id === target.approved_design_id
+      )
+    ) {
+      return;
     }
+
+    if (selectedCartIndexes.has(i)) {
+      newSelection.add(retained.length);
+    }
+
+    retained.push(item);
   });
+
+  cart = retained;
 
   selectedCartIndexes = newSelection;
 
@@ -901,7 +943,7 @@ async function refreshShippingQuote() {
 
   const items = getSelectedItems();
 
-  if (!items.length || !stockLoaded) {
+ if (!items.length || !stockLoaded) {
     shippingLoading = false;
     updateSummary();
     return false;
@@ -1031,8 +1073,8 @@ function scheduleShippingQuote() {
   shippingErrorMessage = "";
 
   shippingLoading =
-    stockLoaded &&
-    getSelectedItems().length > 0;
+  stockLoaded &&
+  getSelectedItems().length > 0;
 
   updateSummary();
 
@@ -1044,6 +1086,7 @@ function scheduleShippingQuote() {
 
 function updateSummary() {
   const selectedItems = getSelectedItems();
+  const hasStudioV2 = selectedItems.some(item => item.source === "studio-v2");
 
   const subtotal = selectedItems.reduce(
     (total, item) =>
@@ -1138,53 +1181,78 @@ function updateSummary() {
       : "Some selected products are unavailable. Change size or quantity, or unselect them.";
   }
 
-  const shippingNotice = document.getElementById("shippingNotice");
+
+  /* ==========================================
+     SHIPPING AND CHECKOUT NOTICE
+  ========================================== */
+
+  const shippingNotice =
+    document.getElementById("shippingNotice");
 
   if (shippingNotice) {
+
     let message = "";
 
     if (selectedItems.length) {
 
-  if (hasMissingWeight) {
+      if (hasMissingWeight) {
 
-    message =
-      "Some products do not have a configured shipping weight.";
+        message =
+          "Some products do not have a configured shipping weight.";
 
-  } else if (shippingLoading) {
+      } else if (shippingLoading) {
 
-    message = "Calculating J&T delivery fee...";
+        message =
+          "Calculating J&T delivery fee...";
 
-  } else if (shippingErrorMessage) {
+      } else if (shippingErrorMessage) {
 
-    message = shippingErrorMessage;
+        message =
+          shippingErrorMessage;
 
-  } else if (!quoteValid) {
+      } else if (!quoteValid) {
 
-    message =
-      "Delivery fee must be verified before checkout.";
+        message =
+          "Delivery fee must be verified before checkout.";
 
-  }
+      } else if (hasStudioV2) {
 
-}
+        message =
+          "Continue to checkout to verify your approved customized design.";
+
+      }
+
+    }
 
     shippingNotice.textContent = message;
-    shippingNotice.classList.toggle("hidden", !message);
+
+    shippingNotice.classList.toggle(
+      "hidden",
+      !message
+    );
+
   }
+
+
+  /* ==========================================
+     CHECKOUT BUTTON VALIDATION
+  ========================================== */
 
   const checkoutButton =
-    document.getElementById("checkoutBtn");
+  document.getElementById("checkoutBtn");
 
-  if (checkoutButton) {
-    checkoutButton.disabled =
-      checkoutBusy ||
-      stockLoading ||
-      shippingLoading ||
-      !stockLoaded ||
-      !selectedItems.length ||
-      invalidItems ||
-      hasMissingWeight ||
-      !quoteValid;
-  }
+if (checkoutButton) {
+  checkoutButton.disabled =
+    checkoutBusy ||
+    stockLoading ||
+    shippingLoading ||
+    !stockLoaded ||
+    !selectedItems.length ||
+    invalidItems ||
+    hasMissingWeight ||
+    !quoteValid;
+}
+
 }
 
 
@@ -1224,23 +1292,6 @@ function setupPaymentMethod() {
 
 async function checkout() {
 
-    // STUDIO V2 — TEMPORARY CHECKOUT PROTECTION
-  const selectedStudioV2Items =
-    getSelectedItems().filter(
-      item => item?.source === "studio-v2"
-    );
-
-  if (selectedStudioV2Items.length > 0) {
-    return showAlert(
-      "warning",
-      "Customized Checkout Not Yet Available",
-      "Your approved Studio V2 design is saved in " +
-      "the cart, but payment integration is still " +
-      "under verification. Unselect the Studio V2 " +
-      "items to proceed with regular products."
-    );
-  }
-  
   if (checkoutBusy || !checkLogin()) return;
 
   checkoutBusy = true;
@@ -1391,9 +1442,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   cart = getSavedCart();
 
-  selectedCartIndexes = new Set(
-    cart.map((item, index) => index)
-  );
+// Products are unchecked by default.
+selectedCartIndexes = new Set();
 
   setupPaymentMethod();
 
@@ -1501,7 +1551,7 @@ function initializeCartMobileSidebar() {
     document.body.appendChild(overlay);
   }
 
-  
+
 function closeSidebar() {
   document.body.classList.remove("jcn-cart-menu-open");
   sidebar.classList.remove("mobile-open");
@@ -1568,5 +1618,3 @@ if (document.readyState === "loading") {
 } else {
   initializeCartMobileSidebar();
 }
-
-

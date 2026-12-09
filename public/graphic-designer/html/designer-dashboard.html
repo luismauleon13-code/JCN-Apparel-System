@@ -36,6 +36,24 @@
     src="../js/designer-dashboard.js"
   ></script>
 
+  <!-- Read-only 3D designer review -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script defer
+    src="../../customer/js/jcn-studio-v2-garments.js">
+  </script>
+
+  <script type="module"
+    src="../js/jcn-designer-3d-preview.js">
+  </script>
+
 </head>
 
 <body>
@@ -147,7 +165,7 @@
 
         <p>
           Review customer customization,
-          adjust layouts, and finalize designs.
+          inspect submitted designs, and provide review decisions.
         </p>
 
       </div>
@@ -556,7 +574,7 @@
         <section>
 
           <h3>
-            Layout Adjustment & Design Preview
+            Submitted Design Preview
           </h3>
 
 

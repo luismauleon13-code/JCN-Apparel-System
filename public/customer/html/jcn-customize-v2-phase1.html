@@ -1,20 +1,47 @@
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
   <link rel="icon" href="../../logo.png">
   <meta name="theme-color" content="#080a0e">
-  <title>JCN Apparel | Personal Fit Studio 3.0 Preview</title>
+
+  <title>JCN Apparel | Personal Fit Studio 3.0</title>
+
+  <!-- =====================================================
+       01. CUSTOMIZATION STYLESHEETS
+  ===================================================== -->
+
   <link rel="stylesheet" href="../css/jcn-studio-phase2-step2.css">
   <link rel="stylesheet" href="../css/jcn-studio-v2-phase1.css">
   <link rel="stylesheet" href="../css/jcn-studio-v2-focus-layout.css">
   <link rel="stylesheet" href="../css/jcn-studio-v3-experience.css">
   <link rel="stylesheet" href="../css/jcn-studio-v2-tools.css">
   <link rel="stylesheet" href="../css/jcn-bodyfit-camera.css">
+  <link rel="stylesheet" href="../css/jcn-studio-header-fix.css">
+  <!--
+  <link rel="stylesheet" href="../css/jcn-studio-v3-final.css"> -->
+
+  <!-- =====================================================
+       02. THREE.JS IMPORT MAP
+  ===================================================== -->
+
   <script type="importmap">
-  {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }
   </script>
+
+  <!-- =====================================================
+       03. CUSTOMIZATION CORE ENGINE
+  ===================================================== -->
+
   <script defer src="../js/jcn-studio-v2-artwork.js"></script>
   <script defer src="../js/jcn-studio-v2-dtf.js"></script>
   <script defer src="../js/jcn-studio-v2-print-spec.js"></script>
@@ -24,397 +51,2823 @@
   <script defer src="../js/jcn-studio-v2-draft-store.js"></script>
   <script defer src="../js/jcn-studio-v2-phase1-base.js"></script>
   <script defer src="../js/jcn-studio-v2-phase1.js"></script>
+
+  <!-- =====================================================
+       04. DESIGN EDITOR AND LAYOUT
+  ===================================================== -->
+
   <script defer src="../js/jcn-studio-v2-focus-layout.js"></script>
   <script defer src="../js/jcn-studio-v2-editor.js"></script>
   <script defer src="../js/jcn-studio-v3-experience.js"></script>
   <script defer src="../js/jcn-studio-v2-drafts.js"></script>
-  <script defer src="../js/jcn-studio-v2-cart-contract.js"></script>
   <script defer src="../js/jcn-studio-v2-guidance.js"></script>
   <script defer src="../js/jcn-studio-v2-tools.js"></script>
   <script defer src="../js/jcn-studio-v2-dtf-editor.js"></script>
-  <script type="module" src="../js/jcn-bodyfit-camera.js"></script>
-  <script type="module" src="../js/jcn-studio-v2-3d-viewer.js"></script>
+
+  <!-- =====================================================
+       05. BODYFIT AND 3D VIEWER
+  ===================================================== -->
+
+  <script
+    type="module"
+    src="../js/jcn-bodyfit-camera.js">
+  </script>
+
+  <script
+    type="module"
+    src="../js/jcn-studio-v2-3d-viewer.js">
+  </script>
+
+  <!-- =====================================================
+       06. CART CONTRACT - LOAD ONCE ONLY
+  ===================================================== -->
+
   <script defer src="../js/jcn-studio-v2-cart-contract.js"></script>
+
+  <!-- =====================================================
+       07. GRAPHIC DESIGNER REVIEW
+  ===================================================== -->
+
   <script defer src="../js/jcn-studio-v2-quote-review.js"></script>
   <script defer src="../js/jcn-studio-v2-design-snapshot.js"></script>
   <script defer src="../js/jcn-studio-v2-review-payload.js"></script>
   <script defer src="../js/jcn-studio-v2-review-workflow.js"></script>
+  <script defer src="../js/jcn-studio-v2-cart-adapter.js"></script>
+
 </head>
+
 <body class="nav-collapsed">
-  <!-- Phase 1 development preview only. Original customization and production routes remain unchanged. -->
-  <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true">
-    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v10h-7v-7h-4v7H3z"/></symbol>
-    <symbol id="i-shirt" viewBox="0 0 24 24"><path d="m7 3-5 5 4 4 2-2v11h8V10l2 2 4-4-5-5-3 2h-4z"/></symbol>
-    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20h2a2.5 2.5 0 0 0 2-2.5c0-1.5-1-2.5-1-3.5 0-1.4 1-2 2-2h2a3 3 0 0 0 3-3A10 10 0 0 0 12 2z"/><circle cx="7" cy="10" r="1" fill="#121418"/><circle cx="11" cy="6" r="1" fill="#121418"/><circle cx="17" cy="9" r="1" fill="#121418"/></symbol>
-    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M5 18h14l-2-3V10a5 5 0 0 0-10 0v5zM10 21h4"/></symbol>
-    <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l2 12h12l3-9H6M9 21h1m8 0h1"/></symbol>
-    <symbol id="i-bag" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="15" rx="1"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></symbol>
-    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/></symbol>
-    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 3H4v18h6M15 7l5 5-5 5m-10-5h15"/></symbol>
-    <symbol id="i-image" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m2 18 7-6 4 3 4-6 5 9"/></symbol>
-    <symbol id="i-body" viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><path d="m7 9 5-2 5 2 2 6m-12-6-2 6m7-8v8m-3 8 3-8 3 8"/></symbol>
-    <symbol id="i-focus" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
-    <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 4h12l4 4v12H4zM8 4v7h8V4M8 20v-6h8v6"/></symbol>
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 18v4h18v-4"/></symbol>
-    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
-    <symbol id="i-camera" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="16" rx="2"/><path d="M8 6 10 3h4l2 3"/><circle cx="12" cy="14" r="4"/></symbol>
-    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2-6m-2-4v6h6"/></symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
-    <symbol id="i-text" viewBox="0 0 24 24"><path d="M3 4h18M12 4v17m-5 0h10"/></symbol>
-    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 6-10 6L2 8zM2 13l10 6 10-6M2 18l10 6 10-6"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="m13 4-8 8 8 8M5 12h16"/></symbol>
+
+  <!-- =====================================================
+       08. SVG ICON LIBRARY
+  ===================================================== -->
+
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    class="icon-sprite"
+    aria-hidden="true"
+  >
+
+    <symbol id="i-home" viewBox="0 0 24 24">
+      <path d="m3 11 9-8 9 8v10h-7v-7h-4v7H3z"/>
+    </symbol>
+
+    <symbol id="i-shirt" viewBox="0 0 24 24">
+      <path d="m7 3-5 5 4 4 2-2v11h8V10l2 2 4-4-5-5-3 2h-4z"/>
+    </symbol>
+
+    <symbol id="i-palette" viewBox="0 0 24 24">
+      <path d="M12 2a10 10 0 1 0 0 20h2a2.5 2.5 0 0 0 2-2.5c0-1.5-1-2.5-1-3.5 0-1.4 1-2 2-2h2a3 3 0 0 0 3-3A10 10 0 0 0 12 2z"/>
+      <circle cx="7" cy="10" r="1" fill="#121418"/>
+      <circle cx="11" cy="6" r="1" fill="#121418"/>
+      <circle cx="17" cy="9" r="1" fill="#121418"/>
+    </symbol>
+
+    <symbol id="i-bell" viewBox="0 0 24 24">
+      <path d="M5 18h14l-2-3V10a5 5 0 0 0-10 0v5zM10 21h4"/>
+    </symbol>
+
+    <symbol id="i-cart" viewBox="0 0 24 24">
+      <path d="M3 4h2l2 12h12l3-9H6M9 21h1m8 0h1"/>
+    </symbol>
+
+    <symbol id="i-bag" viewBox="0 0 24 24">
+      <rect x="3" y="7" width="18" height="15" rx="1"/>
+      <path d="M9 9V6a3 3 0 0 1 6 0v3"/>
+    </symbol>
+
+    <symbol id="i-user" viewBox="0 0 24 24">
+      <circle cx="12" cy="7" r="4"/>
+      <path d="M4 22v-3a8 8 0 0 1 16 0v3"/>
+    </symbol>
+
+    <symbol id="i-logout" viewBox="0 0 24 24">
+      <path d="M10 3H4v18h6M15 7l5 5-5 5m-10-5h15"/>
+    </symbol>
+
+    <symbol id="i-image" viewBox="0 0 24 24">
+      <rect x="2" y="3" width="20" height="18" rx="2"/>
+      <circle cx="8" cy="9" r="2"/>
+      <path d="m2 18 7-6 4 3 4-6 5 9"/>
+    </symbol>
+
+    <symbol id="i-body" viewBox="0 0 24 24">
+      <circle cx="12" cy="4" r="2"/>
+      <path d="m7 9 5-2 5 2 2 6m-12-6-2 6m7-8v8m-3 8 3-8 3 8"/>
+    </symbol>
+
+    <symbol id="i-focus" viewBox="0 0 24 24">
+      <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>
+    </symbol>
+
+    <symbol id="i-save" viewBox="0 0 24 24">
+      <path d="M4 4h12l4 4v12H4zM8 4v7h8V4M8 20v-6h8v6"/>
+    </symbol>
+
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <path d="M12 2v13m-5-5 5 5 5-5M3 18v4h18v-4"/>
+    </symbol>
+
+    <symbol id="i-chevron" viewBox="0 0 24 24">
+      <path d="m9 5 7 7-7 7"/>
+    </symbol>
+
+    <symbol id="i-camera" viewBox="0 0 24 24">
+      <rect x="2" y="6" width="20" height="16" rx="2"/>
+      <path d="M8 6 10 3h4l2 3"/>
+      <circle cx="12" cy="14" r="4"/>
+    </symbol>
+
+    <symbol id="i-rotate" viewBox="0 0 24 24">
+      <path d="M3 12a9 9 0 1 0 2-6m-2-4v6h6"/>
+    </symbol>
+
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M12 4v16M4 12h16"/>
+    </symbol>
+
+    <symbol id="i-text" viewBox="0 0 24 24">
+      <path d="M3 4h18M12 4v17m-5 0h10"/>
+    </symbol>
+
+    <symbol id="i-layers" viewBox="0 0 24 24">
+      <path d="m12 2 10 6-10 6L2 8zM2 13l10 6 10-6M2 18l10 6 10-6"/>
+    </symbol>
+
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m4 12 5 5L20 6"/>
+    </symbol>
+
+    <symbol id="i-back" viewBox="0 0 24 24">
+      <path d="m13 4-8 8 8 8M5 12h16"/>
+    </symbol>
+
   </svg>
 
-  <!-- NAVIGATION: compact icons by default; slides open on hover/focus; optional pin -->
-  <aside class="app-nav" id="appNav" aria-label="JCN customer navigation">
+  <!-- =====================================================
+       09. CUSTOMER SIDEBAR NAVIGATION
+  ===================================================== -->
+
+  <aside
+    class="app-nav"
+    id="appNav"
+    aria-label="JCN customer navigation"
+  >
+
     <div class="brand-block">
+
       <span class="brand-round">J</span>
-      <span class="brand-copy"><b>JCN</b><small>Apparel Printing</small></span>
-      <button class="nav-toggle" id="navToggle" type="button" aria-label="Keep sidebar expanded" aria-pressed="false" title="Pin sidebar open">»</button>
+
+      <span class="brand-copy">
+        <b>JCN</b>
+        <small>Apparel Printing</small>
+      </span>
+
+      <button
+        class="nav-toggle"
+        id="navToggle"
+        type="button"
+        aria-label="Keep sidebar expanded"
+        aria-pressed="false"
+        title="Pin sidebar open"
+      >
+        »
+      </button>
+
     </div>
+
     <nav class="nav-menu">
-      <a href="dashboard.html" aria-label="Home" title="Home"><svg><use href="#i-home"/></svg><span>Home</span></a>
-      <a href="customer-shop.html" aria-label="Shop Products" title="Shop Products"><svg><use href="#i-shirt"/></svg><span>Shop Products</span></a>
-      <a class="active" aria-current="page" href="#workspace" aria-label="Customization" title="Customization"><svg><use href="#i-palette"/></svg><span>Customization</span></a>
-      <a href="customer-customize.html" aria-label="Legacy Customization" title="Legacy Customization"><svg><use href="#i-shirt"/></svg><span>Legacy Customization</span></a>
-      <a href="customer-notifications.html" aria-label="Notifications" title="Notifications"><svg><use href="#i-bell"/></svg><span>Notifications</span></a>
-      <a href="customer-cart.html" aria-label="Cart" title="Cart"><svg><use href="#i-cart"/></svg><span>Cart</span></a>
-      <a href="customer-orders.html" aria-label="Orders" title="Orders"><svg><use href="#i-bag"/></svg><span>Orders</span></a>
-      <a href="customer-profile.html" aria-label="Profile" title="Profile"><svg><use href="#i-user"/></svg><span>Profile</span></a>
+
+      <a href="dashboard.html" aria-label="Home" title="Home">
+        <svg><use href="#i-home"/></svg>
+        <span>Home</span>
+      </a>
+
+      <a href="customer-shop.html" aria-label="Shop Products" title="Shop Products">
+        <svg><use href="#i-shirt"/></svg>
+        <span>Shop Products</span>
+      </a>
+
+      <a
+        class="active"
+        aria-current="page"
+        href="#workspace"
+        aria-label="Customization"
+        title="Customization"
+      >
+        <svg><use href="#i-palette"/></svg>
+        <span>Customization</span>
+      </a>
+
+      <a href="customer-notifications.html" aria-label="Notifications" title="Notifications">
+        <svg><use href="#i-bell"/></svg>
+        <span>Notifications</span>
+      </a>
+
+      <a href="customer-cart.html" aria-label="Cart" title="Cart">
+        <svg><use href="#i-cart"/></svg>
+        <span>Cart</span>
+      </a>
+
+      <a href="customer-orders.html" aria-label="Orders" title="Orders">
+        <svg><use href="#i-bag"/></svg>
+        <span>Orders</span>
+      </a>
+
+      <a href="customer-profile.html" aria-label="Profile" title="Profile">
+        <svg><use href="#i-user"/></svg>
+        <span>Profile</span>
+      </a>
+
     </nav>
-    <button type="button" id="studioLogout" class="logout-button" aria-label="Logout" title="Logout"><svg><use href="#i-logout"/></svg><span>Logout</span></button>
+
+    <button
+      type="button"
+      id="studioLogout"
+      class="logout-button"
+      aria-label="Logout"
+      title="Logout"
+    >
+      <svg><use href="#i-logout"/></svg>
+      <span>Logout</span>
+    </button>
+
   </aside>
 
+  <!-- =====================================================
+       10. MAIN APPLICATION SHELL
+  ===================================================== -->
+
   <div class="app-shell">
+
+    <!-- HEADER -->
+
     <header class="site-header">
-      <div class="header-identity"><span class="mini-jcn" aria-hidden="true">JCN</span><div><strong>JCN Apparel</strong><small>Personal Fit Studio</small></div></div>
-      <div id="jcnV3Flow"></div>
-      <div class="header-actions">
-        <button type="button" class="outline-button" id="draftButton">My Designs</button>
-        <button type="button" class="outline-button" id="saveDraftButton"><svg aria-hidden="true"><use href="#i-save"/></svg> Save Draft</button>
-        <span id="jcnDraftStatus" role="status"></span>
-        <button type="button" id="focusButton" hidden>Focus View</button>
-        <button type="button" id="exportButton" hidden disabled>Export Design</button>
+
+      <div class="header-identity">
+
+        <span class="mini-jcn" aria-hidden="true">
+          JCN
+        </span>
+
+        <div>
+          <strong>JCN Apparel</strong>
+          <small>Personal Fit Studio</small>
+        </div>
+
       </div>
+
+      <div id="jcnV3Flow"></div>
+
+      <div class="header-actions">
+
+        <button
+          type="button"
+          class="outline-button"
+          id="draftButton"
+        >
+          My Designs
+        </button>
+
+        <button
+          type="button"
+          class="outline-button"
+          id="saveDraftButton"
+        >
+          <svg aria-hidden="true">
+            <use href="#i-save"/>
+          </svg>
+          Save Draft
+        </button>
+
+        <span id="jcnDraftStatus" role="status" hidden></span>
+
+        <button
+          type="button"
+          id="focusButton"
+          hidden
+        >
+          Focus View
+        </button>
+
+        <button
+          type="button"
+          id="exportButton"
+          hidden
+          disabled
+        >
+          Export Design
+        </button>
+
+      </div>
+
     </header>
-    <div id="jcnDraftRecoveryNotice" class="jcn-draft-notice" role="status" hidden></div>
+
+    <div
+      id="jcnDraftRecoveryNotice"
+      class="jcn-draft-notice"
+      role="status"
+      hidden
+    ></div>
+
+    <!-- =====================================================
+         11. CUSTOMIZATION WORKSPACE
+    ===================================================== -->
 
     <main class="workspace" id="workspace">
+
+      <!-- ===================================================
+           LEFT PANEL - CUSTOMIZATION STEPS
+      =================================================== -->
+
       <aside class="editor card" id="editorPanel">
-        <p class="eyebrow">THE PERSONAL FIT STUDIO</p>
-        <h1>Design your<br><em>own apparel.</em></h1>
-        <p class="editor-intro">Create, fit, and personalize your clothing with a body-guided 3D preview.</p>
-        <div class="steps-list" role="navigation" aria-label="Customization steps">
-          <button type="button" class="step-card" data-step="shirt" aria-current="step"><span class="step-icon" aria-hidden="true">1</span><span class="step-copy"><b>Garment</b></span></button>
-          <button type="button" class="step-card" data-step="design"><span class="step-icon" aria-hidden="true">2</span><span class="step-copy"><b>Design</b></span></button>
-          <button type="button" class="step-card" data-step="review"><span class="step-icon" aria-hidden="true">3</span><span class="step-copy"><b>Review</b></span></button>
+
+        <p class="eyebrow">
+          THE PERSONAL FIT STUDIO
+        </p>
+
+        <h1>
+          Design your<br>
+          <em>own apparel.</em>
+        </h1>
+
+        <p class="editor-intro">
+          Create, fit, and personalize your clothing
+          with a body-guided 3D preview.
+        </p>
+
+        <!-- STEP NAVIGATION -->
+
+        <div
+          class="steps-list"
+          role="navigation"
+          aria-label="Customization steps"
+        >
+
+          <button
+            type="button"
+            class="step-card"
+            data-step="shirt"
+            aria-current="step"
+          >
+            <span class="step-icon" aria-hidden="true">1</span>
+            <span class="step-copy"><b>Garment</b></span>
+          </button>
+
+          <button
+            type="button"
+            class="step-card"
+            data-step="design"
+          >
+            <span class="step-icon" aria-hidden="true">2</span>
+            <span class="step-copy"><b>Design</b></span>
+          </button>
+
+          <button
+            type="button"
+            class="step-card"
+            data-step="review"
+          >
+            <span class="step-icon" aria-hidden="true">3</span>
+            <span class="step-copy"><b>Review</b></span>
+          </button>
+
         </div>
 
-        <section class="step-content" id="shirtPanel" data-content="shirt" hidden>
-          <div class="section-title-row"><h2>Garment &amp; size</h2></div>
-          <p class="catalog-section-kicker">01 / SELECT APPAREL TYPE</p>
-          <p class="muted">Select staff-approved apparel. Compare size measurements, colors, quantities, and garment-only estimates.</p>
-          <div class="category-filter" id="apparelCategoryFilter" role="group" aria-label="Clothing categories"></div>
-          <div class="catalog-filter-row"><span id="categoryResultCount">0 items</span><label class="sr-only" for="catalogSearch">Search apparel</label><input id="catalogSearch" type="search" placeholder="Search styles…"></div>
-          <div id="demoProductList" class="demo-product-list" aria-live="polite"></div>
-          <div id="productEmptyState" class="catalog-empty" hidden>Loading approved JCN apparel…</div>
-          <div class="selected-apparel-label"><b>Selected product</b><span id="selectedProductName">Select a product</span></div>
-          <div class="form-pair"><label>Size<select id="shirtSize" disabled><option>XS</option><option>S</option><option selected>M</option><option>L</option><option>XL</option><option>2XL</option><option>3XL</option></select></label><label>Color<select id="shirtColor" disabled><option selected>White</option><option>Black</option><option>Navy Blue</option></select></label></div>
-          <p id="jcnStockHint" class="stock-note">Choose a product to view live stock.</p><button type="button" id="nextToDesign" class="step-next-btn">Continue to Design <svg><use href="#i-chevron"/></svg></button>
-          <p class="jcn-bodyfit-entry">Not sure about your size? <button type="button" id="openBodyFit" aria-haspopup="dialog" disabled>Try BodyFit</button></p>
-          <p class="catalog-help">✦ Products are read from the JCN backend. Only approved blank apparel appears. Stock is shared across colors until per-color inventory exists. No order is created in this preview.</p>
+        <!-- =================================================
+             STEP 01 - GARMENT SELECTION
+        ================================================= -->
+
+        <section
+          class="step-content"
+          id="shirtPanel"
+          data-content="shirt"
+          hidden
+        >
+
+          <div class="section-title-row">
+            <h2>Garment &amp; Size</h2>
+          </div>
+
+          <p class="catalog-section-kicker">
+            01 / SELECT APPAREL TYPE
+          </p>
+
+          <p class="muted">
+            Select staff-approved apparel. Compare sizes,
+            colors, stock availability, and garment prices.
+          </p>
+
+          <!-- CATEGORY FILTER -->
+
+          <div
+            class="category-filter"
+            id="apparelCategoryFilter"
+            role="group"
+            aria-label="Clothing categories"
+          ></div>
+
+          <!-- PRODUCT SEARCH -->
+
+          <div class="catalog-filter-row">
+
+            <span id="categoryResultCount">
+              0 items
+            </span>
+
+            <label
+              class="sr-only"
+              for="catalogSearch"
+            >
+              Search apparel
+            </label>
+
+            <input
+              type="search"
+              id="catalogSearch"
+              placeholder="Search styles…"
+            >
+
+          </div>
+
+          <!-- DYNAMIC PRODUCT CATALOG -->
+
+          <div
+            id="demoProductList"
+            class="demo-product-list"
+            aria-live="polite"
+          ></div>
+
+          <div
+            id="productEmptyState"
+            class="catalog-empty"
+            hidden
+          >
+            Loading approved JCN apparel…
+          </div>
+
+          <!-- SELECTED PRODUCT -->
+
+          <div class="selected-apparel-label">
+
+            <b>Selected product</b>
+
+            <span id="selectedProductName">
+              Select a product
+            </span>
+
+          </div>
+
+          <!-- SIZE AND COLOR -->
+
+          <div class="form-pair">
+
+            <label>
+              Size
+
+              <select id="shirtSize" disabled>
+                <option>XS</option>
+                <option>S</option>
+                <option selected>M</option>
+                <option>L</option>
+                <option>XL</option>
+                <option>2XL</option>
+                <option>3XL</option>
+              </select>
+
+            </label>
+
+            <label>
+              Color
+
+              <select id="shirtColor" disabled>
+                <option selected>White</option>
+                <option>Black</option>
+                <option>Navy Blue</option>
+              </select>
+
+            </label>
+
+          </div>
+
+          <!-- STOCK AVAILABILITY -->
+
+          <p
+            id="jcnStockHint"
+            class="stock-note"
+          >
+            Choose a product to view live stock.
+          </p>
+
+          <!-- NEXT STEP -->
+
+          <button
+            type="button"
+            id="nextToDesign"
+            class="step-next-btn"
+          >
+            Continue to Design
+
+            <svg aria-hidden="true">
+              <use href="#i-chevron"/>
+            </svg>
+          </button>
+
+          <!-- OPTIONAL BODYFIT -->
+
+          <p class="jcn-bodyfit-entry">
+
+            Not sure about your size?
+
+            <button
+              type="button"
+              id="openBodyFit"
+              aria-haspopup="dialog"
+              disabled
+            >
+              Try BodyFit
+            </button>
+
+          </p>
+
+          <p class="catalog-help">
+            ✦ Products are read from the JCN backend.
+            Only approved blank apparel appears.
+            Stock is shared across colors until
+            per-color inventory exists.
+            No order is created in this preview.
+          </p>
+
         </section>
 
-        <section class="step-content" id="reviewPanel" data-content="review" hidden>
+        <!-- =================================================
+             STEP 03 - GRAPHIC DESIGNER REVIEW
+        ================================================= -->
+
+        <section
+          class="step-content"
+          id="reviewPanel"
+          data-content="review"
+          hidden
+        >
+
+          <header class="jcn-review-heading">
+
+            <p class="eyebrow">
+              03 / DESIGN APPROVAL
+            </p>
+
+            <h2>Graphic Designer Review</h2>
+
+            <p class="muted">
+              Save your design, send it to our Graphic Designer,
+              and wait for approval before adding it to your cart.
+            </p>
+
+          </header>
+
+          <!-- REVIEW CONTROLS MOUNT -->
+
+          <div
+            id="jcnStudioReviewMount"
+            class="jcn-review-mount"
+            aria-live="polite"
+          ></div>
+
+          <!-- REVIEW NAVIGATION -->
+
           <div class="jcn-review-actions">
-            <button type="button" id="reviewBackToShirt" class="secondary-btn">Edit Apparel</button>
-            <button type="button" id="reviewBackToDesign" class="secondary-btn">Edit Design</button>
+
+            <button
+              type="button"
+              id="reviewBackToShirt"
+              class="secondary-btn"
+            >
+              Edit Apparel
+            </button>
+
+            <button
+              type="button"
+              id="reviewBackToDesign"
+              class="secondary-btn"
+            >
+              Edit Design
+            </button>
+
           </div>
+
         </section>
+
       </aside>
 
-      <section class="center-panel" aria-label="Main design preview">
-        <div class="stage design-stage dock-closed" id="designStage" data-surface-artwork data-editor-view="split">
+      <!-- ===================================================
+           CENTER PANEL - DESIGN AND 3D PREVIEW
+      =================================================== -->
+
+      <section
+        class="center-panel"
+        aria-label="Main design preview"
+      >
+
+        <div
+          class="stage design-stage dock-closed"
+          id="designStage"
+          data-surface-artwork
+          data-editor-view="split"
+        >
+
+          <!-- ===============================================
+               DESIGN CONTROL HEADER
+          =============================================== -->
+
           <div class="jcn-design-controls">
-            <h3 class="jcn-review-preview-title">Garment artwork preview</h3>
-            <div class="jcn-review-sides" role="group" aria-label="Artwork side">
-              <button type="button" data-view="front" aria-pressed="true">Front <small id="jcnReviewFrontCount">No artwork</small></button>
-              <button type="button" data-view="back" aria-pressed="false">Back <small id="jcnReviewBackCount">No artwork</small></button>
+
+            <h3 class="jcn-review-preview-title">
+              Garment Artwork Preview
+            </h3>
+
+            <!-- ARTWORK SIDES -->
+
+            <div
+              class="jcn-review-sides"
+              role="group"
+              aria-label="Artwork side"
+            >
+
+              <button
+                type="button"
+                data-view="front"
+                aria-pressed="true"
+              >
+                Front
+                <small id="jcnReviewFrontCount">
+                  No artwork
+                </small>
+              </button>
+
+              <button
+                type="button"
+                data-view="back"
+                aria-pressed="false"
+              >
+                Back
+                <small id="jcnReviewBackCount">
+                  No artwork
+                </small>
+              </button>
+
             </div>
-            <div class="jcn-preview-mode" id="jcnPreviewMode" role="group" aria-label="Preview mode">
-              <button type="button" id="jcnViewShirtGarment" class="jcn-v3-shirt-mode" aria-pressed="false">Garment</button>
-              <button type="button" id="jcnViewShirtAvatar" class="jcn-v3-shirt-mode" aria-pressed="false">On avatar</button>
-              <button type="button" id="jcnViewProductPhoto" class="jcn-v3-shirt-mode" aria-pressed="true">Photo</button>
-              <button type="button" id="jcnViewSplit" data-studio-view="split" aria-pressed="true">Split view</button>
-              <button type="button" id="jcnEditPlacement" data-studio-view="editor" aria-pressed="false"><span class="jcn-view-desktop">Full 2D</span><span class="jcn-view-mobile">2D editor</span></button>
-              <button type="button" id="jcnViewReal3D" data-studio-view="garment" aria-pressed="false"><span class="jcn-view-desktop">Full 3D</span><span class="jcn-view-mobile">3D garment</span></button>
-              <button type="button" id="jcnViewFullAvatar" data-studio-view="avatar" aria-pressed="false"><span class="jcn-view-desktop">On avatar</span><span class="jcn-view-mobile">Avatar preview</span></button>
+
+            <!-- PREVIEW MODES -->
+
+            <div
+              class="jcn-preview-mode"
+              id="jcnPreviewMode"
+              role="group"
+              aria-label="Preview mode"
+            >
+
+              <button
+                type="button"
+                id="jcnViewShirtGarment"
+                class="jcn-v3-shirt-mode"
+                aria-pressed="false"
+              >
+                Garment
+              </button>
+
+              <button
+                type="button"
+                id="jcnViewShirtAvatar"
+                class="jcn-v3-shirt-mode"
+                aria-pressed="false"
+              >
+                On avatar
+              </button>
+
+              <button
+                type="button"
+                id="jcnViewProductPhoto"
+                class="jcn-v3-shirt-mode"
+                aria-pressed="true"
+              >
+                Photo
+              </button>
+
+              <button
+                type="button"
+                id="jcnViewSplit"
+                data-studio-view="split"
+                aria-pressed="true"
+              >
+                Split view
+              </button>
+
+              <button
+                type="button"
+                id="jcnEditPlacement"
+                data-studio-view="editor"
+                aria-pressed="false"
+              >
+                <span class="jcn-view-desktop">
+                  Full 2D
+                </span>
+                <span class="jcn-view-mobile">
+                  2D editor
+                </span>
+              </button>
+
+              <button
+                type="button"
+                id="jcnViewReal3D"
+                data-studio-view="garment"
+                aria-pressed="false"
+              >
+                <span class="jcn-view-desktop">
+                  Full 3D
+                </span>
+                <span class="jcn-view-mobile">
+                  3D garment
+                </span>
+              </button>
+
+              <button
+                type="button"
+                id="jcnViewFullAvatar"
+                data-studio-view="avatar"
+                aria-pressed="false"
+              >
+                <span class="jcn-view-desktop">
+                  On avatar
+                </span>
+                <span class="jcn-view-mobile">
+                  Avatar preview
+                </span>
+              </button>
+
             </div>
-            <label class="jcn-split-balance" id="jcnSplitBalanceLabel" hidden>2D width <input type="range" id="jcnSplitBalance" min="36" max="64" value="50" step="1" aria-controls="designPanel jcnGLBViewer"></label>
-            <div id="jcnPlacementSides" class="placement-options" role="group" aria-label="Edit print side">
-              <button type="button" class="placement" data-edit-side="front" aria-pressed="true">Front print</button>
-              <button type="button" class="placement" data-edit-side="back" aria-pressed="false">Back print</button>
+
+            <!-- SPLIT VIEW WIDTH -->
+
+            <label
+              class="jcn-split-balance"
+              id="jcnSplitBalanceLabel"
+              hidden
+            >
+              2D width
+
+              <input
+                type="range"
+                id="jcnSplitBalance"
+                min="36"
+                max="64"
+                value="50"
+                step="1"
+                aria-controls="designPanel jcnGLBViewer"
+              >
+
+            </label>
+
+            <!-- PRINT SIDE SELECTION -->
+
+            <div
+              id="jcnPlacementSides"
+              class="placement-options"
+              role="group"
+              aria-label="Edit print side"
+            >
+
+              <button
+                type="button"
+                class="placement"
+                data-edit-side="front"
+                aria-pressed="true"
+              >
+                Front print
+              </button>
+
+              <button
+                type="button"
+                class="placement"
+                data-edit-side="back"
+                aria-pressed="false"
+              >
+                Back print
+              </button>
+
             </div>
-            <button type="button" id="jcnPrintZoneToggle" class="jcn-v3-action" aria-pressed="true" hidden>Print area</button>
-            <div class="view-tabs" role="group" aria-label="Preview angles"><button data-view="front">Front</button><button data-view="back">Back</button><button data-view="left">Left</button><button data-view="right">Right</button><button data-view="360">360° <svg><use href="#i-rotate"/></svg></button></div>
-            <div class="jcn-v3-history" role="group" aria-label="Edit history">
-              <button type="button" id="undoLayer" aria-label="Undo" title="Undo">↶</button>
-              <button type="button" id="redoLayer" aria-label="Redo" title="Redo">↷</button>
+
+            <button
+              type="button"
+              id="jcnPrintZoneToggle"
+              class="jcn-v3-action"
+              aria-pressed="true"
+              hidden
+            >
+              Print area
+            </button>
+
+            <!-- PREVIEW ANGLES -->
+
+            <div
+              class="view-tabs"
+              role="group"
+              aria-label="Preview angles"
+            >
+
+              <button data-view="front">Front</button>
+              <button data-view="back">Back</button>
+              <button data-view="left">Left</button>
+              <button data-view="right">Right</button>
+
+              <button data-view="360">
+                360°
+                <svg aria-hidden="true">
+                  <use href="#i-rotate"/>
+                </svg>
+              </button>
+
             </div>
+
+            <!-- EDIT HISTORY -->
+
+            <div
+              class="jcn-v3-history"
+              role="group"
+              aria-label="Edit history"
+            >
+
+              <button
+                type="button"
+                id="undoLayer"
+                aria-label="Undo"
+                title="Undo"
+              >↶</button>
+
+              <button
+                type="button"
+                id="redoLayer"
+                aria-label="Redo"
+                title="Redo"
+              >↷</button>
+
+            </div>
+
           </div>
-          <section class="jcn-dtf-panel" id="jcnDtfPanel" aria-label="DTF printing" hidden>
-            <label for="jcnDtfType"><strong>DTF print type</strong><span id="jcnDtfSide">Front</span></label>
-            <select id="jcnDtfType" aria-describedby="jcnDtfFormat jcnDtfFit"></select>
+
+          <!-- ===============================================
+               DTF PRINT CONTROLS
+          =============================================== -->
+
+          <section
+            class="jcn-dtf-panel"
+            id="jcnDtfPanel"
+            aria-label="DTF printing"
+            hidden
+          >
+
+            <label for="jcnDtfType">
+              <strong>DTF print type</strong>
+              <span id="jcnDtfSide">Front</span>
+            </label>
+
+            <select
+              id="jcnDtfType"
+              aria-describedby="jcnDtfFormat jcnDtfFit"
+            ></select>
+
             <div class="jcn-dtf-readout">
+
               <p id="jcnDtfFormat"></p>
               <p id="jcnDtfFit"></p>
-              <button type="button" id="jcnDtfResize" class="secondary-btn" disabled>Fit selected artwork to draft guide</button>
-              <p id="jcnDtfResizeStatus" role="status"></p>
+
+              <button
+                type="button"
+                id="jcnDtfResize"
+                class="secondary-btn"
+                disabled
+              >
+                Fit selected artwork to draft guide
+              </button>
+
+              <p
+                id="jcnDtfResizeStatus"
+                role="status"
+              ></p>
+
             </div>
+
           </section>
+
+          <!-- ===============================================
+               DESIGN WORKSPACE SURFACE
+          =============================================== -->
+
           <div class="jcn-design-surface">
-            <div class="jcn-design-rail" role="group" aria-label="Design tools">
-              <button type="button" data-dock-section="textAccordion" aria-controls="textAccordion" aria-expanded="false"><svg aria-hidden="true"><use href="#i-text"/></svg><span>Text</span></button>
-              <button type="button" data-dock-section="artworkAccordion" aria-controls="artworkAccordion" aria-expanded="false"><svg aria-hidden="true"><use href="#i-image"/></svg><span>Upload</span></button>
-              <button type="button" data-dock-section="elementsAccordion" aria-controls="elementsAccordion" aria-expanded="false"><svg aria-hidden="true"><use href="#i-palette"/></svg><span>Elements</span></button>
-              <button type="button" data-dock-section="layersAccordion" aria-controls="layersAccordion" aria-expanded="false"><svg aria-hidden="true"><use href="#i-layers"/></svg><span>Layers</span></button>
+
+            <!-- DESIGN TOOL RAIL -->
+
+            <div
+              class="jcn-design-rail"
+              role="group"
+              aria-label="Design tools"
+            >
+
+              <button
+                type="button"
+                data-dock-section="textAccordion"
+                aria-controls="textAccordion"
+                aria-expanded="false"
+              >
+                <svg aria-hidden="true">
+                  <use href="#i-text"/>
+                </svg>
+                <span>Text</span>
+              </button>
+
+              <button
+                type="button"
+                data-dock-section="artworkAccordion"
+                aria-controls="artworkAccordion"
+                aria-expanded="false"
+              >
+                <svg aria-hidden="true">
+                  <use href="#i-image"/>
+                </svg>
+                <span>Upload</span>
+              </button>
+
+              <button
+                type="button"
+                data-dock-section="elementsAccordion"
+                aria-controls="elementsAccordion"
+                aria-expanded="false"
+              >
+                <svg aria-hidden="true">
+                  <use href="#i-palette"/>
+                </svg>
+                <span>Elements</span>
+              </button>
+
+              <button
+                type="button"
+                data-dock-section="layersAccordion"
+                aria-controls="layersAccordion"
+                aria-expanded="false"
+              >
+                <svg aria-hidden="true">
+                  <use href="#i-layers"/>
+                </svg>
+                <span>Layers</span>
+              </button>
+
             </div>
-            <section class="jcn-editor-panel" id="designPanel" data-content="design" aria-labelledby="jcnEditorTitle" hidden>
+
+            <!-- =============================================
+                 2D ARTWORK EDITOR
+            ============================================= -->
+
+            <section
+              class="jcn-editor-panel"
+              id="designPanel"
+              data-content="design"
+              aria-labelledby="jcnEditorTitle"
+              hidden
+            >
+
               <header class="jcn-editor-header">
-                <h3 id="jcnEditorTitle">2D artwork editor</h3>
+                <h3 id="jcnEditorTitle">
+                  2D artwork editor
+                </h3>
               </header>
+
               <div class="jcn-editor-workarea">
+
                 <div class="jcn-editor-reference">
-                  <div class="shirt-print-region" id="shirtPrintRegion" role="group" aria-label="Front artwork area" aria-describedby="jcnEditorSurfaceNote">
+
+                  <div
+                    class="shirt-print-region"
+                    id="shirtPrintRegion"
+                    role="group"
+                    aria-label="Front artwork area"
+                    aria-describedby="jcnEditorSurfaceNote"
+                  >
+
                     <div id="shirtPrintLayers"></div>
-                    <div id="jcnDtfSafeGuide" aria-hidden="true" hidden></div>
-                    <div id="jcnDtfGuide" aria-hidden="true" hidden></div>
-                    <div id="jcn2DTransformHandles" role="group" aria-label="2D artwork transforms" hidden>
-                      <button type="button" data-2d-handle="scale" aria-label="Resize artwork in 2D" title="Drag or use arrow keys to resize">⤢</button>
-                      <button type="button" data-2d-handle="rotate" aria-label="Rotate artwork in 2D" title="Drag or use arrow keys to rotate">↻</button>
+
+                    <div
+                      id="jcnDtfSafeGuide"
+                      aria-hidden="true"
+                      hidden
+                    ></div>
+
+                    <div
+                      id="jcnDtfGuide"
+                      aria-hidden="true"
+                      hidden
+                    ></div>
+
+                    <!-- 2D TRANSFORM HANDLES -->
+
+                    <div
+                      id="jcn2DTransformHandles"
+                      role="group"
+                      aria-label="2D artwork transforms"
+                      hidden
+                    >
+
+                      <button
+                        type="button"
+                        data-2d-handle="scale"
+                        aria-label="Resize artwork in 2D"
+                        title="Drag or use arrow keys to resize"
+                      >
+                        ⤢
+                      </button>
+
+                      <button
+                        type="button"
+                        data-2d-handle="rotate"
+                        aria-label="Rotate artwork in 2D"
+                        title="Drag or use arrow keys to rotate"
+                      >
+                        ↻
+                      </button>
+
                     </div>
+
                   </div>
+
                 </div>
+
               </div>
-              <p class="jcn-editor-surface-note" id="jcnEditorSurfaceNote" role="status">Preparing 3D garment preview…</p>
+
+              <p
+                class="jcn-editor-surface-note"
+                id="jcnEditorSurfaceNote"
+                role="status"
+              >
+                Preparing 3D garment preview…
+              </p>
+
             </section>
+
+            <!-- =============================================
+                 3D GARMENT PREVIEW
+            ============================================= -->
+
             <div class="jcn-design-canvas">
-              <span class="jcn-v3-preview-title">3D preview</span>
-              <img id="jcnShirtPhoto" alt="" hidden>
-              <p id="jcnShirtPhotoUnavailable" hidden>Catalog photo unavailable.</p>
+
+              <span class="jcn-v3-preview-title">
+                3D preview
+              </span>
+
+              <img
+                id="jcnShirtPhoto"
+                alt=""
+                hidden
+              >
+
+              <p id="jcnShirtPhotoUnavailable" hidden>
+                Catalog photo unavailable.
+              </p>
+
               <div class="design-visual" id="designVisual">
-                <div class="avatar-stage-art" id="avatarStageArt">
-                  <div id="jcnGLBViewer" aria-label="Interactive 3D apparel preview" hidden>
-                    <div id="jcnTransformHandles" role="group" aria-label="Artwork transforms" hidden>
-                      <button type="button" data-artwork-handle="scale" aria-label="Resize artwork" title="Drag to resize. Arrow keys also adjust.">⤢</button>
-                      <button type="button" data-artwork-handle="rotate" aria-label="Rotate artwork" title="Drag to rotate. Arrow keys also adjust.">↻</button>
+
+                <div
+                  class="avatar-stage-art"
+                  id="avatarStageArt"
+                >
+
+                  <!-- THREE.JS MODEL VIEWER -->
+
+                  <div
+                    id="jcnGLBViewer"
+                    aria-label="Interactive 3D apparel preview"
+                    hidden
+                  >
+
+                    <div
+                      id="jcnTransformHandles"
+                      role="group"
+                      aria-label="Artwork transforms"
+                      hidden
+                    >
+
+                      <button
+                        type="button"
+                        data-artwork-handle="scale"
+                        aria-label="Resize artwork"
+                        title="Drag to resize. Arrow keys also adjust."
+                      >
+                        ⤢
+                      </button>
+
+                      <button
+                        type="button"
+                        data-artwork-handle="rotate"
+                        aria-label="Rotate artwork"
+                        title="Drag to rotate. Arrow keys also adjust."
+                      >
+                        ↻
+                      </button>
+
                     </div>
+
                   </div>
-                  <div id="jcnModelFallback" class="jcn-model-fallback" hidden>
-                    <img id="jcnModelFallbackImage" alt="" hidden>
-                    <strong id="jcnModelFallbackTitle">3D model not available</strong>
+
+                  <!-- 3D FALLBACK -->
+
+                  <div
+                    id="jcnModelFallback"
+                    class="jcn-model-fallback"
+                    hidden
+                  >
+
+                    <img
+                      id="jcnModelFallbackImage"
+                      alt=""
+                      hidden
+                    >
+
+                    <strong id="jcnModelFallbackTitle">
+                      3D model not available
+                    </strong>
+
                     <small id="jcnModelFallbackDetail"></small>
+
                   </div>
+
                 </div>
+
               </div>
-              <span class="preview-demo">GARMENT 3D VIEWER · INTEGRATION TEST</span>
-              <p id="jcnGarmentPreviewNote" class="live-garment-note" role="status">Choose an apparel to check its 3D preview availability.</p><div class="view-thumbnails"><button class="thumb" data-view="front"><img src="../assets/studio-shirt-placeholder.svg" alt="Front thumbnail"><small>Front View</small></button><button class="thumb active" data-view="back"><img src="../assets/studio-shirt-placeholder.svg" alt="Back thumbnail"><small>Back View</small></button><button class="thumb add-view" id="addView"><span>＋</span><small>Add View</small></button></div>
+
+              <span class="preview-demo">
+                GARMENT 3D VIEWER · INTEGRATION TEST
+              </span>
+
+              <p
+                id="jcnGarmentPreviewNote"
+                class="live-garment-note"
+                role="status"
+              >
+                Choose an apparel to check its 3D preview availability.
+              </p>
+
+              <!-- PREVIEW THUMBNAILS -->
+
+              <div class="view-thumbnails">
+
+                <button
+                  class="thumb"
+                  data-view="front"
+                >
+                  <img
+                    src="../assets/studio-shirt-placeholder.svg"
+                    alt="Front thumbnail"
+                  >
+                  <small>Front View</small>
+                </button>
+
+                <button
+                  class="thumb active"
+                  data-view="back"
+                >
+                  <img
+                    src="../assets/studio-shirt-placeholder.svg"
+                    alt="Back thumbnail"
+                  >
+                  <small>Back View</small>
+                </button>
+
+                <button
+                  class="thumb add-view"
+                  id="addView"
+                >
+                  <span>＋</span>
+                  <small>Add View</small>
+                </button>
+
+              </div>
+
             </div>
-            <aside id="designDock" class="design-dock" aria-labelledby="designDockTitle" hidden>
-              <header class="dock-header"><div><h2 id="designDockTitle" tabindex="-1">Design tools</h2><small id="printSideName">Front side</small></div><button type="button" id="closeDesignDock" class="dock-close" aria-label="Collapse design tools" title="Collapse design tools">×</button></header>
+
+            <!-- =============================================
+                 DESIGN TOOLS DOCK
+            ============================================= -->
+
+            <aside
+              id="designDock"
+              class="design-dock"
+              aria-labelledby="designDockTitle"
+              hidden
+            >
+
+              <header class="dock-header">
+
+                <div>
+                  <h2 id="designDockTitle" tabindex="-1">
+                    Design tools
+                  </h2>
+
+                  <small id="printSideName">
+                    Front side
+                  </small>
+                </div>
+
+                <button
+                  type="button"
+                  id="closeDesignDock"
+                  class="dock-close"
+                  aria-label="Collapse design tools"
+                  title="Collapse design tools"
+                >
+                  ×
+                </button>
+
+              </header>
+
               <div class="dock-scroll" id="dockScroll">
+
                 <div class="dock-accordions">
-                  <section class="design-accordion" id="textAccordion" hidden><h3>Text &amp; Typography</h3><div class="detail-inner">
-                    <label for="demoText">Your text</label><div class="inline-add"><textarea id="demoText" rows="2" maxlength="55" placeholder="e.g., JCN CREW"></textarea><button type="button" id="insertText">Add text</button></div>
-                    <div class="property-pair"><label>Font<select id="demoFont"><option value="Arial">Modern Sans</option><option value="Georgia">Elegant Serif</option><option value="Impact">Bold Display</option><option value="Courier New">Monospace</option></select></label><label>Color<input type="color" id="demoTextColor" value="#17191b"></label></div>
-                    <small>Drag text in the print zone or use the arrow keys.</small>
-                  </div></section>
-                  <section class="design-accordion" id="artworkAccordion" hidden><h3>Upload Artwork</h3><div class="detail-inner"><label for="demoArtwork">Choose image</label><input type="file" id="demoArtwork" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"><small>PNG, JPEG, WebP and simple SVG. SVG uploads are converted to PNG.</small></div></section>
-                  <section class="design-accordion" id="elementsAccordion" hidden><h3>Shapes &amp; Elements</h3><div class="detail-inner"><p class="palette-hint">Add an element directly onto the selected shirt side.</p><div class="elements-grid" id="elementsGrid"></div></div></section>
-                  <section class="design-accordion layers-accordion" id="layersAccordion" hidden><h3>Design Layers <span class="layer-total" id="layerCount">0</span></h3><div class="detail-inner"><div id="layerList" class="layer-list" aria-label="Visible and hidden design layers"></div><div class="layer-buttons"><button id="showAllLayers" type="button">◉ Show hidden</button><button id="raiseLayer" type="button">Move up</button><button id="lowerLayer" type="button">Move down</button><button id="duplicateLayer" type="button">Duplicate</button><button id="deleteLayer" type="button">Delete</button></div></div></section>
+
+                  <!-- TEXT TOOL -->
+
+                  <section
+                    class="design-accordion"
+                    id="textAccordion"
+                    hidden
+                  >
+
+                    <h3>Text &amp; Typography</h3>
+
+                    <div class="detail-inner">
+
+                      <label for="demoText">
+                        Your text
+                      </label>
+
+                      <div class="inline-add">
+
+                        <textarea
+                          id="demoText"
+                          rows="2"
+                          maxlength="55"
+                          placeholder="e.g., JCN CREW"
+                        ></textarea>
+
+                        <button
+                          type="button"
+                          id="insertText"
+                        >
+                          Add text
+                        </button>
+
+                      </div>
+
+                      <div class="property-pair">
+
+                        <label>
+                          Font
+
+                          <select id="demoFont">
+                            <option value="Arial">Modern Sans</option>
+                            <option value="Georgia">Elegant Serif</option>
+                            <option value="Impact">Bold Display</option>
+                            <option value="Courier New">Monospace</option>
+                          </select>
+                        </label>
+
+                        <label>
+                          Color
+
+                          <input
+                            type="color"
+                            id="demoTextColor"
+                            value="#17191b"
+                          >
+                        </label>
+
+                      </div>
+
+                      <small>
+                        Drag text in the print zone
+                        or use the arrow keys.
+                      </small>
+
+                    </div>
+
+                  </section>
+
+                  <!-- UPLOAD ARTWORK -->
+
+                  <section
+                    class="design-accordion"
+                    id="artworkAccordion"
+                    hidden
+                  >
+
+                    <h3>Upload Artwork</h3>
+
+                    <div class="detail-inner">
+
+                      <label for="demoArtwork">
+                        Choose image
+                      </label>
+
+                      <input
+                        type="file"
+                        id="demoArtwork"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+                      >
+
+                      <small>
+                        PNG, JPEG, WebP and simple SVG.
+                        SVG uploads are converted to PNG.
+                      </small>
+
+                    </div>
+
+                  </section>
+
+                  <!-- SHAPES AND ELEMENTS -->
+
+                  <section
+                    class="design-accordion"
+                    id="elementsAccordion"
+                    hidden
+                  >
+
+                    <h3>Shapes &amp; Elements</h3>
+
+                    <div class="detail-inner">
+
+                      <p class="palette-hint">
+                        Add an element directly onto
+                        the selected shirt side.
+                      </p>
+
+                      <div
+                        class="elements-grid"
+                        id="elementsGrid"
+                      ></div>
+
+                    </div>
+
+                  </section>
+
+                  <!-- LAYER MANAGEMENT -->
+
+                  <section
+                    class="design-accordion layers-accordion"
+                    id="layersAccordion"
+                    hidden
+                  >
+
+                    <h3>
+                      Design Layers
+
+                      <span class="layer-total" id="layerCount">
+                        0
+                      </span>
+                    </h3>
+
+                    <div class="detail-inner">
+
+                      <div
+                        id="layerList"
+                        class="layer-list"
+                        aria-label="Visible and hidden design layers"
+                      ></div>
+
+                      <div class="layer-buttons">
+
+                        <button
+                          id="showAllLayers"
+                          type="button"
+                        >
+                          ◉ Show hidden
+                        </button>
+
+                        <button
+                          id="raiseLayer"
+                          type="button"
+                        >
+                          Move up
+                        </button>
+
+                        <button
+                          id="lowerLayer"
+                          type="button"
+                        >
+                          Move down
+                        </button>
+
+                        <button
+                          id="duplicateLayer"
+                          type="button"
+                        >
+                          Duplicate
+                        </button>
+
+                        <button
+                          id="deleteLayer"
+                          type="button"
+                        >
+                          Delete
+                        </button>
+
+                      </div>
+
+                    </div>
+
+                  </section>
+
                 </div>
-                <section id="designInspector" aria-label="Element adjustments" hidden>
+
+                <!-- ===========================================
+                     SELECTED ELEMENT INSPECTOR
+                =========================================== -->
+
+                <section
+                  id="designInspector"
+                  aria-label="Element adjustments"
+                  hidden
+                >
+
                   <div class="dock-inspector-title">
-                    <div><strong>Adjust selected element</strong><small>Resize · Rotate · Opacity</small></div>
-                    <button type="button" id="toggleAdjustments" class="jcn-inspector-toggle" aria-expanded="false" aria-controls="inspectorBody">Show adjustments <span aria-hidden="true">⌄</span></button>
+
+                    <div>
+                      <strong>Adjust selected element</strong>
+                      <small>Resize · Rotate · Opacity</small>
+                    </div>
+
+                    <button
+                      type="button"
+                      id="toggleAdjustments"
+                      class="jcn-inspector-toggle"
+                      aria-expanded="false"
+                      aria-controls="inspectorBody"
+                    >
+                      Show adjustments
+                      <span aria-hidden="true">⌄</span>
+                    </button>
+
                   </div>
+
                   <div id="inspectorBody" hidden>
-                    <div class="element-properties" id="elementProperties" hidden>
-                    <div class="property-title"><b>Selected element</b><span id="selectedLayerName">—</span></div>
-                    <label>Artwork scale <span id="elementSizeLabel">100%</span><input type="range" id="elementSize" min="35" max="220" value="100"></label>
-                    <label>Rotation <span id="elementRotationLabel">0°</span><input type="range" id="elementRotation" min="-180" max="180" value="0"></label>
-                    <label>Opacity <span id="elementOpacityLabel">100%</span><input type="range" id="elementOpacity" min="15" max="100" value="100"></label>
-                    <div class="selection-actions">
-                      <button type="button" id="hideSelectedLayer" title="Temporarily hide this design; restore from Layers">◉ Hide element</button>
-                      <button type="button" id="deselectLayer" title="Remove selection outline">✕ Deselect</button>
-                      <button type="button" id="deleteSelectedNow" class="jcn-delete-element" title="Erase this element from your design">▤ Delete element</button>
+
+                    <div
+                      class="element-properties"
+                      id="elementProperties"
+                      hidden
+                    >
+
+                      <div class="property-title">
+                        <b>Selected element</b>
+                        <span id="selectedLayerName">—</span>
+                      </div>
+
+                      <label>
+                        Artwork scale
+                        <span id="elementSizeLabel">100%</span>
+
+                        <input
+                          type="range"
+                          id="elementSize"
+                          min="35"
+                          max="220"
+                          value="100"
+                        >
+                      </label>
+
+                      <label>
+                        Rotation
+                        <span id="elementRotationLabel">0°</span>
+
+                        <input
+                          type="range"
+                          id="elementRotation"
+                          min="-180"
+                          max="180"
+                          value="0"
+                        >
+                      </label>
+
+                      <label>
+                        Opacity
+                        <span id="elementOpacityLabel">100%</span>
+
+                        <input
+                          type="range"
+                          id="elementOpacity"
+                          min="15"
+                          max="100"
+                          value="100"
+                        >
+                      </label>
+
+                      <div class="selection-actions">
+
+                        <button
+                          type="button"
+                          id="hideSelectedLayer"
+                          title="Temporarily hide this design; restore from Layers"
+                        >
+                          ◉ Hide element
+                        </button>
+
+                        <button
+                          type="button"
+                          id="deselectLayer"
+                          title="Remove selection outline"
+                        >
+                          ✕ Deselect
+                        </button>
+
+                        <button
+                          type="button"
+                          id="deleteSelectedNow"
+                          class="jcn-delete-element"
+                          title="Erase this element from your design"
+                        >
+                          ▤ Delete element
+                        </button>
+
+                      </div>
+
                     </div>
-                    </div>
+
                   </div>
+
                 </section>
+
               </div>
+
             </aside>
+
           </div>
+
+          <!-- ===============================================
+               DESIGN FOOTER AND PREVIEW ACTIONS
+          =============================================== -->
+
           <div class="jcn-design-footer">
+
             <div class="jcn-preview-caption">
-              <div class="jcn-model-state" id="jcnModelStatus" role="status" aria-live="polite">Select an apparel to load its model.</div>
-              <p id="jcnSurfaceEditingHint" hidden>Drag artwork to move it. Click or tap again to cycle overlapping layers.</p>
+
+              <div
+                class="jcn-model-state"
+                id="jcnModelStatus"
+                role="status"
+                aria-live="polite"
+              >
+                Select an apparel to load its model.
+              </div>
+
+              <p id="jcnSurfaceEditingHint" hidden>
+                Drag artwork to move it.
+                Click or tap again to cycle overlapping layers.
+              </p>
+
               <p id="jcnPrintZoneNote" hidden></p>
-              <p id="jcnPrintZoneWarning" role="status" hidden></p>
-              <p id="jcnDtfBoundary" role="status" hidden></p>
-              <p id="jcnImageResolution" role="status" hidden></p>
-              <p class="jcn-review-preview-note" id="jcnReviewPreviewNote" hidden>Preview shows one ordered size and color. See the variants for your full selection.</p>
+
+              <p
+                id="jcnPrintZoneWarning"
+                role="status"
+                hidden
+              ></p>
+
+              <p
+                id="jcnDtfBoundary"
+                role="status"
+                hidden
+              ></p>
+
+              <p
+                id="jcnImageResolution"
+                role="status"
+                hidden
+              ></p>
+
+              <p
+                class="jcn-review-preview-note"
+                id="jcnReviewPreviewNote"
+                hidden
+              >
+                Preview shows one ordered size and color.
+                See the variants for your full selection.
+              </p>
+
             </div>
-            <div id="jcnArtworkSelection" class="jcn-v3-artwork-selection" hidden>
-              <span id="jcnArtworkSelectionName" role="status"></span>
-              <button type="button" id="jcnInspectLayer" aria-controls="designDock" aria-expanded="false">Adjust</button>
-              <button type="button" id="jcnHandleVisibility" aria-controls="jcnTransformHandles" aria-pressed="true" hidden>Handles</button>
+
+            <!-- SELECTED ARTWORK ACTIONS -->
+
+            <div
+              id="jcnArtworkSelection"
+              class="jcn-v3-artwork-selection"
+              hidden
+            >
+
+              <span
+                id="jcnArtworkSelectionName"
+                role="status"
+              ></span>
+
+              <button
+                type="button"
+                id="jcnInspectLayer"
+                aria-controls="designDock"
+                aria-expanded="false"
+              >
+                Adjust
+              </button>
+
+              <button
+                type="button"
+                id="jcnHandleVisibility"
+                aria-controls="jcnTransformHandles"
+                aria-pressed="true"
+                hidden
+              >
+                Handles
+              </button>
+
             </div>
-            <div class="view-tools" aria-label="Preview tools"><button id="zoomPlus" title="Zoom in"><span>＋</span><small>Zoom +</small></button><button id="zoomMinus" title="Zoom out"><span>−</span><small>Zoom −</small></button><button id="rotatePreview" title="Rotate"><svg><use href="#i-rotate"/></svg><small>Rotate</small></button><button id="movePreview" title="Move"><span>✥</span><small>Move</small></button><button id="resetPreview" title="Reset view"><svg><use href="#i-rotate"/></svg><small>Reset view</small></button></div>
-            <button type="button" id="nextToReview" class="step-next-btn">Continue to Review <svg aria-hidden="true"><use href="#i-chevron"/></svg></button>
+
+            <!-- PREVIEW TOOLS -->
+
+            <div
+              class="view-tools"
+              aria-label="Preview tools"
+            >
+
+              <button id="zoomPlus" title="Zoom in">
+                <span>＋</span>
+                <small>Zoom +</small>
+              </button>
+
+              <button id="zoomMinus" title="Zoom out">
+                <span>−</span>
+                <small>Zoom −</small>
+              </button>
+
+              <button id="rotatePreview" title="Rotate">
+                <svg aria-hidden="true">
+                  <use href="#i-rotate"/>
+                </svg>
+                <small>Rotate</small>
+              </button>
+
+              <button id="movePreview" title="Move">
+                <span>✥</span>
+                <small>Move</small>
+              </button>
+
+              <button id="resetPreview" title="Reset view">
+                <svg aria-hidden="true">
+                  <use href="#i-rotate"/>
+                </svg>
+                <small>Reset view</small>
+              </button>
+
+            </div>
+
+            <!-- CONTINUE TO REVIEW -->
+
+            <button
+              type="button"
+              id="nextToReview"
+              class="step-next-btn"
+            >
+              Continue to Review
+
+              <svg aria-hidden="true">
+                <use href="#i-chevron"/>
+              </svg>
+
+            </button>
+
           </div>
+
         </div>
 
-        <div class="bottom-guidance" id="bottomGuidance"><svg><use href="#i-layers"/></svg><span><b>Next:</b> Preview this design on your 3D avatar and review its print placement, fit, and colors.</span><svg><use href="#i-chevron"/></svg></div>
+        <!-- DESIGN GUIDANCE -->
+
+        <div
+          class="bottom-guidance"
+          id="bottomGuidance"
+        >
+
+          <svg aria-hidden="true">
+            <use href="#i-layers"/>
+          </svg>
+
+          <span>
+            <b>Next:</b>
+            Preview this design on your 3D avatar
+            and review its print placement, fit, and colors.
+          </span>
+
+          <svg aria-hidden="true">
+            <use href="#i-chevron"/>
+          </svg>
+
+        </div>
+
       </section>
 
-      <aside class="order-panel card" aria-labelledby="creationTitle">
-        <h3 id="creationTitle" class="eyebrow">Your Creation</h3>
-        <div class="summary-product"><img id="summaryImage" alt="" hidden><div><strong id="summaryProduct">Select a product</strong><span id="jcnReviewGarmentMeta" hidden></span><span>Size: <b id="summarySize">M</b></span><span>Color: <b id="summaryColor">White</b></span><b class="base-price" id="basePrice">Base price pending</b></div></div>
-        <div class="summary-section"><h3>Prints &amp; Design</h3><p><span id="designType">No print sides with artwork</span></p><p><span id="designText">No visible artwork</span></p></div>
-        <section id="jcnPrintSpecification" class="summary-section jcn-print-specification" hidden>
+      <!-- ===================================================
+           RIGHT PANEL - YOUR CREATION
+      =================================================== -->
+
+      <aside
+        class="order-panel card"
+        aria-labelledby="creationTitle"
+      >
+
+        <h3
+          id="creationTitle"
+          class="eyebrow"
+        >
+          Your Creation
+        </h3>
+
+        <!-- SELECTED GARMENT SUMMARY -->
+
+        <div class="summary-product">
+
+          <img
+            id="summaryImage"
+            alt=""
+            hidden
+          >
+
+          <div>
+
+            <strong id="summaryProduct">
+              Select a product
+            </strong>
+
+            <span id="jcnReviewGarmentMeta" hidden></span>
+
+            <span>
+              Size:
+              <b id="summarySize">M</b>
+            </span>
+
+            <span>
+              Color:
+              <b id="summaryColor">White</b>
+            </span>
+
+            <b class="base-price" id="basePrice">
+              Base price pending
+            </b>
+
+          </div>
+
+        </div>
+
+        <!-- DESIGN SUMMARY -->
+
+        <div class="summary-section">
+
+          <h3>Prints &amp; Design</h3>
+
+          <p>
+            <span id="designType">
+              No print sides with artwork
+            </span>
+          </p>
+
+          <p>
+            <span id="designText">
+              No visible artwork
+            </span>
+          </p>
+
+        </div>
+
+        <!-- PRINT SPECIFICATIONS -->
+
+        <section
+          id="jcnPrintSpecification"
+          class="summary-section jcn-print-specification"
+          hidden
+        >
+
           <h3>Print specification</h3>
-          <p id="jcnPrintReadiness" role="status"></p>
-          <details><summary>Print zones and artwork by variant</summary><div id="jcnPrintSpecVariants"></div></details>
+
+          <p
+            id="jcnPrintReadiness"
+            role="status"
+          ></p>
+
+          <details>
+            <summary>
+              Print zones and artwork by variant
+            </summary>
+
+            <div id="jcnPrintSpecVariants"></div>
+          </details>
+
         </section>
-        <div class="summary-section jcn-review-fit" hidden><h3>BodyFit</h3><p id="jcnReviewFit"></p></div>
-        <div class="summary-section order-details-section"><h3>Variants &amp; quantities</h3><div id="jcnV2RightVariants" class="jcn-v2-right-variants" aria-live="polite"></div><div class="qty-row"><span>Total pieces</span><strong id="jcnV2SummaryPieces">0</strong><div class="qty-stepper"><button id="decreaseQty" type="button" aria-label="Decrease quantity">−</button><input type="number" id="orderQty" value="1" min="1" max="99" step="1" aria-label="Quantity"><button id="increaseQty" type="button" aria-label="Increase quantity">+</button></div></div><div class="detail-price-row"><span>Garment-only unit base</span><strong id="itemPrice">₱299.00</strong></div><div class="detail-price-row"><span>Printing charges</span><strong>Quoted separately</strong></div><div class="detail-price-row"><span>Quantity</span><strong id="qtySummary">×1</strong></div></div>
-        <div class="summary-section totals"><h3>Garment price preview</h3><div><span>Garment-only subtotal</span><strong id="garmentSubtotal">₱299.00</strong></div><div class="grand-total"><strong>Final price</strong><b id="totalPrice">Pending</b></div><small>Printing fees are quoted separately. No stock is reserved.</small></div>
-        <div class="summary-actions"><button class="primary-btn" id="reviewButton" disabled>Add to Cart — unavailable</button></div>
-        <p class="muted" id="jcnCartUnavailable">Final customization pricing and artwork approval are not available yet. Save your design on this device to continue later.</p>
-      </aside>
-    </main>
-  </div>
-        <dialog class="jcn-bodyfit-dialog" id="bodyfitPanel" aria-labelledby="bodyfitTitle">
-          <div class="section-title-row"><h2 id="bodyfitTitle">BodyFit 3.0</h2><form method="dialog"><button class="secondary-btn" type="submit">Close</button></form></div>
-          <p id="bodyFitGarment" class="muted"></p>
-          <div class="fit-method" role="group" aria-label="BodyFit sizing method"><button type="button" data-fit-method="auto">Camera scan</button><button type="button" data-fit-method="manual">Manual measurements</button></div>
-          <div id="autoFitSettings" class="fit-method-panel">
-            <div id="cameraStage" class="jcn-bodyfit-scan" hidden>
-              <div class="jcn-scan-view" id="bodyFitView" hidden>
-                <div class="jcn-scan-frame" id="bodyFitFrame">
-                  <video id="bodyFitVideo" muted playsinline aria-label="Live camera preview"></video>
-                  <canvas id="bodyFitGuide" class="jcn-scan-silhouette" aria-hidden="true"></canvas>
-                  <canvas id="bodyFitLandmarks" aria-hidden="true"></canvas>
-                  <div class="jcn-scan-guide" aria-hidden="true"></div>
-                  <span id="bodyFitCountdown" class="jcn-scan-countdown" aria-hidden="true" hidden></span>
-                </div>
-              </div>
-              <div class="jcn-scan-instructions">
-                <fieldset id="bodyFitScanModes" class="jcn-scan-modes">
-                  <legend>Camera framing</legend>
-                  <label><input id="bodyFitModeUpper" type="radio" name="bodyFitScanMode" value="upper" checked><span>Head to hip <small>Recommended for upper-body garments</small></span></label>
-                  <label><input id="bodyFitModeFull" type="radio" name="bodyFitScanMode" value="full"><span>Full body <small>Optional head-to-feet capture</small></span></label>
-                </fieldset>
-                <ol class="jcn-scan-steps" aria-label="Scan progress">
-                  <li id="bodyFitFrontStep" aria-current="step">Front view</li>
-                  <li id="bodyFitSideStep">Side view</li>
-                </ol>
-                <p id="bodyFitPrivacy" class="muted">Select Start scan and allow camera access to begin. Video stays in this tab. Audio is off.</p>
-                <p id="bodyFitPosition">Set the camera upright and level. Face it in even light and frame the top of your head through your hips.</p>
-                <p id="bodyFitScanStatus" class="jcn-scan-status" role="status" aria-live="polite">BodyFit captures after a three-second hold, once your pose is stable.</p>
-                <div class="jcn-scan-actions">
-                  <button type="button" id="bodyFitStart" class="manual-save">Start scan</button>
-                  <button type="button" id="bodyFitCancel" class="secondary-btn" hidden>Stop camera</button>
-                  <button type="button" id="bodyFitRetakeFront" class="secondary-btn" hidden>Retake front</button>
-                  <button type="button" id="bodyFitRetakeSide" class="secondary-btn" hidden>Retake side</button>
-                  <button type="button" id="bodyFitManual" class="secondary-btn">Use manual measurements</button>
-                </div>
-              </div>
-              <section id="bodyFitResults" class="jcn-scan-results" aria-labelledby="bodyFitResultsTitle" hidden>
-                <h3 id="bodyFitResultsTitle">Review your scan — BodyFit scan completed</h3>
-                <p id="bodyFitPairStatus" class="jcn-scan-pair-status"></p>
-                <dl class="jcn-scan-measures">
-                  <div><dt>Shoulder landmark span</dt><dd id="bodyFitShoulderRatio"></dd></div>
-                  <div><dt>Shoulder-to-hip proportion</dt><dd id="bodyFitTorsoRatio"></dd></div>
-                  <div><dt>Hip landmark span</dt><dd id="bodyFitHipRatio"></dd></div>
-                </dl>
-                <p class="muted">The camera compares projected proportions. For sizing, enter your measured chest circumference or the flat width of a similar garment.</p>
-                <button type="button" id="bodyFitAccept" class="manual-save jcn-scan-accept" hidden>Check size recommendation</button>
-                <details id="bodyFitScale" hidden>
-                  <summary>Estimate lengths with your height</summary>
-                  <p class="muted">Align the lines with the top of your head and the floor at your heels on the front capture.</p>
-                  <div class="jcn-scan-calibration">
-                    <div class="jcn-scan-reference">
-                      <canvas id="bodyFitStill" width="1" height="1" aria-label="Front capture with height reference lines"></canvas>
-                      <span id="bodyFitCrownLine" aria-hidden="true">Crown</span>
-                      <span id="bodyFitSoleLine" aria-hidden="true">Soles</span>
-                    </div>
-                    <form id="bodyFitScaleForm">
-                      <label>Known standing height (cm)<input id="bodyFitHeight" type="number" min="90" max="250" step="0.1" inputmode="decimal" required></label>
-                      <label>Crown line<input id="bodyFitCrown" type="range" min="0" max="1000" step="1" value="50"></label>
-                      <label>Sole line<input id="bodyFitSole" type="range" min="0" max="1000" step="1" value="930"></label>
-                      <label class="jcn-scan-confirm"><input id="bodyFitScaleConfirm" type="checkbox">I checked both lines and stood upright on level ground with the camera level.</label>
-                      <button type="submit" class="secondary-btn">Estimate projected lengths</button>
-                      <p id="bodyFitScaleStatus" role="status" aria-live="polite"></p>
-                    </form>
-                  </div>
-                </details>
-              </section>
+
+        <!-- BODYFIT SUMMARY -->
+
+        <div
+          class="summary-section jcn-review-fit"
+          hidden
+        >
+
+          <h3>BodyFit</h3>
+          <p id="jcnReviewFit"></p>
+
+        </div>
+
+        <!-- VARIANT AND QUANTITY SUMMARY -->
+
+        <div class="summary-section order-details-section">
+
+          <h3>Variants &amp; Quantities</h3>
+
+          <div
+            id="jcnV2RightVariants"
+            class="jcn-v2-right-variants"
+            aria-live="polite"
+          ></div>
+
+          <div class="qty-row">
+
+            <span>Total pieces</span>
+
+            <strong id="jcnV2SummaryPieces">
+              0
+            </strong>
+
+            <div class="qty-stepper">
+
+              <button
+                id="decreaseQty"
+                type="button"
+                aria-label="Decrease quantity"
+              >
+                −
+              </button>
+
+              <input
+                type="number"
+                id="orderQty"
+                value="1"
+                min="1"
+                max="99"
+                step="1"
+                aria-label="Quantity"
+              >
+
+              <button
+                id="increaseQty"
+                type="button"
+                aria-label="Increase quantity"
+              >
+                +
+              </button>
+
             </div>
+
           </div>
-          <div id="manualFitSettings" class="fit-method-panel" hidden>
-            <div class="scan-heading"><svg aria-hidden="true"><use href="#i-body"/></svg><h3>Manual measurements</h3></div>
-            <p id="bodyFitScanAccepted" class="jcn-scan-accepted" hidden>Scan accepted. Confirm a measurement for a chart-based size recommendation.</p>
-            <p class="muted">Measure a similar garment that fits flat from underarm to underarm. You can also measure around the fullest part of your chest with a level tape. Flat width takes priority when both are entered.</p>
-            <form id="manualFitForm">
-              <div class="manual-fields"><label>Flat garment width (cm)<input id="fitShirtWidth" type="number" inputmode="decimal" min="20" max="110" step="0.1" placeholder="e.g. 55.9"></label><label>Chest circumference (cm)<input id="fitChest" type="number" inputmode="decimal" min="50" max="180" step="0.1" placeholder="e.g. 96"></label></div>
-              <label class="fit-preference">Fit preference for chest estimates<select id="fitPreference"><option>Regular</option><option>Slim</option><option>Relaxed</option></select></label>
-              <details class="jcn-bodyfit-measurements"><summary>Compare garment length (optional)</summary>
-                <label class="fit-preference">Minimum flat garment length (cm)<input id="fitGarmentLength" type="number" inputmode="decimal" min="0.1" step="0.1" aria-describedby="fitGarmentLengthHint"></label>
-                <p id="fitGarmentLengthHint" class="muted">Measure a similar garment from shoulder to hem and enter the shortest length that fits you.</p>
-              </details>
-              <details class="jcn-bodyfit-measurements"><summary>Other measurements for your fit notes</summary>
-                <div class="manual-fields"><label>Height (cm)<input id="fitHeight" type="number" inputmode="decimal" min="90" max="250" step="0.1" placeholder="e.g. 170"></label><label>Waist (cm)<input id="fitWaist" type="number" inputmode="decimal" min="40" max="200" step="0.1" placeholder="e.g. 82"></label><label>Hip (cm)<input id="fitHip" type="number" inputmode="decimal" min="50" max="200" step="0.1" placeholder="e.g. 98"></label><label>Shoulder (cm)<input id="fitShoulder" type="number" inputmode="decimal" min="25" max="80" step="0.1" placeholder="e.g. 45"></label></div>
-              </details>
-              <button type="submit" class="manual-save">Estimate size</button>
-              <section id="bodyFitRecommendation" class="jcn-fit-recommendation" aria-label="Size recommendation" hidden>
-                <div role="status">
-                  <h3 id="bodyFitRecommendedSize" hidden></h3>
-                  <p id="manualStatus" class="manual-status"></p>
-                  <p id="manualFitConfidence" class="muted" hidden></p>
-                </div>
-                <button type="button" class="secondary-btn" id="applyBodyFit" hidden>Use estimated size in picker</button>
-                <p id="bodyFitApplyHint" class="muted" hidden>Applies to the size picker and preview. Add variants in the Garment step.</p>
-                <p id="bodyFitStockStatus" role="status" class="jcn-fit-stock"></p>
-              </section>
-              <button type="button" id="bodyFitChooseSize" class="secondary-btn jcn-fit-manual-choice">Choose size manually</button>
-            </form>
+
+          <div class="detail-price-row">
+            <span>Garment-only unit base</span>
+            <strong id="itemPrice">₱299.00</strong>
           </div>
-        </dialog>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <dialog id="demoDialog"><div class="dialog-eyebrow">JCN PERSONAL FIT STUDIO · PHASE 1.3 REFINED</div><h2 id="dialogTitle">UI Shell Preview</h2><p id="dialogText">This action will be connected in a later phase.</p><form method="dialog"><button class="primary-btn">OK</button></form></dialog>
-  <dialog id="jcnDesignsDialog" class="jcn-draft-dialog" aria-labelledby="jcnDesignsTitle">
-    <div class="jcn-draft-heading"><h2 id="jcnDesignsTitle">My Designs</h2><form method="dialog"><button class="secondary-btn">Close</button></form></div>
-    <p>Designs are stored in this browser.</p>
-    <div class="jcn-draft-actions">
-      <button type="button" class="secondary-btn" id="jcnRecoverDraft" disabled>Recover Last Session</button>
-      <button type="button" class="secondary-btn" id="jcnNewDraft">New Design</button>
-      <button type="button" class="secondary-btn" id="jcnImportDraft" hidden>Import Older Draft</button>
+
+          <div class="detail-price-row">
+            <span>Printing charges</span>
+            <strong>Quoted separately</strong>
+          </div>
+
+          <div class="detail-price-row">
+            <span>Quantity</span>
+            <strong id="qtySummary">×1</strong>
+          </div>
+
+        </div>
+
+        <!-- PRICE SUMMARY -->
+
+        <div class="summary-section totals">
+
+          <h3>Garment Price Preview</h3>
+
+          <div>
+            <span>Garment-only subtotal</span>
+            <strong id="garmentSubtotal">₱299.00</strong>
+          </div>
+
+          <div class="grand-total">
+            <strong>Final price</strong>
+            <b id="totalPrice">Pending</b>
+          </div>
+
+          <small>
+            Printing fees are quoted separately.
+            No stock is reserved.
+          </small>
+
+        </div>
+
+        <!-- CART STATUS -->
+
+        <div class="summary-actions">
+
+          <button
+            class="primary-btn"
+            id="reviewButton"
+            disabled
+          >
+            Add to Cart — unavailable
+          </button>
+
+        </div>
+
+        <p
+          class="muted"
+          id="jcnCartUnavailable"
+        >
+          Final customization pricing and artwork approval
+          are not available yet. Save your design on this
+          device to continue later.
+        </p>
+
+      </aside>
+
+    </main>
+
+  </div>
+
+  <!-- =====================================================
+       12. BODYFIT 3.0 MODAL
+  ===================================================== -->
+
+  <dialog
+    class="jcn-bodyfit-dialog"
+    id="bodyfitPanel"
+    aria-labelledby="bodyfitTitle"
+  >
+
+    <div class="section-title-row">
+
+      <h2 id="bodyfitTitle">
+        BodyFit 3.0
+      </h2>
+
+      <form method="dialog">
+        <button
+          class="secondary-btn"
+          type="submit"
+        >
+          Close
+        </button>
+      </form>
+
     </div>
-    <p id="jcnDesignsFeedback" role="status"></p>
-    <div id="jcnDesignsList"></div>
-  </dialog>
-  <dialog id="jcnDraftNameDialog" class="jcn-draft-dialog" aria-labelledby="jcnDraftNameTitle">
-    <h2 id="jcnDraftNameTitle">Name</h2>
-    <form method="dialog">
-      <label for="jcnDraftName">Name</label><input id="jcnDraftName" maxlength="80" required autofocus>
-      <div class="jcn-draft-actions">
-        <button class="secondary-btn" value="cancel" formnovalidate>Cancel</button>
-        <button class="primary-btn" value="save">Save</button>
+
+    <p
+      id="bodyFitGarment"
+      class="muted"
+    ></p>
+
+    <!-- BODYFIT METHOD -->
+
+    <div
+      class="fit-method"
+      role="group"
+      aria-label="BodyFit sizing method"
+    >
+
+      <button
+        type="button"
+        data-fit-method="auto"
+      >
+        Camera scan
+      </button>
+
+      <button
+        type="button"
+        data-fit-method="manual"
+      >
+        Manual measurements
+      </button>
+
+    </div>
+
+    <!-- ===================================================
+         AUTOMATIC CAMERA SCAN
+    =================================================== -->
+
+    <div
+      id="autoFitSettings"
+      class="fit-method-panel"
+    >
+
+      <div
+        id="cameraStage"
+        class="jcn-bodyfit-scan"
+        hidden
+      >
+
+        <!-- CAMERA VIEW -->
+
+        <div
+          class="jcn-scan-view"
+          id="bodyFitView"
+          hidden
+        >
+
+          <div
+            class="jcn-scan-frame"
+            id="bodyFitFrame"
+          >
+
+            <video
+              id="bodyFitVideo"
+              muted
+              playsinline
+              aria-label="Live camera preview"
+            ></video>
+
+            <canvas
+              id="bodyFitGuide"
+              class="jcn-scan-silhouette"
+              aria-hidden="true"
+            ></canvas>
+
+            <canvas
+              id="bodyFitLandmarks"
+              aria-hidden="true"
+            ></canvas>
+
+            <div
+              class="jcn-scan-guide"
+              aria-hidden="true"
+            ></div>
+
+            <span
+              id="bodyFitCountdown"
+              class="jcn-scan-countdown"
+              aria-hidden="true"
+              hidden
+            ></span>
+
+          </div>
+
+        </div>
+
+        <!-- CAMERA INSTRUCTIONS -->
+
+        <div class="jcn-scan-instructions">
+
+          <fieldset
+            id="bodyFitScanModes"
+            class="jcn-scan-modes"
+          >
+
+            <legend>
+              Camera framing
+            </legend>
+
+            <label>
+
+              <input
+                id="bodyFitModeUpper"
+                type="radio"
+                name="bodyFitScanMode"
+                value="upper"
+                checked
+              >
+
+              <span>
+                Head to hip
+
+                <small>
+                  Recommended for upper-body garments
+                </small>
+              </span>
+
+            </label>
+
+            <label>
+
+              <input
+                id="bodyFitModeFull"
+                type="radio"
+                name="bodyFitScanMode"
+                value="full"
+              >
+
+              <span>
+                Full body
+
+                <small>
+                  Optional head-to-feet capture
+                </small>
+              </span>
+
+            </label>
+
+          </fieldset>
+
+          <!-- SCAN PROGRESS -->
+
+          <ol
+            class="jcn-scan-steps"
+            aria-label="Scan progress"
+          >
+
+            <li
+              id="bodyFitFrontStep"
+              aria-current="step"
+            >
+              Front view
+            </li>
+
+            <li id="bodyFitSideStep">
+              Side view
+            </li>
+
+          </ol>
+
+          <p
+            id="bodyFitPrivacy"
+            class="muted"
+          >
+            Select Start scan and allow camera access
+            to begin. Video stays in this tab.
+            Audio is off.
+          </p>
+
+          <p id="bodyFitPosition">
+            Set the camera upright and level.
+            Face it in even light and frame the top
+            of your head through your hips.
+          </p>
+
+          <p
+            id="bodyFitScanStatus"
+            class="jcn-scan-status"
+            role="status"
+            aria-live="polite"
+          >
+            BodyFit captures after a three-second hold,
+            once your pose is stable.
+          </p>
+
+          <!-- CAMERA CONTROLS -->
+
+          <div class="jcn-scan-actions">
+
+            <button
+              type="button"
+              id="bodyFitStart"
+              class="manual-save"
+            >
+              Start scan
+            </button>
+
+            <button
+              type="button"
+              id="bodyFitCancel"
+              class="secondary-btn"
+              hidden
+            >
+              Stop camera
+            </button>
+
+            <button
+              type="button"
+              id="bodyFitRetakeFront"
+              class="secondary-btn"
+              hidden
+            >
+              Retake front
+            </button>
+
+            <button
+              type="button"
+              id="bodyFitRetakeSide"
+              class="secondary-btn"
+              hidden
+            >
+              Retake side
+            </button>
+
+            <button
+              type="button"
+              id="bodyFitManual"
+              class="secondary-btn"
+            >
+              Use manual measurements
+            </button>
+
+          </div>
+
+        </div>
+
+        <!-- CAMERA RESULTS -->
+
+        <section
+          id="bodyFitResults"
+          class="jcn-scan-results"
+          aria-labelledby="bodyFitResultsTitle"
+          hidden
+        >
+
+          <h3 id="bodyFitResultsTitle">
+            Review your scan — BodyFit scan completed
+          </h3>
+
+          <p
+            id="bodyFitPairStatus"
+            class="jcn-scan-pair-status"
+          ></p>
+
+          <dl class="jcn-scan-measures">
+
+            <div>
+              <dt>Shoulder landmark span</dt>
+              <dd id="bodyFitShoulderRatio"></dd>
+            </div>
+
+            <div>
+              <dt>Shoulder-to-hip proportion</dt>
+              <dd id="bodyFitTorsoRatio"></dd>
+            </div>
+
+            <div>
+              <dt>Hip landmark span</dt>
+              <dd id="bodyFitHipRatio"></dd>
+            </div>
+
+          </dl>
+
+          <p class="muted">
+            The camera compares projected proportions.
+            For sizing, enter your measured chest circumference
+            or the flat width of a similar garment.
+          </p>
+
+          <button
+            type="button"
+            id="bodyFitAccept"
+            class="manual-save jcn-scan-accept"
+            hidden
+          >
+            Check size recommendation
+          </button>
+
+          <!-- OPTIONAL HEIGHT CALIBRATION -->
+
+          <details id="bodyFitScale" hidden>
+
+            <summary>
+              Estimate lengths with your height
+            </summary>
+
+            <p class="muted">
+              Align the lines with the top of your head
+              and the floor at your heels on the front capture.
+            </p>
+
+            <div class="jcn-scan-calibration">
+
+              <div class="jcn-scan-reference">
+
+                <canvas
+                  id="bodyFitStill"
+                  width="1"
+                  height="1"
+                  aria-label="Front capture with height reference lines"
+                ></canvas>
+
+                <span
+                  id="bodyFitCrownLine"
+                  aria-hidden="true"
+                >
+                  Crown
+                </span>
+
+                <span
+                  id="bodyFitSoleLine"
+                  aria-hidden="true"
+                >
+                  Soles
+                </span>
+
+              </div>
+
+              <form id="bodyFitScaleForm">
+
+                <label>
+                  Known standing height (cm)
+
+                  <input
+                    id="bodyFitHeight"
+                    type="number"
+                    min="90"
+                    max="250"
+                    step="0.1"
+                    inputmode="decimal"
+                    required
+                  >
+                </label>
+
+                <label>
+                  Crown line
+
+                  <input
+                    id="bodyFitCrown"
+                    type="range"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    value="50"
+                  >
+                </label>
+
+                <label>
+                  Sole line
+
+                  <input
+                    id="bodyFitSole"
+                    type="range"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    value="930"
+                  >
+                </label>
+
+                <label class="jcn-scan-confirm">
+
+                  <input
+                    id="bodyFitScaleConfirm"
+                    type="checkbox"
+                  >
+
+                  I checked both lines and stood upright
+                  on level ground with the camera level.
+
+                </label>
+
+                <button
+                  type="submit"
+                  class="secondary-btn"
+                >
+                  Estimate projected lengths
+                </button>
+
+                <p
+                  id="bodyFitScaleStatus"
+                  role="status"
+                  aria-live="polite"
+                ></p>
+
+              </form>
+
+            </div>
+
+          </details>
+
+        </section>
+
       </div>
-    </form>
+
+    </div>
+
+    <!-- ===================================================
+         MANUAL BODYFIT MEASUREMENTS
+    =================================================== -->
+
+    <div
+      id="manualFitSettings"
+      class="fit-method-panel"
+      hidden
+    >
+
+      <div class="scan-heading">
+
+        <svg aria-hidden="true">
+          <use href="#i-body"/>
+        </svg>
+
+        <h3>Manual measurements</h3>
+
+      </div>
+
+      <p
+        id="bodyFitScanAccepted"
+        class="jcn-scan-accepted"
+        hidden
+      >
+        Scan accepted. Confirm a measurement
+        for a chart-based size recommendation.
+      </p>
+
+      <p class="muted">
+        Measure a similar garment that fits flat
+        from underarm to underarm.
+
+        You can also measure around the fullest
+        part of your chest with a level tape.
+
+        Flat width takes priority when both are entered.
+      </p>
+
+      <form id="manualFitForm">
+
+        <!-- PRIMARY MEASUREMENTS -->
+
+        <div class="manual-fields">
+
+          <label>
+            Flat garment width (cm)
+
+            <input
+              id="fitShirtWidth"
+              type="number"
+              inputmode="decimal"
+              min="20"
+              max="110"
+              step="0.1"
+              placeholder="e.g. 55.9"
+            >
+          </label>
+
+          <label>
+            Chest circumference (cm)
+
+            <input
+              id="fitChest"
+              type="number"
+              inputmode="decimal"
+              min="50"
+              max="180"
+              step="0.1"
+              placeholder="e.g. 96"
+            >
+          </label>
+
+        </div>
+
+        <!-- FIT PREFERENCE -->
+
+        <label class="fit-preference">
+
+          Fit preference for chest estimates
+
+          <select id="fitPreference">
+            <option>Regular</option>
+            <option>Slim</option>
+            <option>Relaxed</option>
+          </select>
+
+        </label>
+
+        <!-- OPTIONAL GARMENT LENGTH -->
+
+        <details class="jcn-bodyfit-measurements">
+
+          <summary>
+            Compare garment length (optional)
+          </summary>
+
+          <label class="fit-preference">
+            Minimum flat garment length (cm)
+
+            <input
+              id="fitGarmentLength"
+              type="number"
+              inputmode="decimal"
+              min="0.1"
+              step="0.1"
+              aria-describedby="fitGarmentLengthHint"
+            >
+          </label>
+
+          <p
+            id="fitGarmentLengthHint"
+            class="muted"
+          >
+            Measure a similar garment from shoulder
+            to hem and enter the shortest length
+            that fits you.
+          </p>
+
+        </details>
+
+        <!-- ADDITIONAL BODY MEASUREMENTS -->
+
+        <details class="jcn-bodyfit-measurements">
+
+          <summary>
+            Other measurements for your fit notes
+          </summary>
+
+          <div class="manual-fields">
+
+            <label>
+              Height (cm)
+
+              <input
+                id="fitHeight"
+                type="number"
+                inputmode="decimal"
+                min="90"
+                max="250"
+                step="0.1"
+                placeholder="e.g. 170"
+              >
+            </label>
+
+            <label>
+              Waist (cm)
+
+              <input
+                id="fitWaist"
+                type="number"
+                inputmode="decimal"
+                min="40"
+                max="200"
+                step="0.1"
+                placeholder="e.g. 82"
+              >
+            </label>
+
+            <label>
+              Hip (cm)
+
+              <input
+                id="fitHip"
+                type="number"
+                inputmode="decimal"
+                min="50"
+                max="200"
+                step="0.1"
+                placeholder="e.g. 98"
+              >
+            </label>
+
+            <label>
+              Shoulder (cm)
+
+              <input
+                id="fitShoulder"
+                type="number"
+                inputmode="decimal"
+                min="25"
+                max="80"
+                step="0.1"
+                placeholder="e.g. 45"
+              >
+            </label>
+
+          </div>
+
+        </details>
+
+        <!-- ESTIMATE SIZE -->
+
+        <button
+          type="submit"
+          class="manual-save"
+        >
+          Estimate size
+        </button>
+
+        <!-- SIZE RECOMMENDATION -->
+
+        <section
+          id="bodyFitRecommendation"
+          class="jcn-fit-recommendation"
+          aria-label="Size recommendation"
+          hidden
+        >
+
+          <div role="status">
+
+            <h3
+              id="bodyFitRecommendedSize"
+              hidden
+            ></h3>
+
+            <p
+              id="manualStatus"
+              class="manual-status"
+            ></p>
+
+            <p
+              id="manualFitConfidence"
+              class="muted"
+              hidden
+            ></p>
+
+          </div>
+
+          <button
+            type="button"
+            class="secondary-btn"
+            id="applyBodyFit"
+            hidden
+          >
+            Use estimated size in picker
+          </button>
+
+          <p
+            id="bodyFitApplyHint"
+            class="muted"
+            hidden
+          >
+            Applies to the size picker and preview.
+            Add variants in the Garment step.
+          </p>
+
+          <p
+            id="bodyFitStockStatus"
+            role="status"
+            class="jcn-fit-stock"
+          ></p>
+
+        </section>
+
+        <button
+          type="button"
+          id="bodyFitChooseSize"
+          class="secondary-btn jcn-fit-manual-choice"
+        >
+          Choose size manually
+        </button>
+
+      </form>
+
+    </div>
+
   </dialog>
+
+  <!-- =====================================================
+       13. TOAST NOTIFICATIONS
+  ===================================================== -->
+
+  <div
+    class="toast"
+    id="toast"
+    role="status"
+    aria-live="polite"
+  ></div>
+
+  <!-- =====================================================
+       14. GENERAL INFORMATION DIALOG
+  ===================================================== -->
+
+  <dialog id="demoDialog">
+
+    <div class="dialog-eyebrow">
+      JCN PERSONAL FIT STUDIO · PHASE 1.3 REFINED
+    </div>
+
+    <h2 id="dialogTitle">
+      UI Shell Preview
+    </h2>
+
+    <p id="dialogText">
+      This action will be connected in a later phase.
+    </p>
+
+    <form method="dialog">
+      <button class="primary-btn">
+        OK
+      </button>
+    </form>
+
+  </dialog>
+
+  <!-- =====================================================
+       15. MY DESIGNS DIALOG
+  ===================================================== -->
+
+  <dialog
+    id="jcnDesignsDialog"
+    class="jcn-draft-dialog"
+    aria-labelledby="jcnDesignsTitle"
+  >
+
+    <div class="jcn-draft-heading">
+
+      <h2 id="jcnDesignsTitle">
+        My Designs
+      </h2>
+
+      <form method="dialog">
+        <button class="secondary-btn">
+          Close
+        </button>
+      </form>
+
+    </div>
+
+    <p>
+      Designs are stored in this browser.
+    </p>
+
+    <div class="jcn-draft-actions">
+
+      <button
+        type="button"
+        class="secondary-btn"
+        id="jcnRecoverDraft"
+        disabled
+      >
+        Recover Last Session
+      </button>
+
+      <button
+        type="button"
+        class="secondary-btn"
+        id="jcnNewDraft"
+      >
+        New Design
+      </button>
+
+      <button
+        type="button"
+        class="secondary-btn"
+        id="jcnImportDraft"
+        hidden
+      >
+        Import Older Draft
+      </button>
+
+    </div>
+
+    <p
+      id="jcnDesignsFeedback"
+      role="status"
+    ></p>
+
+    <div id="jcnDesignsList"></div>
+
+  </dialog>
+
+  <!-- =====================================================
+       16. SAVE DRAFT NAME DIALOG
+  ===================================================== -->
+
+  <dialog
+    id="jcnDraftNameDialog"
+    class="jcn-draft-dialog"
+    aria-labelledby="jcnDraftNameTitle"
+  >
+
+    <h2 id="jcnDraftNameTitle">
+      Name
+    </h2>
+
+    <form method="dialog">
+
+      <label for="jcnDraftName">
+        Name
+      </label>
+
+      <input
+        id="jcnDraftName"
+        maxlength="80"
+        required
+        autofocus
+      >
+
+      <div class="jcn-draft-actions">
+
+        <button
+          class="secondary-btn"
+          value="cancel"
+          formnovalidate
+        >
+          Cancel
+        </button>
+
+        <button
+          class="primary-btn"
+          value="save"
+        >
+          Save
+        </button>
+
+      </div>
+
+    </form>
+
+  </dialog>
+
 </body>
 </html>

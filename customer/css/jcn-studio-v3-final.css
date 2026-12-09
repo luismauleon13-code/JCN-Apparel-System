@@ -1,0 +1,1984 @@
+
+/* ==========================================================
+   JCN APPAREL PRINTING SERVICES
+   PERSONAL FIT STUDIO 3.0 — FINAL UI STYLES
+
+   PURPOSE:
+   - Premium black and gold interface
+   - Organized garment selection
+   - Spacious 2D / 3D customization workspace
+   - User-friendly design tools
+   - Clear designer review interface
+   - Organized Your Creation panel
+   - Responsive desktop and mobile layout
+
+   Load AFTER the six existing Studio CSS files.
+   No JavaScript functions are modified.
+========================================================== */
+
+
+/* ==========================================================
+   01. DESIGN TOKENS
+========================================================== */
+
+:root {
+  --jcn-final-bg: #0c0d0f;
+  --jcn-final-surface: #15171b;
+  --jcn-final-surface-2: #1c1e23;
+  --jcn-final-surface-3: #252830;
+
+  --jcn-final-gold: #e9bd56;
+  --jcn-final-gold-light: #f7d987;
+  --jcn-final-gold-dark: #b88a30;
+
+  --jcn-final-text: #f5f5f5;
+  --jcn-final-muted: #aeb0b8;
+
+  --jcn-final-border: rgba(233, 189, 86, 0.20);
+  --jcn-final-divider: rgba(255, 255, 255, 0.09);
+
+  --jcn-final-success: #69ce9e;
+  --jcn-final-warning: #f0bb61;
+  --jcn-final-danger: #f28a8a;
+
+  --jcn-final-radius: 16px;
+  --jcn-final-radius-sm: 10px;
+
+  --jcn-final-shadow:
+    0 12px 35px rgba(0, 0, 0, 0.22);
+
+  --jcn-final-transition: 180ms ease;
+}
+
+
+/* ==========================================================
+   02. BASE AND ACCESSIBILITY
+========================================================== */
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--jcn-final-bg);
+  color: var(--jcn-final-text);
+  font-family:
+    "Segoe UI",
+    Inter,
+    Arial,
+    sans-serif;
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  transition:
+    background var(--jcn-final-transition),
+    border-color var(--jcn-final-transition),
+    color var(--jcn-final-transition),
+    transform var(--jcn-final-transition);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--jcn-final-gold);
+  outline-offset: 3px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+:where(
+  .workspace,
+  .editor,
+  .center-panel,
+  .order-panel,
+  .design-stage,
+  .design-dock
+) {
+  min-width: 0;
+}
+
+:where(
+  .editor,
+  .order-panel,
+  .design-dock,
+  .jcn-draft-dialog
+) {
+  scrollbar-width: thin;
+  scrollbar-color: #665431 transparent;
+}
+
+
+/* ==========================================================
+   03. APPLICATION SHELL
+========================================================== */
+
+.app-shell {
+  min-width: 0;
+  background: var(--jcn-final-bg);
+}
+
+.site-header {
+  background: rgba(17, 18, 21, 0.97);
+  border-bottom: 1px solid var(--jcn-final-border);
+  backdrop-filter: blur(14px);
+}
+
+.header-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header-identity strong {
+  color: #ffffff;
+  font-weight: 750;
+}
+
+.header-identity small {
+  color: var(--jcn-final-muted);
+}
+
+.mini-jcn {
+  border-radius: 12px;
+  border: 1px solid var(--jcn-final-gold-dark);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.header-actions .outline-button {
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--jcn-final-border);
+  background: var(--jcn-final-surface-2);
+  color: var(--jcn-final-text);
+  padding: 9px 14px;
+  font-weight: 650;
+}
+
+.header-actions .outline-button:hover:not(:disabled) {
+  border-color: var(--jcn-final-gold);
+  color: var(--jcn-final-gold-light);
+}
+
+#jcnDraftStatus {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.jcn-draft-notice {
+  margin: 10px 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 12px;
+  background: var(--jcn-final-surface-2);
+}
+
+
+/* ==========================================================
+   04. CUSTOMER SIDEBAR
+========================================================== */
+
+.app-nav {
+  background: #101114;
+  border-right: 1px solid var(--jcn-final-border);
+}
+
+.brand-block {
+  border-bottom: 1px solid var(--jcn-final-divider);
+}
+
+.brand-round {
+  background: var(--jcn-final-gold);
+  color: #16120a;
+}
+
+.nav-menu a,
+.logout-button {
+  border-radius: 10px;
+}
+
+.nav-menu a:hover,
+.logout-button:hover {
+  background: rgba(233, 189, 86, 0.10);
+  color: var(--jcn-final-gold-light);
+}
+
+.nav-menu a.active {
+  background: rgba(233, 189, 86, 0.15);
+  color: var(--jcn-final-gold-light);
+}
+
+.nav-toggle {
+  color: var(--jcn-final-gold);
+}
+
+
+/* ==========================================================
+   05. MAIN WORKSPACE LAYOUT
+========================================================== */
+
+.workspace {
+  width: 100%;
+  max-width: 1920px;
+  margin-inline: auto;
+  padding: 18px;
+  display: grid;
+  grid-template-columns:
+    minmax(245px, 280px)
+    minmax(0, 1fr)
+    minmax(260px, 300px);
+  align-items: start;
+  gap: 16px;
+}
+
+.workspace > * {
+  min-width: 0;
+}
+
+.editor.card,
+.order-panel.card {
+  background: var(--jcn-final-surface);
+  border: 1px solid var(--jcn-final-border);
+  border-radius: var(--jcn-final-radius);
+  box-shadow: var(--jcn-final-shadow);
+}
+
+.editor {
+  padding: 20px 16px;
+}
+
+.center-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.order-panel {
+  padding: 20px 16px;
+}
+
+.editor,
+.order-panel {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+
+/* ==========================================================
+   06. LEFT PANEL HEADING AND STEP NAVIGATION
+========================================================== */
+
+.editor > .eyebrow,
+#creationTitle {
+  color: var(--jcn-final-gold);
+  letter-spacing: 1.5px;
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+
+.editor > h1 {
+  margin: 10px 0;
+  font-size: clamp(23px, 2.2vw, 32px);
+  line-height: 1.12;
+  letter-spacing: -0.7px;
+  color: #ffffff;
+}
+
+.editor > h1 em {
+  color: var(--jcn-final-gold-light);
+  font-style: normal;
+}
+
+.editor-intro {
+  color: var(--jcn-final-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 20px 0;
+}
+
+.step-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 13px;
+  border: 1px solid var(--jcn-final-divider);
+  border-radius: 12px;
+  background: var(--jcn-final-surface-2);
+  color: var(--jcn-final-text);
+  text-align: left;
+}
+
+.step-card:hover {
+  background: rgba(233, 189, 86, 0.08);
+  border-color: var(--jcn-final-border);
+}
+
+.step-card[aria-current="step"],
+.step-card.active {
+  background: rgba(233, 189, 86, 0.13);
+  border-color: var(--jcn-final-gold);
+  color: var(--jcn-final-gold-light);
+}
+
+.step-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #303037;
+  color: var(--jcn-final-gold-light);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.step-card[aria-current="step"] .step-icon {
+  background: var(--jcn-final-gold);
+  color: #17130b;
+}
+
+.step-copy {
+  min-width: 0;
+}
+
+.step-copy b {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+
+/* ==========================================================
+   07. GARMENT SELECTION
+========================================================== */
+
+.step-content {
+  min-width: 0;
+  color: var(--jcn-final-text);
+}
+
+.section-title-row h2,
+.jcn-review-heading h2 {
+  font-size: 19px;
+  line-height: 1.35;
+  color: #ffffff;
+  margin: 0 0 10px;
+}
+
+.catalog-section-kicker {
+  margin: 12px 0 8px;
+  color: var(--jcn-final-gold);
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  font-weight: 800;
+}
+
+.step-content .muted,
+.catalog-help {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.category-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 15px 0 12px;
+}
+
+.category-filter button {
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--jcn-final-divider);
+  border-radius: 9px;
+  background: var(--jcn-final-surface-2);
+  color: #e5e5e5;
+  font-size: 12px;
+}
+
+.category-filter button:hover,
+.category-filter button.active,
+.category-filter button[aria-pressed="true"] {
+  border-color: var(--jcn-final-gold);
+  background: rgba(233, 189, 86, 0.15);
+  color: var(--jcn-final-gold-light);
+}
+
+.catalog-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+
+#categoryResultCount {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+}
+
+#catalogSearch {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--jcn-final-border);
+  background: var(--jcn-final-surface-2);
+  color: #ffffff;
+}
+
+#catalogSearch::placeholder {
+  color: #8b8e96;
+}
+
+.demo-product-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  max-height: min(430px, 48vh);
+  overflow-y: auto;
+  padding: 3px;
+}
+
+.demo-product-list > * {
+  min-width: 0;
+  border-radius: 12px;
+}
+
+.demo-product-list img {
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.catalog-empty {
+  padding: 18px;
+  border: 1px dashed var(--jcn-final-border);
+  border-radius: 12px;
+  color: var(--jcn-final-muted);
+  text-align: center;
+}
+
+.selected-apparel-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 16px 0 12px;
+  padding: 12px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 12px;
+  background: var(--jcn-final-surface-2);
+}
+
+.selected-apparel-label b {
+  color: var(--jcn-final-gold);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+#selectedProductName {
+  font-size: 13px;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+.form-pair,
+.property-pair,
+.manual-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form-pair label,
+.property-pair label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #e6e6e6;
+  font-size: 12px;
+}
+
+.form-pair select,
+.property-pair select {
+  width: 100%;
+  min-width: 0;
+  min-height: 41px;
+  padding: 8px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 10px;
+  background: var(--jcn-final-surface-2);
+  color: #ffffff;
+}
+
+.stock-note,
+#jcnStockHint {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(233, 189, 86, 0.07);
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.jcn-bodyfit-entry {
+  font-size: 12px;
+  color: var(--jcn-final-muted);
+}
+
+#openBodyFit {
+  color: var(--jcn-final-gold-light);
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+
+/* ==========================================================
+   08. PRIMARY AND SECONDARY ACTIONS
+========================================================== */
+
+.step-next-btn,
+.primary-btn,
+.manual-save {
+  min-height: 44px;
+  border: 1px solid var(--jcn-final-gold);
+  border-radius: 11px;
+  background: linear-gradient(
+    135deg,
+    var(--jcn-final-gold-light),
+    var(--jcn-final-gold)
+  );
+  color: #17130b;
+  font-weight: 800;
+  text-align: center;
+}
+
+.step-next-btn:hover:not(:disabled),
+.primary-btn:hover:not(:disabled),
+.manual-save:hover:not(:disabled) {
+  background: #ffdf92;
+  transform: translateY(-1px);
+}
+
+.step-next-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 16px;
+}
+
+.secondary-btn {
+  min-height: 40px;
+  padding: 9px 13px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 10px;
+  background: var(--jcn-final-surface-2);
+  color: var(--jcn-final-text);
+}
+
+.secondary-btn:hover:not(:disabled) {
+  border-color: var(--jcn-final-gold);
+  color: var(--jcn-final-gold-light);
+}
+
+.step-next-btn:disabled,
+.primary-btn:disabled {
+  background: #34363b;
+  border-color: #494a50;
+  color: #a7a7ad;
+  transform: none;
+}
+
+
+/* ==========================================================
+   09. CENTRAL DESIGN STAGE
+========================================================== */
+
+.design-stage {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 18px;
+  background: var(--jcn-final-surface);
+  box-shadow: var(--jcn-final-shadow);
+  overflow: hidden;
+}
+
+.jcn-design-controls {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  border-bottom: 1px solid var(--jcn-final-divider);
+  background: #18191e;
+}
+
+.jcn-review-preview-title {
+  width: 100%;
+  margin: 0 0 4px;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.jcn-review-sides,
+.jcn-preview-mode,
+.placement-options,
+.view-tabs,
+.jcn-v3-history {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.jcn-design-controls button {
+  min-height: 35px;
+  padding: 7px 10px;
+  border: 1px solid var(--jcn-final-divider);
+  border-radius: 9px;
+  background: #25262c;
+  color: #e3e3e6;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.jcn-design-controls button:hover:not(:disabled) {
+  color: var(--jcn-final-gold-light);
+  border-color: var(--jcn-final-gold-dark);
+}
+
+.jcn-design-controls button[aria-pressed="true"],
+.jcn-design-controls button.active {
+  background: rgba(233, 189, 86, 0.17);
+  border-color: var(--jcn-final-gold);
+  color: var(--jcn-final-gold-light);
+}
+
+.jcn-review-sides button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jcn-review-sides small {
+  font-size: 10px;
+  color: var(--jcn-final-muted);
+}
+
+.jcn-split-balance {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+}
+
+.jcn-split-balance input {
+  accent-color: var(--jcn-final-gold);
+}
+
+.jcn-v3-history {
+  margin-left: auto;
+}
+
+.jcn-v3-history button {
+  min-width: 38px;
+  font-size: 19px;
+}
+
+
+/* ==========================================================
+   10. DESIGN SURFACE AND CANVAS
+========================================================== */
+
+.jcn-design-surface {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+
+.jcn-design-canvas {
+  min-width: 0;
+  overflow: hidden;
+  background: #202229;
+}
+
+.design-visual,
+.avatar-stage-art {
+  position: relative;
+  min-width: 0;
+}
+
+#jcnGLBViewer {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+#jcnGLBViewer canvas {
+  max-width: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#jcnShirtPhoto {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.jcn-v3-preview-title {
+  color: var(--jcn-final-gold-light);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.preview-demo {
+  color: #92959d;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.live-garment-note {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.jcn-model-fallback {
+  padding: 20px;
+  border-radius: 14px;
+  background: #202127;
+  text-align: center;
+  color: var(--jcn-final-text);
+}
+
+.view-thumbnails {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+}
+
+.view-thumbnails .thumb {
+  border-radius: 10px;
+  border: 1px solid var(--jcn-final-border);
+  background: #272930;
+  color: #eeeeee;
+}
+
+.view-thumbnails .thumb.active {
+  border-color: var(--jcn-final-gold);
+}
+
+.view-thumbnails img {
+  max-width: 100%;
+  object-fit: contain;
+}
+
+
+/* ==========================================================
+   11. DESIGN TOOLS RAIL
+========================================================== */
+
+.jcn-design-rail {
+  z-index: 8;
+  border-color: var(--jcn-final-border);
+  background: #17191d;
+}
+
+.jcn-design-rail button {
+  border-radius: 10px;
+  color: var(--jcn-final-muted);
+}
+
+.jcn-design-rail button:hover,
+.jcn-design-rail button[aria-expanded="true"] {
+  background: rgba(233, 189, 86, 0.12);
+  color: var(--jcn-final-gold-light);
+}
+
+.jcn-design-rail button svg {
+  color: currentColor;
+}
+
+
+/* ==========================================================
+   12. DESIGN DOCK
+========================================================== */
+
+.design-dock {
+  z-index: 11;
+  color: var(--jcn-final-text);
+  background: #1a1c21;
+  border-color: var(--jcn-final-border);
+}
+
+.dock-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--jcn-final-divider);
+}
+
+.dock-header h2 {
+  color: var(--jcn-final-gold-light);
+  font-size: 16px;
+}
+
+.dock-header small {
+  color: var(--jcn-final-muted);
+}
+
+.dock-close {
+  border-radius: 9px;
+  border: 1px solid var(--jcn-final-border);
+  background: #272930;
+  color: #ffffff;
+}
+
+.dock-scroll {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.design-accordion {
+  border-bottom: 1px solid var(--jcn-final-divider);
+}
+
+.design-accordion h3 {
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.detail-inner {
+  min-width: 0;
+  color: var(--jcn-final-muted);
+}
+
+.detail-inner label {
+  font-size: 12px;
+  color: #e9e9eb;
+}
+
+.detail-inner input,
+.detail-inner select,
+.detail-inner textarea {
+  max-width: 100%;
+  border-radius: 9px;
+  border: 1px solid var(--jcn-final-border);
+  background: #24262c;
+  color: #ffffff;
+}
+
+.detail-inner input[type="color"] {
+  min-height: 38px;
+  padding: 4px;
+}
+
+.detail-inner input[type="range"] {
+  accent-color: var(--jcn-final-gold);
+}
+
+.inline-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inline-add textarea {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.inline-add button,
+.layer-buttons button {
+  min-height: 36px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 9px;
+  background: #2b2c33;
+  color: var(--jcn-final-text);
+  padding: 8px 11px;
+}
+
+.inline-add button:hover,
+.layer-buttons button:hover {
+  border-color: var(--jcn-final-gold);
+  color: var(--jcn-final-gold-light);
+}
+
+.layer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.layer-total {
+  color: var(--jcn-final-gold);
+}
+
+
+/* ==========================================================
+   13. SELECTED ELEMENT INSPECTOR
+========================================================== */
+
+#designInspector {
+  border-top: 1px solid var(--jcn-final-border);
+  background: #202126;
+}
+
+.dock-inspector-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dock-inspector-title strong {
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.dock-inspector-title small {
+  color: var(--jcn-final-muted);
+  font-size: 11px;
+}
+
+.jcn-inspector-toggle {
+  padding: 8px 10px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 9px;
+  background: #2a2b31;
+  color: var(--jcn-final-gold-light);
+}
+
+#elementProperties {
+  min-width: 0;
+}
+
+#elementProperties label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+  color: #dddddf;
+  font-size: 12px;
+}
+
+#elementProperties input[type="range"] {
+  width: 100%;
+  accent-color: var(--jcn-final-gold);
+}
+
+.property-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: #ffffff;
+}
+
+.selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selection-actions button {
+  min-height: 37px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 9px;
+  padding: 8px 11px;
+  background: #303139;
+  color: #ffffff;
+}
+
+.selection-actions button:hover {
+  border-color: var(--jcn-final-gold);
+}
+
+#deleteSelectedNow {
+  border-color: rgba(242, 138, 138, 0.35);
+  color: #ffc3c3;
+}
+
+#deleteSelectedNow:hover {
+  border-color: var(--jcn-final-danger);
+  background: rgba(242, 138, 138, 0.10);
+}
+
+
+/* ==========================================================
+   14. 2D EDITOR SURFACE
+========================================================== */
+
+.jcn-editor-panel {
+  min-width: 0;
+}
+
+.jcn-editor-header h3 {
+  color: #ffffff;
+  font-size: 14px;
+}
+
+.jcn-editor-workarea {
+  min-width: 0;
+}
+
+.jcn-editor-reference {
+  min-width: 0;
+}
+
+.shirt-print-region {
+  position: relative;
+  touch-action: none;
+}
+
+#jcn2DTransformHandles button,
+#jcnTransformHandles button {
+  border: 1px solid var(--jcn-final-gold);
+  border-radius: 8px;
+  background: #262015;
+  color: var(--jcn-final-gold-light);
+}
+
+.jcn-editor-surface-note {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+}
+
+
+/* ==========================================================
+   15. DTF PRINT PANEL
+========================================================== */
+
+.jcn-dtf-panel {
+  border-bottom: 1px solid var(--jcn-final-divider);
+  background: #1b1d22;
+  padding: 14px;
+}
+
+.jcn-dtf-panel label {
+  color: #ffffff;
+}
+
+#jcnDtfType {
+  min-height: 40px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 9px;
+  background: #282a31;
+  color: #ffffff;
+}
+
+.jcn-dtf-readout {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+}
+
+
+/* ==========================================================
+   16. DESIGN FOOTER
+========================================================== */
+
+.jcn-design-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--jcn-final-divider);
+  background: #191a1f;
+}
+
+.jcn-preview-caption {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+}
+
+.jcn-model-state {
+  overflow-wrap: anywhere;
+}
+
+#jcnArtworkSelection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#jcnArtworkSelection button,
+.view-tools button {
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 9px;
+  background: #292a31;
+  color: var(--jcn-final-text);
+}
+
+#jcnArtworkSelection button:hover,
+.view-tools button:hover {
+  border-color: var(--jcn-final-gold);
+  color: var(--jcn-final-gold-light);
+}
+
+.view-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.view-tools button {
+  min-width: 44px;
+}
+
+.jcn-design-footer #nextToReview {
+  flex: 1 1 190px;
+  max-width: 250px;
+}
+
+.bottom-guidance {
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 12px;
+  background: var(--jcn-final-surface);
+  color: var(--jcn-final-muted);
+  padding: 13px 16px;
+}
+
+.bottom-guidance b {
+  color: var(--jcn-final-gold-light);
+}
+
+
+/* ==========================================================
+   17. GRAPHIC DESIGNER REVIEW
+========================================================== */
+
+#reviewPanel {
+  min-width: 0;
+}
+
+.jcn-review-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.jcn-review-heading .eyebrow {
+  color: var(--jcn-final-gold);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.jcn-review-heading h2 {
+  margin: 0;
+}
+
+.jcn-review-heading .muted {
+  margin: 0;
+}
+
+#jcnStudioReviewMount {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 14px 0;
+}
+
+/* The existing review JS creates a section of buttons. */
+#jcnStudioReviewMount > section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+}
+
+#jcnStudioReviewMount button {
+  width: 100%;
+  min-height: 43px;
+  padding: 10px 13px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 10px;
+  background: #282a30;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: normal;
+}
+
+#jcnStudioReviewMount button:first-child {
+  border-color: var(--jcn-final-gold);
+  background: var(--jcn-final-gold);
+  color: #17130b;
+}
+
+#jcnStudioReviewMount button:not(:disabled):hover {
+  border-color: var(--jcn-final-gold-light);
+}
+
+#jcnStudioReviewMount button:disabled {
+  background: #33343a;
+  border-color: #48494d;
+  color: #a8a8ac;
+}
+
+#jcnStudioReviewMount p {
+  margin: 0;
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+#jcnStudioReviewMount [role="status"] {
+  padding: 12px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 10px;
+  background: #202229;
+  color: #f2ddae;
+}
+
+.jcn-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.jcn-review-actions button {
+  flex: 1 1 105px;
+}
+
+
+/* ==========================================================
+   18. YOUR CREATION SUMMARY
+========================================================== */
+
+#creationTitle {
+  margin: 0 0 15px;
+  font-size: 12px;
+}
+
+.summary-product {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 12px;
+  background: var(--jcn-final-surface-2);
+}
+
+.summary-product > img {
+  flex: 0 0 65px;
+  width: 65px;
+  height: 76px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #303139;
+}
+
+.summary-product > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+#summaryProduct {
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.summary-product span {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+}
+
+.summary-product span b {
+  color: #ffffff;
+}
+
+.base-price {
+  color: var(--jcn-final-gold-light);
+  font-size: 13px;
+}
+
+.summary-section {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--jcn-final-divider);
+}
+
+.summary-section h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.summary-section p {
+  margin: 6px 0;
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.jcn-print-specification details {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+}
+
+.jcn-print-specification summary {
+  cursor: pointer;
+  color: var(--jcn-final-gold-light);
+}
+
+.jcn-v2-right-variants {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.qty-row,
+.detail-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qty-row {
+  margin: 12px 0;
+}
+
+.qty-row > span,
+.detail-price-row span {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+}
+
+.qty-row strong,
+.detail-price-row strong {
+  color: #ffffff;
+  font-size: 12px;
+}
+
+.qty-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 9px;
+  background: #24262c;
+  padding: 3px;
+}
+
+.qty-stepper button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: #303139;
+  color: var(--jcn-final-gold-light);
+}
+
+.qty-stepper input {
+  width: 45px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  text-align: center;
+  font-size: 12px;
+}
+
+.detail-price-row {
+  margin: 9px 0;
+}
+
+.grand-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.grand-total strong {
+  color: #ffffff;
+}
+
+.grand-total b {
+  color: var(--jcn-final-gold-light);
+  font-size: 18px;
+}
+
+.totals small {
+  display: block;
+  color: var(--jcn-final-muted);
+  line-height: 1.55;
+}
+
+.summary-actions {
+  margin-top: 16px;
+}
+
+.summary-actions .primary-btn {
+  width: 100%;
+  padding: 11px;
+}
+
+#jcnCartUnavailable {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--jcn-final-muted);
+}
+
+
+/* ==========================================================
+   19. BODYFIT MODAL
+========================================================== */
+
+.jcn-bodyfit-dialog {
+  color: var(--jcn-final-text);
+  background: #17191d;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 18px;
+  box-shadow: 0 25px 85px rgba(0, 0, 0, 0.65);
+}
+
+.jcn-bodyfit-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(5px);
+}
+
+.jcn-bodyfit-dialog .section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jcn-bodyfit-dialog h2,
+.jcn-bodyfit-dialog h3 {
+  color: #ffffff;
+}
+
+.fit-method {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.fit-method button {
+  min-height: 40px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 10px;
+  background: #25272e;
+  color: #ffffff;
+  padding: 8px 13px;
+}
+
+.fit-method button:hover,
+.fit-method button[aria-pressed="true"],
+.fit-method button.active {
+  border-color: var(--jcn-final-gold);
+  color: var(--jcn-final-gold-light);
+}
+
+.jcn-scan-frame {
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #090a0c;
+}
+
+#bodyFitVideo {
+  max-width: 100%;
+}
+
+.jcn-scan-instructions,
+.jcn-scan-results {
+  color: var(--jcn-final-text);
+}
+
+.jcn-scan-status,
+#bodyFitPosition,
+#bodyFitPrivacy {
+  color: var(--jcn-final-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.jcn-scan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.jcn-scan-actions button {
+  flex: 1 1 130px;
+}
+
+.manual-fields label,
+.fit-preference {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+  color: #e6e6e6;
+}
+
+.manual-fields input,
+.fit-preference input,
+.fit-preference select {
+  width: 100%;
+  min-height: 41px;
+  padding: 9px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 9px;
+  background: #272930;
+  color: #ffffff;
+}
+
+.jcn-bodyfit-measurements {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--jcn-final-divider);
+}
+
+.jcn-bodyfit-measurements summary {
+  color: var(--jcn-final-gold-light);
+  cursor: pointer;
+}
+
+.jcn-fit-recommendation {
+  padding: 14px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 12px;
+  background: #202228;
+}
+
+#bodyFitRecommendedSize {
+  color: var(--jcn-final-gold-light);
+}
+
+
+/* ==========================================================
+   20. GENERAL DIALOGS AND DRAFT MANAGER
+========================================================== */
+
+#demoDialog,
+.jcn-draft-dialog {
+  max-width: min(94vw, 650px);
+  color: #ffffff;
+  background: #191b20;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 16px;
+  padding: 22px;
+}
+
+#demoDialog::backdrop,
+.jcn-draft-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.jcn-draft-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jcn-draft-heading h2,
+.jcn-draft-dialog h2 {
+  color: #ffffff;
+}
+
+.jcn-draft-dialog p {
+  color: var(--jcn-final-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.jcn-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 15px 0;
+}
+
+.jcn-draft-dialog input {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px;
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 10px;
+  background: #262830;
+  color: #ffffff;
+}
+
+#jcnDesignsList {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast {
+  border: 1px solid var(--jcn-final-border);
+  border-radius: 11px;
+}
+
+
+/* ==========================================================
+   21. LAPTOP RESPONSIVENESS
+========================================================== */
+
+@media (max-width: 1450px) {
+
+  .workspace {
+    grid-template-columns:
+      minmax(220px, 260px)
+      minmax(0, 1fr)
+      minmax(235px, 275px);
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .editor,
+  .order-panel {
+    padding: 15px 12px;
+  }
+
+  .jcn-design-controls {
+    gap: 7px;
+    padding: 10px;
+  }
+
+  .jcn-design-controls button {
+    font-size: 11px;
+    padding: 7px 9px;
+  }
+}
+
+
+/* ==========================================================
+   22. TABLET RESPONSIVENESS
+========================================================== */
+
+@media (max-width: 1180px) {
+
+  .workspace {
+    grid-template-columns:
+      minmax(220px, 255px)
+      minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .center-panel {
+    min-width: 0;
+  }
+
+  .order-panel {
+    grid-column: 1 / -1;
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-height: none;
+  }
+
+  .steps-list {
+    gap: 7px;
+  }
+
+  .jcn-design-footer #nextToReview {
+    max-width: none;
+  }
+}
+
+
+/* ==========================================================
+   23. MOBILE RESPONSIVENESS
+========================================================== */
+
+@media (max-width: 780px) {
+
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .workspace > * {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .editor,
+  .order-panel {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .editor {
+    padding: 16px 13px;
+  }
+
+  .order-panel {
+    padding: 16px 13px;
+  }
+
+  .editor > h1 {
+    font-size: 25px;
+  }
+
+  .steps-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .step-card {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    padding: 10px 5px;
+    min-height: 75px;
+  }
+
+  .step-copy b {
+    font-size: 11px;
+  }
+
+  .demo-product-list {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+    max-height: none;
+  }
+
+  .center-panel {
+    gap: 10px;
+  }
+
+  .design-stage {
+    border-radius: 14px;
+  }
+
+  .jcn-design-controls {
+    padding: 11px;
+  }
+
+  .jcn-preview-mode,
+  .view-tabs {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: thin;
+  }
+
+  .jcn-preview-mode button,
+  .view-tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .jcn-design-footer {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .jcn-design-footer #nextToReview {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .view-tools {
+    justify-content: center;
+  }
+
+  .view-tools button {
+    min-height: 42px;
+  }
+
+  .jcn-review-actions {
+    flex-direction: column;
+  }
+
+  .jcn-review-actions button {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .jcn-bodyfit-dialog {
+    max-width: 96vw;
+    max-height: 92dvh;
+    padding: 15px;
+  }
+}
+
+
+/* ==========================================================
+   24. SMALL MOBILE SCREENS
+========================================================== */
+
+@media (max-width: 480px) {
+
+  .workspace {
+    padding: 8px;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .header-actions .outline-button {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .editor > h1 {
+    font-size: 22px;
+  }
+
+  .form-pair,
+  .property-pair,
+  .manual-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-product-list {
+    grid-template-columns: 1fr;
+  }
+
+  .jcn-review-preview-title {
+    font-size: 13px;
+  }
+
+  .jcn-design-controls button {
+    min-height: 36px;
+  }
+
+  .jcn-v3-history {
+    margin-left: 0;
+  }
+
+  .summary-product {
+    padding: 11px;
+  }
+
+  .qty-row {
+    align-items: flex-start;
+  }
+
+  .jcn-draft-actions {
+    flex-direction: column;
+  }
+
+  .jcn-draft-actions button {
+    width: 100%;
+  }
+}
+
+
+/* ==========================================================
+   25. REDUCED MOTION
+========================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+  html {
+    scroll-behavior: auto;
+  }
+
+  button {
+    transition: none;
+  }
+
+  .step-next-btn:hover,
+  .primary-btn:hover,
+  .manual-save:hover {
+    transform: none;
+  }
+}
+
+/* ==========================================================
+   END — JCN PERSONAL FIT STUDIO 3.0 FINAL UI
+========================================================== */

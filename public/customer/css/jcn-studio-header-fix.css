@@ -1,0 +1,453 @@
+
+/* =====================================================
+   JCN PERSONAL FIT STUDIO
+   HEADER UI FIX ONLY
+   No changes to 3D viewer or workspace.
+===================================================== */
+
+/* 01. HEADER CONTAINER */
+
+.site-header {
+  display: grid;
+  grid-template-columns:
+    minmax(170px, 1fr)
+    auto
+    minmax(280px, 1fr);
+  align-items: center;
+  gap: 18px;
+
+  width: 100%;
+  min-height: 76px;
+  padding: 12px 24px;
+
+  background: #141414;
+  border-bottom: 1px solid rgba(244, 197, 66, 0.16);
+}
+
+/* 02. BRAND */
+
+.site-header .header-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.site-header .mini-jcn {
+  display: grid;
+  place-items: center;
+
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+
+  border-radius: 12px;
+  border: 1px solid #9b7935;
+
+  background: #272116;
+  color: #f4c542;
+
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.site-header .header-identity > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.site-header .header-identity strong {
+  font-size: 15px;
+  font-weight: 750;
+  color: #ffffff;
+}
+
+.site-header .header-identity small {
+  font-size: 11px;
+  color: #a8a8a8;
+}
+
+/* 03. STEPS NAVIGATION */
+
+.site-header #jcnV3Flow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Preserve JS-generated steps and their active states. */
+
+.site-header #jcnV3Flow button {
+  white-space: nowrap;
+}
+
+/* 04. HEADER ACTIONS */
+
+.site-header .header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  min-width: 0;
+}
+
+.site-header .header-actions .outline-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+
+  min-height: 39px;
+  padding: 9px 13px;
+
+  border: 1px solid #494139;
+  border-radius: 10px;
+
+  background: #222222;
+  color: #ffffff;
+
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.site-header .header-actions .outline-button:hover {
+  border-color: #f4c542;
+  color: #f4c542;
+  background: #29241b;
+}
+
+.site-header #saveDraftButton {
+  border-color: #806321;
+  color: #f4c542;
+}
+
+.site-header #saveDraftButton svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 05. SESSION / DRAFT STATUS */
+
+.site-header #jcnDraftStatus {
+  flex-basis: 100%;
+
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+
+  color: #b8b8b8;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: right;
+
+  overflow-wrap: anywhere;
+}
+
+/* 06. SMALL DESKTOP / LAPTOP */
+
+@media (max-width: 1280px) {
+
+  .site-header {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 18px;
+  }
+
+  .site-header #jcnV3Flow {
+    justify-content: flex-end;
+  }
+
+  .site-header .header-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
+/* 07. TABLET */
+
+@media (max-width: 760px) {
+
+  .site-header {
+    grid-template-columns: 1fr;
+    gap: 13px;
+    padding: 14px;
+  }
+
+  .site-header .header-identity {
+    justify-content: flex-start;
+  }
+
+  .site-header #jcnV3Flow {
+    width: 100%;
+    justify-content: center;
+    overflow-x: auto;
+  }
+
+  .site-header .header-actions {
+    grid-column: auto;
+    justify-content: center;
+  }
+
+  .site-header #jcnDraftStatus {
+    text-align: center;
+  }
+}
+
+/* 08. MOBILE */
+
+@media (max-width: 480px) {
+
+  .site-header {
+    padding: 12px 10px;
+    gap: 10px;
+  }
+
+  .site-header .header-identity strong {
+    font-size: 14px;
+  }
+
+  .site-header .header-actions {
+    gap: 7px;
+  }
+
+  .site-header .header-actions .outline-button {
+    flex: 1 1 auto;
+    font-size: 11px;
+    padding: 9px;
+  }
+
+  .site-header #jcnDraftStatus {
+    font-size: 10px;
+    line-height: 1.5;
+  }
+}
+
+/* 09. ACCESSIBILITY */
+
+.site-header button:focus-visible {
+  outline: 2px solid #f4c542;
+  outline-offset: 3px;
+}
+
+
+/* =====================================================
+   JCN CUSTOMIZATION — SIDEBAR LOGOUT FIX
+   Keeps the logout button aligned in collapsed
+   and expanded sidebar modes.
+===================================================== */
+
+/* Sidebar structure */
+.app-nav {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+/* Navigation takes available space */
+.app-nav .nav-menu {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Logout button */
+.app-nav #studioLogout {
+  position: relative;
+  inset: auto;
+  transform: none;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+
+  width: calc(100% - 16px);
+  min-width: 0;
+  min-height: 46px;
+
+  margin: auto 8px 16px;
+  padding: 11px;
+
+  border: 1px solid rgba(244, 197, 66, 0.55);
+  border-radius: 12px;
+
+  background: #191919;
+  color: #f4c542;
+
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+/* Logout icon */
+.app-nav #studioLogout svg {
+  display: block;
+  flex: 0 0 20px;
+
+  width: 20px;
+  height: 20px;
+
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Hover */
+.app-nav #studioLogout:hover {
+  background: rgba(244, 197, 66, 0.12);
+  border-color: #f4c542;
+  color: #ffe08a;
+}
+
+/* Collapsed sidebar */
+body.nav-collapsed .app-nav:not(:hover):not(:focus-within)
+#studioLogout {
+  justify-content: center;
+  padding: 10px;
+}
+
+/* Hide the label while collapsed */
+body.nav-collapsed .app-nav:not(:hover):not(:focus-within)
+#studioLogout span {
+  display: none;
+}
+
+/* Show text when sidebar expands */
+.app-nav:hover #studioLogout,
+.app-nav:focus-within #studioLogout {
+  justify-content: flex-start;
+}
+
+.app-nav:hover #studioLogout span,
+.app-nav:focus-within #studioLogout span {
+  display: inline;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Keyboard accessibility */
+.app-nav #studioLogout:focus-visible {
+  outline: 2px solid #f4c542;
+  outline-offset: 2px;
+}
+
+/* Small screens */
+@media (max-width: 768px) {
+  .app-nav #studioLogout {
+    min-height: 44px;
+    margin-bottom: 12px;
+  }
+}
+
+
+/* =====================================================
+   JCN REVIEW — HEADER SEND BUTTON
+===================================================== */
+
+.site-header .jcn-review-header-action {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 160px;
+}
+
+.site-header .jcn-review-header-action #draftButton,
+.site-header .jcn-review-header-action .jcn-review-submit {
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.site-header .jcn-review-submit {
+  background: #edc565;
+  color: #19150b;
+  border: 1px solid #edc565;
+}
+
+.site-header .jcn-review-submit:hover:not(:disabled) {
+  background: #ffda82;
+}
+
+.site-header .jcn-review-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* =====================================================
+   REVIEW — ORDER ACTIONS
+===================================================== */
+
+#reviewPanel .jcn-review-order-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+#reviewPanel .jcn-review-order-actions button {
+  width: 100%;
+  min-height: 45px;
+  border-radius: 10px;
+  font-weight: 750;
+}
+
+#reviewPanel .jcn-review-order-actions button:disabled {
+  background: #303035;
+  border: 1px solid #505056;
+  color: #b5b5bc;
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+#reviewPanel .jcn-review-cart:not(:disabled) {
+  background: #edc565;
+  border: 1px solid #edc565;
+  color: #17120b;
+  opacity: 1;
+}
+
+/* Hide the obsolete message in Review only. */
+body[data-jcn-focus-step="review"] #jcnCartUnavailable {
+  display: none;
+}
+
+/* Hide the old disabled checkout button in the
+   garment summary, not the new review checkout. */
+body[data-jcn-focus-step="review"] #reviewButton {
+  display: none;
+}
+
+/* =====================================================
+   RESPONSIVE HEADER
+===================================================== */
+
+@media (max-width: 760px) {
+  .site-header .jcn-review-header-action {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .site-header .jcn-review-header-action button {
+    width: 100%;
+  }
+}
+
+

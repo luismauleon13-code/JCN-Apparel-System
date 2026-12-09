@@ -92,4 +92,3 @@ test('invalid financial amounts are rejected', () => {
     customizedQuantity: 10
   }));
 });
-

@@ -31,7 +31,8 @@ const {
 } = require('../services/jcn-studio-v2-snapshot-validator');
 
 const {
-  makeQuote
+  makeQuote,
+  validateDatabaseProduct
 } = require('../services/jcn-studio-v2-pricing');
 
 const {
@@ -549,6 +550,12 @@ module.exports = function registerStudioWorkflow({
         // REVIEW INPUT VALIDATION
         // ---------------------------------------------
 
+        const bodyBytes = Buffer.byteLength(JSON.stringify(req.body ?? {}), 'utf8');
+        const limit = env.VERCEL ? 4 * 1024 * 1024 : MAX_REVIEW_BYTES;
+        if (bodyBytes > limit) {
+          throw fail('Design upload is too large. Reduce artwork size and retry.', 413);
+        }
+
         const selection = validateReviewRequest(
           req.body?.review
         );
@@ -565,18 +572,54 @@ module.exports = function registerStudioWorkflow({
         // GARMENT MODEL VALIDATION
         // ---------------------------------------------
 
-        const assignments =
-          garments.readProductAssignments(
+        const databaseMode = String(env.JCN_STUDIO_V2_DB_CONFIG_ENABLED || '')
+          .trim().toLowerCase() === 'true';
+
+        let model;
+
+        if (databaseMode) {
+
+          const { data: product, error } = await supabase
+            .from('products')
+            .select('id,category')
+            .eq('id', selection.product_id)
+            .maybeSingle();
+
+          if (error) {
+            throw fail(
+              'Garment verification unavailable.',
+              503
+            );
+          }
+
+          if (
+            !product ||
+            String(product.id) !== selection.product_id ||
+            garments.canonicalCategory(product.category) !== 'T-Shirt'
+          ) {
+            throw fail(
+              'This garment is unavailable for Studio V2 review.',
+              409
+            );
+          }
+
+          model = await validateDatabaseProduct({
+            supabase,
+            product
+          });
+
+        } else {
+
+          const assignments = garments.readProductAssignments(
             env.JCN_STUDIO_GARMENT_MODELS
           );
 
-        const model = garments.forProduct(
-          assignments,
-
-          selection.product_id,
-
-          'T-Shirt'
-        );
+          model = garments.forProduct(
+            assignments,
+            selection.product_id,
+            'T-Shirt'
+          );
+        }
 
         if (
           !model ||
@@ -763,7 +806,12 @@ module.exports = function registerStudioWorkflow({
         // CUSTOMER AND DESIGNER NOTIFICATIONS
         // ---------------------------------------------
 
-        if (notificationService?.safely) {
+
+if (
+  env.JCN_STUDIO_V2_REVIEW_ENV !== 'main-local' &&
+  notificationService?.safely
+) {
+
 
           await notificationService.safely(
             async () => {

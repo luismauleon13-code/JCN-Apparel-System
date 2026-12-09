@@ -69,12 +69,15 @@ function getCheckoutSessionKey() {
 // GET CUSTOMER CHECKOUT SESSION
 // =========================================================
 
+
 function getCheckoutSession() {
+
   const user = getCheckoutCustomer();
 
   const key = getCheckoutSessionKey();
 
   if (!user?.id || !key) {
+
     return null;
   }
 
@@ -84,11 +87,18 @@ function getCheckoutSession() {
   );
 
   if (
+
     !session ||
-    String(session.customer_id) !== String(user.id) ||
+
+    String(session.customer_id) !==
+      String(user.id) ||
+
     !Array.isArray(session.items) ||
+
     !session.items.length
+
   ) {
+
     return null;
   }
 
@@ -96,18 +106,53 @@ function getCheckoutSession() {
 }
 
 
+
 // =========================================================
 // GET SELECTED CHECKOUT PRODUCTS
 // =========================================================
 
 function getCheckoutItems() {
+
   const session = getCheckoutSession();
 
   if (!session) {
+
     return [];
   }
 
   return session.items;
+}
+
+// =========================================================
+// JCN STUDIO V2 — CUSTOMIZED CHECKOUT SAFETY
+// =========================================================
+
+function isCustomizedCheckoutItem(item) {
+  if (!item || typeof item !== "object") {
+    return false;
+  }
+
+  return (
+    item.source === "studio-v2" ||
+    item.is_customized === true ||
+    item.customized === true ||
+    Boolean(
+      item.design_id ||
+      item.custom_design ||
+      item.design_data ||
+      item.customization ||
+      item.customization_id ||
+      item.custom_design_request_id ||
+      item.approved_design_id ||
+      item.approved_design_version ||
+      item.production_snapshot ||
+      item.model_id
+    )
+  );
+}
+
+function hasUnverifiedCustomizedCheckoutItems() {
+  return getCheckoutItems().some(isCustomizedCheckoutItem);
 }
 
 
@@ -383,7 +428,11 @@ async function refreshCheckoutShipping() {
     }
 
     const response = await fetch(
-      `${API_URL}/api/customer/shipping-quote`,
+      API_URL + (
+  hasUnverifiedCustomizedCheckoutItems()
+    ? "/api/customer/studio-v2/checkout-preview"
+    : "/api/customer/shipping-quote"
+),
       {
         method: "POST",
         cache: "no-store",
@@ -394,12 +443,14 @@ async function refreshCheckoutShipping() {
         },
 
         body: JSON.stringify({
-          items: cart.map(item => ({
-            product_id: item.product_id || item.id,
-            size: item.size,
+        items: hasUnverifiedCustomizedCheckoutItems()
+         ? cart
+          : cart.map(item => ({
+         product_id: item.product_id || item.id,
+           size: item.size,
             quantity: Number(item.quantity || 1)
-          }))
-        })
+      }))
+})
       }
     );
 
@@ -1394,83 +1445,250 @@ const totalAmount = calculateSubtotal() + Number(checkoutShippingQuote.delivery_
   };
 
 
+
+/* =====================================================
+   SEND ORDER TO SERVER
+===================================================== */
+
+try {
+
+  const hasCustomizedItems =
+    cart.some(isCustomizedCheckoutItem);
+
+
   /* =====================================================
-     SEND ORDER TO SERVER
+     01. CUSTOMIZED ORDER VALIDATION
   ===================================================== */
 
-  try {
-    const response = await fetch(
-      `${API_URL}/api/orders`,
-      {
-        method: "POST",
+  if (hasCustomizedItems) {
 
-        headers: {
-          "Content-Type": "application/json",
+    if (paymentMethod !== "COD") {
 
-          "Authorization": `Bearer ${customerToken}`
-        },
-
-        body: JSON.stringify(requestBody)
-      }
-    );
-
-    let data;
-
-    try {
-      data = await response.json();
-
-    } catch {
       throw new Error(
-        "Server returned an invalid response."
+        "Customized PayPal checkout is not yet available."
       );
+
     }
 
+    if (
 
-    // HANDLE SERVER ERROR
+      cart.some(item =>
+        item.source !== "studio-v2" ||
+        item.is_customized !== true
+      )
 
-    if (!response.ok) {
+    ) {
+
       throw new Error(
-        data.message ||
-        `Request failed (${response.status})`
+        "Mixed customized and regular checkout is not yet available."
       );
+
     }
 
+    const reviewIds = new Set(
+      cart.map(item => item.approved_design_id)
+    );
 
-    // VALIDATE ORDER CREATION
+    if (
+      reviewIds.size !== 1 ||
+      !cart[0]?.approved_design_id
+    ) {
 
-    if (!data.success) {
       throw new Error(
-        data.message ||
-        "Order could not be created."
+        "Please checkout one approved design at a time."
       );
+
     }
 
-
-    // RETURN CREATED ORDER
-
-    return {
-      ...data,
-
-      order_number:
-        data.order?.order_number ||
-        data.order_number ||
-        orderNumber
-    };
-
-  } catch (error) {
-    console.error(
-      "CREATE ORDER ERROR:",
-      error.message
+    const totalQuantity = cart.reduce(
+      (sum, item) => sum + Number(item.quantity),
+      0
     );
 
-    await showAlert(
-      "error",
-      "Order Failed",
-      error.message || "Cannot connect to the server."
-    );
+    if (
 
-    return null;
+      !Number.isSafeInteger(totalQuantity) ||
+      totalQuantity < 1
+
+    ) {
+
+      throw new Error(
+        "Invalid order quantity."
+      );
+
+    }
+
+    if (totalQuantity >= 10) {
+
+      throw new Error(
+        "Bulk customized orders require online downpayment."
+      );
+
+    }
+
   }
+
+
+  /* =====================================================
+     02. SELECT ORDER ENDPOINT
+  ===================================================== */
+
+  const orderEndpoint = hasCustomizedItems
+
+    ? "/api/customer/studio-v2/orders/cod"
+
+    : "/api/orders";
+
+
+  /* =====================================================
+     03. SEND ORDER REQUEST
+  ===================================================== */
+
+  const response = await fetch(
+
+    `${API_URL}${orderEndpoint}`,
+
+    {
+
+      method: "POST",
+
+      cache: "no-store",
+
+      headers: {
+
+        "Content-Type": "application/json",
+
+        "Authorization": `Bearer ${customerToken}`
+
+      },
+
+      body: JSON.stringify(requestBody)
+
+    }
+
+  );
+
+
+  /* =====================================================
+     04. READ SERVER RESPONSE
+  ===================================================== */
+
+  let data;
+
+  try {
+
+    data = await response.json();
+
+  } catch {
+
+    throw new Error(
+      "Server returned an invalid response."
+    );
+
+  }
+
+
+  /* =====================================================
+     05. HANDLE SERVER ERROR
+  ===================================================== */
+
+  if (!response.ok) {
+
+    throw new Error(
+
+      data?.message ||
+      `Request failed (${response.status})`
+
+    );
+
+  }
+
+
+  /* =====================================================
+     06. VALIDATE ORDER CREATION
+  ===================================================== */
+
+  if (!data?.success) {
+
+    throw new Error(
+
+      data?.message ||
+      "Order could not be created."
+
+    );
+
+  }
+
+
+  /* VERIFY CUSTOMIZED ORDER CONFIRMATION */
+
+  if (
+
+    hasCustomizedItems &&
+
+    (
+
+      !data.order?.id ||
+
+      !data.order?.order_number
+
+    )
+
+  ) {
+
+    throw new Error(
+
+      "Customized order confirmation is incomplete. " +
+      "Please check My Orders before retrying."
+
+    );
+
+  }
+
+
+  /* =====================================================
+     07. RETURN CREATED ORDER
+  ===================================================== */
+
+  return {
+
+    ...data,
+
+    order_number:
+
+      data.order?.order_number ||
+
+      data.order_number ||
+
+      orderNumber
+
+  };
+
+} catch (error) {
+
+  console.error(
+
+    "CREATE ORDER ERROR:",
+
+    error.message
+
+  );
+
+  await showAlert(
+
+    "error",
+
+    "Order Failed",
+
+    error.message ||
+    "Cannot connect to the server."
+
+  );
+
+  return null;
+
+}
+
 }
 
 

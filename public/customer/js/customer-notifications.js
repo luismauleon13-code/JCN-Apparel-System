@@ -1605,7 +1605,7 @@
 
         "customer-orders.html",
 
-        "customer-customize.html",
+        "jcn-customize-v2-phase1.html",
 
         "customer-notifications.html",
 

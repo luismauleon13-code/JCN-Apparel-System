@@ -114,6 +114,9 @@ function recordServer(overrides = {}, activeStatus = "active") {
 
     "./backend/services/shipping-service": {},
 
+"./backend/services/jcn-studio-v2-checkout-preview":
+  require("../backend/services/jcn-studio-v2-checkout-preview"),
+
     // =====================================================
     // MOCK CUSTOMER DATABASE
     // =====================================================

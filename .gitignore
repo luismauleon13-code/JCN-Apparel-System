@@ -1,5 +1,7 @@
-
+studio-glb-backup/
 node_modules/
 .env
 .env.*
 !.env.example
+.env.staging.local
+.env.main.backup

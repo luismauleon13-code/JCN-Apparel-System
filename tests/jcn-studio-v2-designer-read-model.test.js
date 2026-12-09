@@ -126,3 +126,14 @@ test('rejects records without Studio V2 identity', () => {
     /not a valid Studio V2/
   );
 });
+
+test('model and review decision are display-only allowlisted metadata',()=>{
+  const row=fixture();row.design_data.production={model_id:'jcn-classic-regular-tee-v1',snapshot:{private:'hidden'}};
+  row.design_data.review_decision='Rejected';
+  const result=createDesignerReadModel(row);
+  assert.equal(result.modelId,'jcn-classic-regular-tee-v1');assert.equal(result.reviewDecision,'Rejected');
+  assert.equal(result.productionApproved,false);assert.equal(result.checkoutAuthorized,false);
+  assert.doesNotMatch(JSON.stringify(result),/hidden/);
+  row.design_data.production.model_id='../../private';row.design_data.review_decision='Approved';
+  const invalid=createDesignerReadModel(row);assert.equal(invalid.modelId,null);assert.equal(invalid.reviewDecision,null);
+});

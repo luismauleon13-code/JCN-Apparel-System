@@ -1,15 +1,27 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
+
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
 
   <title>JCN | Cart</title>
 
-  <!-- STYLESHEETS -->
 
-  <link rel="stylesheet" href="../css/customer-cart.css">
+  <!-- ==========================================
+       01. STYLESHEETS
+  =========================================== -->
+
+  <link
+    rel="stylesheet"
+    href="../css/customer-cart.css"
+  >
 
   <link
     rel="stylesheet"
@@ -26,126 +38,252 @@
     href="../css/customer-theme.css"
   >
 
-  <!-- GLOBAL SCRIPTS -->
 
-  <script src="../../shared/js/global-loading.js"></script>
-  <script src="../js/customer-theme.js"></script>
+  <!-- ==========================================
+       02. GLOBAL SCRIPTS
+  =========================================== -->
+
+  <script
+    src="../../shared/js/global-loading.js">
+  </script>
+
+  <script
+    src="../js/customer-theme.js">
+  </script>
 
   <script
     defer
-    src="../../shared/js/global-notifications.js"
-  ></script>
+    src="../../shared/js/global-notifications.js">
+  </script>
 
-  <!-- SWEETALERT2 -->
 
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <!-- ==========================================
+       03. SWEETALERT2
+  =========================================== -->
+
+  <script
+    src="https://cdn.jsdelivr.net/npm/sweetalert2@11">
+  </script>
+
+
+  <!-- ==========================================
+       04. THREE.JS DEPENDENCIES
+
+       Used by the read-only customized
+       garment preview renderer.
+  =========================================== -->
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+
+
+  <!-- ==========================================
+       05. VERIFIED GARMENT MODEL REGISTRY
+  =========================================== -->
+
+  <script
+    src="../js/jcn-studio-v2-garments.js">
+  </script>
 
 </head>
 
 <body>
 
+
   <!-- ==========================================
-       CUSTOMER SIDEBAR
+       06. CUSTOMER SIDEBAR
   =========================================== -->
 
   <aside class="sidebar">
 
+    <!-- BRAND -->
+
     <div class="brand">
-      <div class="logo">J</div>
+
+      <div class="logo">
+        J
+      </div>
 
       <div>
+
         <h2>JCN</h2>
+
         <p>Apparel Printing</p>
+
       </div>
+
     </div>
 
-    <nav class="menu">
+
+    <!-- NAVIGATION -->
+
+    <nav
+      class="menu"
+      aria-label="Customer navigation"
+    >
+
+      <!-- HOME -->
 
       <a href="dashboard.html">
+
         <i class="fa-solid fa-house"></i>
+
         Home
+
       </a>
+
+
+      <!-- SHOP PRODUCTS -->
 
       <a href="customer-shop.html">
+
         <i class="fa-solid fa-shirt"></i>
+
         Shop Products
+
       </a>
+
+
+      <!-- CUSTOMIZATION STUDIO -->
 
       <a href="jcn-customize-v2-phase1.html">
+
         <i class="fa-solid fa-palette"></i>
+
         Customization
+
       </a>
 
+
+      <!-- NOTIFICATIONS -->
+
       <a href="customer-notifications.html">
+
         <i class="fa-solid fa-bell"></i>
+
         Notifications
+
       </a>
+
+
+      <!-- CART -->
 
       <a
         href="customer-cart.html"
         class="active"
         aria-current="page"
       >
+
         <i class="fa-solid fa-cart-shopping"></i>
+
         Cart
+
       </a>
+
+
+      <!-- ORDERS -->
 
       <a href="customer-orders.html">
+
         <i class="fa-solid fa-box"></i>
+
         Orders
+
       </a>
 
+
+      <!-- PROFILE -->
+
       <a href="customer-profile.html">
+
         <i class="fa-solid fa-user"></i>
+
         Profile
+
       </a>
 
     </nav>
+
+
+    <!-- LOGOUT -->
 
     <button
       id="customerLogoutBtn"
       class="logout-btn"
       type="button"
     >
+
       <i class="fa-solid fa-sign-out-alt"></i>
+
       Logout
+
     </button>
 
   </aside>
 
 
   <!-- ==========================================
-       MAIN CONTENT
+       07. MAIN CONTENT
   =========================================== -->
 
   <main class="main">
 
-    <!-- PAGE HEADER -->
+
+    <!-- ========================================
+         PAGE HEADER
+    ========================================= -->
 
     <header class="topbar">
 
       <div>
+
         <p>JCN CUSTOMER CART</p>
+
         <h1>My Cart</h1>
+
       </div>
 
-      <a href="customer-shop.html" class="shop-btn">
+      <a
+        href="customer-shop.html"
+        class="shop-btn"
+      >
+
         <i class="fa-solid fa-arrow-left"></i>
+
         Continue Shopping
+
       </a>
 
     </header>
 
 
-    <!-- CART LAYOUT -->
+    <!-- ========================================
+         08. CART LAYOUT
+    ========================================= -->
 
     <section class="cart-layout">
 
+
       <!-- ======================================
-           CART PRODUCTS
+           09. CART PRODUCTS PANEL
+
+           Supports:
+           - Regular shop products
+           - Designer-approved Studio V2 products
+           - Manual selection
+           - Stock verification
       ======================================= -->
 
       <div class="cart-panel">
+
+
+        <!-- CART PANEL HEADER -->
 
         <div class="panel-header">
 
@@ -153,11 +291,15 @@
 
             <h2>Selected Products</h2>
 
+
+            <!-- MANUAL SELECT ALL -->
+
             <label class="select-all-wrap">
 
               <input
                 type="checkbox"
                 id="selectAllCart"
+                autocomplete="off"
                 disabled
               >
 
@@ -167,10 +309,18 @@
 
           </div>
 
+
+          <!-- CART HEADER ACTIONS -->
+
           <div class="cart-header-actions">
 
-            <span id="cartCount">
+            <span
+              id="cartCount"
+              aria-live="polite"
+            >
+
               0 item(s)
+
             </span>
 
             <button
@@ -179,8 +329,11 @@
               class="refresh-stock-btn"
               title="Refresh product availability"
             >
+
               <i class="fa-solid fa-rotate"></i>
+
               Refresh Stock
+
             </button>
 
           </div>
@@ -188,7 +341,9 @@
         </div>
 
 
-        <!-- STOCK VALIDATION NOTICE -->
+        <!-- ====================================
+             STOCK VALIDATION NOTICE
+        ===================================== -->
 
         <div
           id="cartStockNotice"
@@ -198,13 +353,31 @@
         ></div>
 
 
-        <!-- DYNAMIC CART ITEMS -->
+        <!-- ====================================
+             DYNAMIC CART ITEMS
 
-        <div id="cartItems" class="cart-items">
+             Regular products are rendered by:
+             customer-cart.js
+
+             Approved customized garment images
+             and print details are rendered by:
+             jcn-cart-design-details.js
+
+             The Front and Back preview dialog
+             is also generated dynamically.
+        ===================================== -->
+
+        <div
+          id="cartItems"
+          class="cart-items"
+        >
 
           <p class="empty">
+
             <i class="fa-solid fa-spinner fa-spin"></i>
+
             Loading your cart...
+
           </p>
 
         </div>
@@ -213,7 +386,7 @@
 
 
       <!-- ======================================
-           CHECKOUT SUMMARY
+           10. CHECKOUT SUMMARY PANEL
       ======================================= -->
 
       <div class="summary-panel">
@@ -221,45 +394,67 @@
         <h2>Checkout Summary</h2>
 
 
-        <!-- SUBTOTAL -->
+        <!-- ====================================
+             SUBTOTAL
+        ===================================== -->
 
         <div class="summary-row">
 
           <span>Subtotal</span>
 
           <strong id="subtotal">
+
             ₱0.00
+
           </strong>
 
         </div>
 
 
-        <!-- SHIPPING DESTINATION -->
+        <!-- ====================================
+             11. J&T EXPRESS SHIPPING
+        ===================================== -->
 
         <div class="shipping-information">
+
+
+          <!-- SHIPPING PROVIDER -->
 
           <div class="shipping-heading">
 
             <i class="fa-solid fa-truck-fast"></i>
 
             <div>
-              <strong>J&T Express</strong>
-              <small>Weight-based delivery</small>
+
+              <strong>J&amp;T Express</strong>
+
+              <small>
+                Weight-based delivery
+              </small>
+
             </div>
 
           </div>
+
+
+          <!-- CUSTOMER DELIVERY ADDRESS -->
 
           <div class="shipping-address">
 
             <span>Deliver to</span>
 
             <p id="shippingAddress">
+
               Checking address...
+
             </p>
 
             <a href="customer-profile.html">
+
               <i class="fa-solid fa-pen"></i>
+
               Edit Address
+
             </a>
 
           </div>
@@ -267,46 +462,64 @@
         </div>
 
 
-        <!-- SHIPPING REGION -->
+        <!-- ====================================
+             SHIPPING DESTINATION
+        ===================================== -->
 
         <div class="summary-row">
 
           <span>Shipping Destination</span>
 
           <strong id="shippingRegion">
+
             —
+
           </strong>
 
         </div>
 
 
-        <!-- TOTAL WEIGHT -->
+        <!-- ====================================
+             TOTAL PACKAGE WEIGHT
+        ===================================== -->
 
         <div class="summary-row">
 
           <span>Total Weight</span>
 
           <strong id="totalWeight">
+
             0.000 kg
+
           </strong>
 
         </div>
 
 
-        <!-- DELIVERY FEE -->
+        <!-- ====================================
+             DELIVERY FEE
+        ===================================== -->
 
         <div class="summary-row">
 
           <span>Delivery Fee</span>
 
           <strong id="deliveryFee">
-            —
+
+            ₱0.00
+
           </strong>
 
         </div>
 
 
-        <!-- SHIPPING VALIDATION -->
+        <!-- ====================================
+             SHIPPING AND CHECKOUT VALIDATION
+
+             Existing JavaScript controls this
+             notice and prevents unsupported
+             checkout operations.
+        ===================================== -->
 
         <div
           id="shippingNotice"
@@ -316,39 +529,68 @@
         ></div>
 
 
-        <!-- GRAND TOTAL -->
+        <!-- ====================================
+             12. GRAND TOTAL
+        ===================================== -->
 
         <div class="summary-row total">
 
           <span>Total</span>
 
           <strong id="grandTotal">
+
             ₱0.00
+
           </strong>
 
         </div>
 
 
-        <!-- PAYMENT METHOD -->
+        <!-- ====================================
+             13. PAYMENT METHOD
+        ===================================== -->
 
         <label for="paymentMethod">
+
           Payment Method
+
         </label>
 
         <select id="paymentMethod">
 
+
+          <!-- CASH ON DELIVERY -->
+
           <option value="COD">
+
             Cash on Delivery
+
           </option>
 
+
+          <!-- PAYPAL -->
+
           <option value="PayPal">
+
             PayPal
+
           </option>
 
         </select>
 
 
-        <!-- CHECKOUT BUTTON -->
+        <!-- ====================================
+             14. PROCEED TO CHECKOUT
+
+             Disabled by default.
+
+             Existing customer-cart.js validates:
+             - Selected products
+             - Stock availability
+             - Shipping weight
+             - Delivery fee
+             - Customized checkout eligibility
+        ===================================== -->
 
         <button
           id="checkoutBtn"
@@ -356,13 +598,21 @@
           type="button"
           disabled
         >
+
           Proceed to Checkout
+
         </button>
 
+
+        <!-- CHECKOUT SECURITY NOTICE -->
+
         <p class="checkout-note">
+
           <i class="fa-solid fa-shield-halved"></i>
+
           Stock, prices, and delivery fees will be
           verified before placing your order.
+
         </p>
 
       </div>
@@ -373,7 +623,7 @@
 
 
   <!-- ==========================================
-       LOGOUT CONFIRMATION
+       15. LOGOUT CONFIRMATION MODAL
   =========================================== -->
 
   <div
@@ -384,34 +634,57 @@
     aria-labelledby="customerLogoutTitle"
   >
 
+
+    <!-- MODAL BACKDROP -->
+
     <div class="modal-overlay"></div>
+
+
+    <!-- MODAL CONTENT -->
 
     <div class="modal-box">
 
       <h4 id="customerLogoutTitle">
+
         Confirm Logout
+
       </h4>
 
       <p>
+
         Are you sure you want to log out?
+
       </p>
 
+
+      <!-- MODAL ACTIONS -->
+
       <div class="logout-modal-actions">
+
+
+        <!-- CONFIRM LOGOUT -->
 
         <button
           id="customerConfirmLogout"
           class="modal-confirm-btn"
           type="button"
         >
+
           Yes, Logout
+
         </button>
+
+
+        <!-- CANCEL LOGOUT -->
 
         <button
           id="customerCancelLogout"
           class="modal-cancel-btn"
           type="button"
         >
+
           Cancel
+
         </button>
 
       </div>
@@ -422,54 +695,186 @@
 
 
   <!-- ==========================================
-       CART JAVASCRIPT
+       16. CUSTOMER CART JAVASCRIPT
+
+       IMPORTANT:
+       Load the existing cart controller first.
   =========================================== -->
 
-  <script src="../js/customer-cart.js"></script>
+  <script
+    src="../js/customer-cart.js">
+  </script>
 
-  <script src="../js/jcn-cart-design-details.js"></script>
+
+  <!-- ==========================================
+       17. CUSTOMIZED CART DESIGN DETAILS
+
+       Features:
+       - Verified designer approval
+       - Exact approved design reference
+       - Actual garment preview
+       - Submitted artwork
+       - Front and Back print details
+       - Read-only preview modal
+
+       The 3D viewer is loaded dynamically
+       by this script when needed.
+  =========================================== -->
+
+  <script
+    src="../js/jcn-cart-design-details.js">
+  </script>
 
 
-  <!-- LOGOUT HANDLER -->
+  <!-- ==========================================
+       18. CUSTOMER LOGOUT HANDLER
+  =========================================== -->
 
   <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      const logoutBtn =
-        document.getElementById("customerLogoutBtn");
 
-      const logoutModal =
-        document.getElementById("customerLogoutModal");
+    document.addEventListener(
+      "DOMContentLoaded",
 
-      const confirmBtn =
-        document.getElementById("customerConfirmLogout");
+      () => {
 
-      const cancelBtn =
-        document.getElementById("customerCancelLogout");
+        const logoutBtn =
+          document.getElementById(
+            "customerLogoutBtn"
+          );
 
-      const overlay =
-        logoutModal?.querySelector(".modal-overlay");
+        const logoutModal =
+          document.getElementById(
+            "customerLogoutModal"
+          );
 
-      function closeLogout() {
-        logoutModal?.classList.add("hidden");
+        const confirmBtn =
+          document.getElementById(
+            "customerConfirmLogout"
+          );
+
+        const cancelBtn =
+          document.getElementById(
+            "customerCancelLogout"
+          );
+
+        const overlay =
+          logoutModal?.querySelector(
+            ".modal-overlay"
+          );
+
+
+        /* ======================================
+           CLOSE LOGOUT MODAL
+        ======================================= */
+
+        function closeLogout() {
+
+          logoutModal?.classList.add(
+            "hidden"
+          );
+
+        }
+
+
+        /* ======================================
+           OPEN LOGOUT CONFIRMATION
+        ======================================= */
+
+        logoutBtn?.addEventListener(
+
+          "click",
+
+          event => {
+
+            event.preventDefault();
+
+            logoutModal?.classList.remove(
+              "hidden"
+            );
+
+          }
+
+        );
+
+
+        /* ======================================
+           CANCEL LOGOUT
+        ======================================= */
+
+        cancelBtn?.addEventListener(
+
+          "click",
+
+          closeLogout
+
+        );
+
+
+        /* ======================================
+           CLOSE ON BACKDROP CLICK
+        ======================================= */
+
+        overlay?.addEventListener(
+
+          "click",
+
+          closeLogout
+
+        );
+
+
+        /* ======================================
+           ESCAPE KEY SUPPORT
+        ======================================= */
+
+        document.addEventListener(
+
+          "keydown",
+
+          event => {
+
+            if (event.key === "Escape") {
+
+              closeLogout();
+
+            }
+
+          }
+
+        );
+
+
+        /* ======================================
+           CONFIRM CUSTOMER LOGOUT
+        ======================================= */
+
+        confirmBtn?.addEventListener(
+
+          "click",
+
+          () => {
+
+            localStorage.removeItem(
+              "customerToken"
+            );
+
+            localStorage.removeItem(
+              "customerUser"
+            );
+
+            window.location.href =
+              "../../index.html";
+
+          }
+
+        );
+
       }
 
-      logoutBtn?.addEventListener("click", event => {
-        event.preventDefault();
-        logoutModal?.classList.remove("hidden");
-      });
+    );
 
-      cancelBtn?.addEventListener("click", closeLogout);
-
-      overlay?.addEventListener("click", closeLogout);
-
-      confirmBtn?.addEventListener("click", () => {
-        localStorage.removeItem("customerToken");
-        localStorage.removeItem("customerUser");
-
-        window.location.href = "../../index.html";
-      });
-    });
   </script>
 
 </body>
+
 </html>

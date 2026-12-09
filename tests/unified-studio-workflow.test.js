@@ -10,7 +10,8 @@ const {paymentPlan}=require('../backend/services/unified-order-policy');
 const C='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', P='05b19409-2c8c-421a-8446-6019ff531023',D='cccccccc-cccc-4ccc-8ccc-cccccccccccc',R='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const env={NODE_ENV:'test',JCN_STUDIO_V2_ATOMIC_STORE_ENABLED:'true',JCN_STUDIO_V2_REVIEW_ENV:'staging',
   JCN_STUDIO_V2_WORKFLOW_ENABLED:'true',
-  SUPABASE_URL:'https://isolated-fixture.supabase.co',JCN_STUDIO_V2_STAGING_SUPABASE_URL:'https://isolated-fixture.supabase.co',
+  // Match the pinned configuration; all database/storage operations below are mocks.
+  SUPABASE_URL:'https://zyjjnskkwiittzrjlode.supabase.co',JCN_STUDIO_V2_STAGING_SUPABASE_URL:'https://zyjjnskkwiittzrjlode.supabase.co',
   JCN_STUDIO_GARMENT_MODELS:`${P}=jcn-classic-regular-tee-v1`,JCN_STUDIO_V2_PRODUCT_IDS:P,
   JCN_STUDIO_V2_PRINT_RATES_JSON:JSON.stringify(Object.fromEntries(FORMATS.map(f=>[f,10]))),JWT_SECRET:'synthetic-test-signing-key'};
 function fixture() {

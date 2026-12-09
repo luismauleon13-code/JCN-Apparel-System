@@ -6,9 +6,10 @@
 ========================================================== */
 
 const crypto = require("crypto");
-const {prepareStudioReview} = require('../services/jcn-studio-v2-approval');
+const {prepareStudioReview, verifyApproval} = require('../services/jcn-studio-v2-approval');
 const {checkStagingEnvironment} = require('../services/jcn-studio-v2-review-wiring');
 const {makeQuote} = require('../services/jcn-studio-v2-pricing');
+const {safeDesignerResponse} = require('../services/jcn-studio-v2-designer-response');
 
 module.exports = function registerGraphicDesignerRoutes({
   app,
@@ -16,7 +17,8 @@ module.exports = function registerGraphicDesignerRoutes({
   verifyStaffToken,
   allowRoles,
   verifyCustomerToken,
-  notificationService
+  notificationService,
+  env = process.env
 }) {
 
   /* =====================================================
@@ -64,6 +66,8 @@ module.exports = function registerGraphicDesignerRoutes({
     status = "info"
   ) {
 
+    if (env.JCN_STUDIO_V2_REVIEW_ENV === 'main-local') return;
+
     if (!row.user_id) return;
 
     return notificationService.safely(() =>
@@ -109,6 +113,8 @@ module.exports = function registerGraphicDesignerRoutes({
   ===================================================== */
 
   async function notifyDesignSubmitted(row) {
+
+    if (env.JCN_STUDIO_V2_REVIEW_ENV === 'main-local') return;
 
     /* NOTIFY CUSTOMER */
 
@@ -382,30 +388,43 @@ module.exports = function registerGraphicDesignerRoutes({
 
     if (!row) return null;
 
-    let studio_review = null;
     if (row.design_data?.source === 'studio-v2') {
+      // Validate identity and owner-scoped artwork paths before signing anything.
+      safeDesignerResponse(row);
       const data = row.design_data;
       let quote = null;
-      try { quote = await makeQuote({supabase,input:data}); } catch { /* Read access survives missing rates/stock. */ }
-      const prefix = `${row.user_id}/${data.local_draft?.id}/${data.local_draft?.revision}/`;
+      try { quote = await makeQuote({supabase,env,input:data}); } catch { /* Missing rates/stock never authorize a purchase. */ }
       const assets = data.production?.assets || [];
       const proofs = [];
+      const seen = new Set();
+      if (!Array.isArray(assets) || assets.length > 8 || (assets.length && assets.length !== data.artwork_paths.length)) {
+        throw new Error('Invalid Studio proof manifest.');
+      }
       for (let i = 0; i < assets.length; i++) {
         const path = data.artwork_paths?.[i];
-        if (!['proof-front','proof-back'].includes(assets[i].id) ||
-            typeof path !== 'string' || !path.startsWith(prefix) ||
-            !/^[a-z0-9_-]+\.png$/i.test(path.slice(prefix.length))) continue;
-        proofs.push({side:assets[i].id.slice(6),url:await signedUrl(path)});
+        if (!['proof-front','proof-back'].includes(assets[i]?.id)) continue;
+        if (seen.has(assets[i].id)) throw new Error('Duplicate Studio proof side.');
+        seen.add(assets[i].id);
+        const origin = new URL(env.SUPABASE_URL);
+        if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) {
+          throw new Error('Invalid private proof origin.');
+        }
+        const result = await supabase.storage.from(BUCKET).createSignedUrl(path, 300);
+        if (result.error) throw new Error('Private proof signing unavailable.');
+        const url = new URL(result.data?.signedUrl);
+        if (url.origin !== origin.origin || url.username || url.password || url.hash ||
+            decodeURIComponent(url.pathname) !== `/storage/v1/object/sign/${BUCKET}/${path}` ||
+            !url.searchParams.get('token')) throw new Error('Invalid signed proof URL.');
+        proofs.push({side:assets[i].id.slice(6),url:url.href});
       }
-      studio_review = {model_id:data.production?.model_id,variants:data.variants,prints:data.prints,
-        snapshot_sha256:data.production?.sha256,quote,proofs};
+      return safeDesignerResponse(row, {quote,proofs});
     }
 
     return {
 
       ...row,
 
-      studio_review,
+      studio_review: null,
 
       logo_url:
 
@@ -679,6 +698,181 @@ module.exports = function registerGraphicDesignerRoutes({
 
 
   /* =====================================================
+     CUSTOMER: APPROVED DESIGN CART ARTWORK
+
+     - Customer-owned design only
+     - Exact approved revision
+     - Private signed artwork URLs
+     - No payment or order creation
+  ===================================================== */
+
+  app.get(
+    '/api/customer/studio-v2/reviews/:reviewId/cart-artwork',
+
+    verifyCustomerToken,
+
+    async (req, res) => {
+
+      res.set('Cache-Control', 'no-store');
+
+      try {
+
+        const customerId =
+          String(req.customer?.id || '');
+
+        const reviewId =
+          String(req.params.reviewId || '');
+
+        const versionText =
+          String(req.query.version || '');
+
+        const version = Number(versionText);
+
+        /* VERIFY CUSTOMER */
+
+        if (!validUUID(customerId)) {
+
+          return fail(
+            res,
+            401,
+            'Customer authentication required.'
+          );
+        }
+
+        /* VERIFY DESIGN REFERENCE */
+
+        if (
+          !validUUID(reviewId) ||
+          !/^[1-9][0-9]*$/.test(versionText) ||
+          !Number.isSafeInteger(version)
+        ) {
+
+          return fail(
+            res,
+            400,
+            'Invalid design reference.'
+          );
+        }
+
+        /* CUSTOMER OWNERSHIP */
+
+        const { data: row, error } =
+          await supabase
+            .from(TABLE)
+            .select('*')
+            .eq('id', reviewId)
+            .eq('user_id', customerId)
+            .maybeSingle();
+
+        if (error) {
+
+          return fail(
+            res,
+            503,
+            'Design verification unavailable.'
+          );
+        }
+
+        if (
+          !row ||
+          row.user_id !== customerId ||
+          row.id !== reviewId
+        ) {
+
+          return fail(
+            res,
+            404,
+            'Design not found.'
+          );
+        }
+
+        /* VERIFY EXACT APPROVED REVISION */
+
+        if (
+          row.design_data?.source !== 'studio-v2' ||
+          row.revision !== version ||
+          !verifyApproval(row, env)
+        ) {
+
+          return fail(
+            res,
+            409,
+            'This exact design version is not approved.'
+          );
+        }
+
+        /* REUSE EXISTING SECURE PROOF SIGNING */
+
+        const detail = await withUrls(row);
+
+        const studio = detail.studio_review;
+
+        if (
+          !studio ||
+          !Array.isArray(studio.proofs) ||
+          studio.proofs.length !== 2 ||
+          !['front', 'back'].every(
+            side => studio.proofs.some(
+              p => p.side === side
+            )
+          )
+        ) {
+
+          return fail(
+            res,
+            503,
+            'Submitted artwork unavailable.'
+          );
+        }
+
+        /* SAFE CUSTOMER RESPONSE */
+
+        return res.json({
+
+          success: true,
+
+          review_id: row.id,
+
+          version: row.revision,
+
+          status: 'Approved',
+
+          category: detail.apparel_type,
+
+          studio_review: {
+
+            model_id: studio.model_id,
+
+            garment: {
+              productId: studio.garment.productId
+            },
+
+            variants: studio.variants,
+
+            prints: studio.prints,
+
+            proofs: studio.proofs
+
+          },
+
+          checkout_ready: false
+
+        });
+
+      } catch {
+
+        return fail(
+          res,
+          503,
+          'Submitted design preview unavailable.'
+        );
+      }
+    }
+  );
+
+
+
+  /* =====================================================
      16. DESIGNER: LIST DESIGN REQUESTS
   ===================================================== */
 
@@ -689,6 +883,7 @@ module.exports = function registerGraphicDesignerRoutes({
     ...staffAuth,
 
     async (req, res) => {
+      res.set('Cache-Control', 'no-store');
 
       try {
 
@@ -795,7 +990,7 @@ module.exports = function registerGraphicDesignerRoutes({
 
           success: true,
 
-          requests: data || [],
+          requests: (data || []).map(row => row.design_data?.source === 'studio-v2' ? safeDesignerResponse(row) : row),
 
           total: count || 0,
 
@@ -823,6 +1018,7 @@ module.exports = function registerGraphicDesignerRoutes({
     ...staffAuth,
 
     async (req, res) => {
+      res.set('Cache-Control', 'no-store');
 
       try {
 
@@ -1211,9 +1407,22 @@ module.exports = function registerGraphicDesignerRoutes({
            GET DESIGN REVIEW DATA
         ============================================= */
 
+        if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+          return fail(res, 400, 'Valid review payload is required.');
+        }
+
         const rejected = row.design_data?.source === 'studio-v2' && req.body?.status === 'Rejected';
         if (rejected) req.body.status = 'Revision Requested';
-        if (row.design_data?.source === 'studio-v2') checkStagingEnvironment(process.env);
+        if (env.JCN_STUDIO_V2_REVIEW_ENV === 'main-local' &&
+            row.design_data?.source !== 'studio-v2') {
+          return fail(res, 403, 'Legacy design mutations are disabled in main-local testing.');
+        }
+        if (row.design_data?.source === 'studio-v2') {
+          if (env.JCN_STUDIO_V2_WORKFLOW_ENABLED !== 'true') {
+            return fail(res, 503, 'Studio V2 review workflow is disabled.');
+          }
+          checkStagingEnvironment(env);
+        }
 
         const {
 
@@ -1410,7 +1619,7 @@ module.exports = function registerGraphicDesignerRoutes({
 
         if (row.design_data?.source === 'studio-v2') {
           Object.assign(updates, await prepareStudioReview({supabase,row,staff,status,
-            notes:designer_notes,rejected,expectedSubtotal:req.body.approved_quote_subtotal}));
+            notes:designer_notes,rejected,expectedSubtotal:req.body.approved_quote_subtotal,env}));
         } else if (design_data?.source === 'studio-v2' || design_data?.production || design_data?.studio_approval) {
           return fail(res, 409, 'A legacy design cannot be converted into a verified Studio V2 approval.');
         }
@@ -1464,7 +1673,16 @@ module.exports = function registerGraphicDesignerRoutes({
            the successful database update.
         ============================================= */
 
-        await notifyDesignReview(row, data);
+
+        // Phase 3.33:
+        // Prevent actual customer notification or email
+        // during controlled main-local Studio V2 testing.
+        if (
+          env.JCN_STUDIO_V2_REVIEW_ENV !== 'main-local'
+        ) {
+          await notifyDesignReview(row, data);
+        }
+
 
 
         /* =============================================

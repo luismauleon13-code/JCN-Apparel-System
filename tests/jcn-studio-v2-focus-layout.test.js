@@ -119,22 +119,73 @@ test('clicking steps cannot bypass missing apparel validation',()=>{
   assert.notEqual(allowed.prevented,true);
 });
 
-test('Design hides the creation summary and Review reuses it inline',()=>{
-  const f=fixture();
-  const summary=f.owner.get('summary');
-  const toggle=f.actions.children.find(x=>x.id==='jcnFocusSummaryToggle');
-  f.window.emit('jcn:studio3d-step',{step:'design'});
-  assert.equal(summary.hidden,true);
-  assert.equal(toggle.hidden,true);
-  f.window.emit('jcn:studio3d-step',{step:'review'});
-  assert.equal(summary.hidden,false);
-  assert.equal(summary.parentNode,f.owner.get('reviewPanel'));
-  assert.equal(toggle.hidden,true);
-  f.window.emit('jcn:studio3d-step',{step:'shirt'});
-  assert.equal(summary.parentNode,f.body);
-  assert.equal(toggle.hidden,false);
-});
+test('Design shares the creation drawer and Review displays the summary inline', () => {
 
+  const f = fixture();
+
+  const summary = f.owner.get('summary');
+
+  const reviewPanel = f.owner.get('reviewPanel');
+
+  const toggle = f.actions.children.find(
+    x => x.id === 'jcnFocusSummaryToggle'
+  );
+
+  const work = f.focus.children[0];
+  const preview = f.focus.children[1];
+
+  assert.ok(summary);
+  assert.ok(toggle);
+  assert.ok(reviewPanel);
+
+  // DESIGN STEP
+  f.window.emit('jcn:studio3d-step', {
+    step: 'design'
+  });
+
+  assert.equal(summary.hidden, false);
+  assert.equal(toggle.hidden, false);
+  assert.equal(summary.parentNode, f.body);
+  assert.equal(reviewPanel.parentNode, work);
+
+  // CHECK DESIGN SUMMARY DRAWER
+  toggle.click();
+
+  assert.equal(
+    f.body.classList.contains('jcn-focus-show-summary'),
+    true
+  );
+
+  assert.equal(f.center.inert, true);
+
+  // REVIEW STEP
+  f.window.emit('jcn:studio3d-step', {
+    step: 'review'
+  });
+
+  assert.equal(summary.hidden, false);
+  assert.equal(summary.parentNode, work);
+  assert.equal(reviewPanel.parentNode, preview);
+  assert.equal(toggle.hidden, true);
+
+  assert.equal(
+    f.body.classList.contains('jcn-focus-show-summary'),
+    false
+  );
+
+  assert.equal(f.center.inert, false);
+
+  // RETURN TO GARMENT STEP
+  f.window.emit('jcn:studio3d-step', {
+    step: 'shirt'
+  });
+
+  assert.equal(summary.parentNode, f.body);
+  assert.equal(reviewPanel.parentNode, work);
+  assert.equal(summary.hidden, false);
+  assert.equal(toggle.hidden, false);
+
+});
 test('the garment step defaults to the assigned model and keeps an explicitly selected view for that product',()=>{
   const f=fixture();
   const stage=f.owner.get('designStage');
