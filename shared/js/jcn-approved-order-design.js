@@ -34,7 +34,7 @@
     const trigger = event.target.closest?.("button[data-jcn-approved-order]");
     if (!trigger) return;
     event.preventDefault();
-    if (active?.open) return;
+    if (active) return;
     const orderId = trigger.dataset.jcnApprovedOrder;
     const token = localStorage.getItem("staffToken");
     if (!token) { alert("Staff login required."); return; }
