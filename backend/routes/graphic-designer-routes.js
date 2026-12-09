@@ -927,6 +927,7 @@ module.exports = function registerGraphicDesignerRoutes({
         return res.json({
           success: true, order_id: id, review_id: row.id, version: row.revision,
           status: 'Approved', model_id: studio.model_id,
+          category: detail.apparel_type, garment: {productId: studio.garment.productId},
           variants: studio.variants, prints: studio.prints, proofs: studio.proofs,
           unit_price: approval.unit_price, subtotal: approval.subtotal,
           currency: 'PHP'
