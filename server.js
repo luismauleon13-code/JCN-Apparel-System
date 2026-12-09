@@ -5001,7 +5001,8 @@ function cashierOrderDetails(row) {
 
       quantity: item.quantity ?? item.qty ?? null,
 
-      unit_price: item.unit_price ?? item.price ?? null
+      unit_price: item.unit_price ?? item.price ?? null,
+      is_customized: item.source === "studio-v2" && item.is_customized === true
 
     }));
 
