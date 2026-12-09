@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const {verifiedPayableTotal,releaseBalanceSatisfied}=require('../backend/services/unified-order-policy');
-const source=fs.readFileSync(require.resolve('../server'),'utf8');
+const source=fs.readFileSync(require.resolve('../server'),'utf8').replace(/\r\n/g, '\n');
 function extract(start,end) {const a=source.indexOf(start),b=source.indexOf(end,a);assert.ok(a>=0&&b>a);return source.slice(a,b);}
 function paymentContext() {
   const state={order:{id:'order-fixture',user_id:'customer-fixture',subtotal:200,delivery_fee:85,total_amount:285,
