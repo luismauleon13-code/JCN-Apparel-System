@@ -3918,7 +3918,13 @@ app.post(
 
         customerId: req.customer.id,
 
-        body: req.body
+        body: req.body,
+
+        localRequest:
+          ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket?.remoteAddress) &&
+          req.socket?.localAddress === "127.0.0.1" &&
+          !req.headers["x-forwarded-for"] &&
+          !req.headers["forwarded"]
 
       });
 
