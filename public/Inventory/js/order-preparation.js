@@ -1800,6 +1800,11 @@ function renderInventoryOrderCard(order) {
       }
 
 
+      ${items.some(item => item.source === "studio-v2" && item.is_customized === true) ? `
+        <p style="color:#e6c35c;font-weight:600">Customized product · Approved artwork</p>
+        <button type="button" data-jcn-approved-order="${escapeInventoryHtml(order.id)}">View Design Details</button>
+      ` : ""}
+
       <!-- ORDERED ITEMS -->
 
       <div class="preparation-items">
