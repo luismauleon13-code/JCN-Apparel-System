@@ -3473,7 +3473,8 @@ app.get("/api/internal/process-email-queue", async (req, res) => {
 // SALES SUMMARY
 // =========================================================
 
-app.get("/api/admin/sales-summary", async (req, res) => {
+app.get("/api/admin/sales-summary", verifyStaffToken, allowRoles("admin"), async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const { data: orders, error } = await supabase
       .from("orders")
@@ -7151,7 +7152,8 @@ app.get(
 // REPORTS
 // =========================================================
 
-app.get("/api/admin/reports", async (req, res) => {
+app.get("/api/admin/reports", verifyStaffToken, allowRoles("admin"), async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const {
       data: orders,
@@ -9407,7 +9409,8 @@ app.get("/api/orders/:id/tracking", verifyCustomerToken, async (req, res) => {
 // ORDER LIST
 // =========================================================
 
-app.get("/api/orders", async (req, res) => {
+app.get("/api/orders", verifyStaffToken, allowRoles("admin"), async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const { data, error } = await supabase
       .from("orders")
