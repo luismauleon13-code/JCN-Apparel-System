@@ -1,6 +1,7 @@
 
 const {
     stagingEnabled,
+    productionCatalogToolsEnabled,
     loadActiveCatalog
 } = require("../services/jcn-variant-inventory");
 
@@ -28,6 +29,12 @@ module.exports = function registerVariantInventory({
         }
 
         next();
+    }
+
+    function historyGuard(req,res,next){
+        res.set("Cache-Control","no-store");
+        if(productionCatalogToolsEnabled(env)) return next();
+        return guard(req,res,next);
     }
 
     const roles = allowRoles(
@@ -164,7 +171,7 @@ module.exports = function registerVariantInventory({
 
     app.get(
         "/api/inventory/variant-history",
-        guard,
+        historyGuard,
         verifyStaffToken,
         roles,
         async(req,res)=>{
