@@ -3,7 +3,6 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const vm=require('node:vm');
 const os=require('node:os');
 const {validatePreflight,resolveEnvironment,main}=require('../scripts/jcn-studio-v2-main-preflight.cjs');
 const serverSource=fs.readFileSync(path.resolve(__dirname,'../server.js'),'utf8');
@@ -106,18 +105,14 @@ test('offline CLI loads the dedicated configuration, leaves source files unchang
   assert.throws(()=>main(['--env-file',localFile],{}),{code:'REQUIRED_CREDENTIAL_MISSING'});
   assert.throws(()=>main(['--env-file',localFile,'--credentials-file',localFile],{}),{code:'SEPARATE_CONFIG_REQUIRED'});
 });
-test('manual upload and manifest scripts refuse automated discovery before reading any credential file or making network calls',async()=>{
-  for(const file of ['jcn-studio-v2-staging-artwork-test.cjs','jcn-studio-v2-staging-manifest-test.cjs']) {
-    const source=fs.readFileSync(path.resolve(__dirname,'../scripts',file),'utf8');let reads=0,network=0;const messages=[];
-    const process={env:{NODE_TEST_CONTEXT:'child-v8'},exitCode:0};
-    vm.runInNewContext(source,{__dirname:__dirname,process,console:{error:(...v)=>messages.push(v),log(){}},
-      fetch(){network++;throw Error('Network forbidden');},require(name){
-        if(name==='node:fs')return {readFileSync(){reads++;throw Error('Credential read forbidden');}};
-        if(name==='dotenv')return {parse(){throw Error('Credential parse forbidden');}};
-        if(name.includes('png-validator'))return {};
-        return require(name);
-      }});
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(process.exitCode,1);assert.equal(reads,0);assert.equal(network,0);assert.equal(messages.length,1);
+test('retired staging scripts are absent from the main repository',()=>{
+  for(const file of [
+    'jcn-studio-v2-staging-artwork-test.cjs',
+    'jcn-studio-v2-staging-manifest-test.cjs',
+    'jcn-studio-v2-staging-env-check.cjs',
+    'jcn-studio-v2-staging-launcher.cjs'
+  ]) {
+    assert.equal(fs.existsSync(path.resolve(__dirname,'../scripts',file)),false,
+      'Retired staging script must not exist: '+file);
   }
 });
