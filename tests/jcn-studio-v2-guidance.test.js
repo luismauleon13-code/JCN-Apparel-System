@@ -21,7 +21,14 @@ function setup(){
     node.dataset.disabledReason='Final customization pricing and approval are not available yet.';body.append(node);
   }
   vm.runInNewContext(fs.readFileSync(require.resolve('../customer/js/jcn-studio-v2-guidance'),'utf8'),{
-    document:{body,getElementById:id=>nodes.get(id),createElement:()=>new Node(),addEventListener(){}},
+    document:{
+      body,
+      getElementById:id=>nodes.get(id),
+      createElement:()=>new Node(),
+      querySelector:()=>null,
+      querySelectorAll:()=>[],
+      addEventListener(){}
+    },
     window:{JCNStudio3DBridge:{selection:()=>null},addEventListener(){}},innerWidth:390,innerHeight:844,
     MutationObserver:class{constructor(fn){this.fn=fn;}observe(node){observers.set(node,this.fn);}}
   });

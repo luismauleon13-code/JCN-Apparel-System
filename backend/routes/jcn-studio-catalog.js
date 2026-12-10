@@ -461,6 +461,16 @@ module.exports = function registerJCNStudioCatalog({
           ? await getDatabaseCatalog()
           : await getLegacyCatalog();
 
+        const {enrichCatalog} = require(
+          "../services/jcn-variant-inventory"
+        );
+
+        result.products = await enrichCatalog(
+          result.products,
+          supabase,
+          env
+        );
+
         return res.json(result);
 
       } catch (error) {

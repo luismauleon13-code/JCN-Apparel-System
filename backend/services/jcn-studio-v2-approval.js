@@ -1,6 +1,6 @@
 'use strict';
 const {checkStagingEnvironment} = require('./jcn-studio-v2-review-wiring');
-const {makeQuote} = require('./jcn-studio-v2-pricing');
+const {makeQuote,validateDatabaseProduct} = require('./jcn-studio-v2-pricing');
 const garments = require('../../customer/js/jcn-studio-v2-garments');
 const {createHash,createHmac,timingSafeEqual} = require('node:crypto');
 
@@ -52,7 +52,43 @@ async function prepareStudioReview({supabase,env = process.env,row,staff,status,
     const production = original.production;
     if (!production?.snapshot || !production?.model_id || !production?.sha256 ||
         productionDigest(production) !== production.sha256) throw fail('The immutable production snapshot is missing or invalid. Request a new submission.');
-    const model=garments.forProduct(garments.readProductAssignments(env.JCN_STUDIO_GARMENT_MODELS),original.product_id,'T-Shirt');
+    const databaseMode = String(
+      env.JCN_STUDIO_V2_DB_CONFIG_ENABLED || ''
+    ).trim().toLowerCase() === 'true';
+
+    let model;
+
+    if (databaseMode) {
+      const {data:product,error:productError} =
+        await supabase
+          .from('products')
+          .select('id,category')
+          .eq('id',original.product_id)
+          .maybeSingle();
+
+      if (
+        productError ||
+        !product ||
+        String(product.id) !== original.product_id ||
+        !garments.canonicalCategory(product.category)
+      ) {
+        throw fail('Garment verification unavailable.');
+      }
+
+      model = await validateDatabaseProduct({
+        supabase,
+        product
+      });
+
+    } else {
+      model = garments.forProduct(
+        garments.readProductAssignments(
+          env.JCN_STUDIO_GARMENT_MODELS
+        ),
+        original.product_id,
+        'T-Shirt'
+      );
+    }
     if (!model || model.id!==production.model_id) throw fail('Garment model assignment changed. Request a new submission.');
     const {data:key,error} = await supabase.from('jcn_studio_v2_review_keys').select('payload_snapshot')
       .eq('request_id',row.id).eq('customer_id',row.user_id).maybeSingle();

@@ -11,6 +11,7 @@
 // =========================================================
 
 const { validateDatabaseProduct } = require('../services/jcn-studio-v2-pricing');
+const garmentRegistry = require('../../customer/js/jcn-studio-v2-garments');
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -174,19 +175,20 @@ function createJCNStudioV2ReviewRepository({
         );
       }
 
-      if (
-        !product ||
-        categoryOf(product.category) !== 'T-Shirt'
-      ) {
+      // Database mode never falls back to the environment allowlist.
+      const databaseMode = String(env.JCN_STUDIO_V2_DB_CONFIG_ENABLED || '')
+        .trim().toLowerCase() === 'true';
+
+      const actualCategory = databaseMode
+        ? garmentRegistry.canonicalCategory(product?.category)
+        : categoryOf(product?.category);
+
+      if (!product || !actualCategory) {
         throw new SubmissionError(
           'This garment is unavailable for Studio V2.',
           409
         );
       }
-
-      // Database mode never falls back to the environment allowlist.
-      const databaseMode = String(env.JCN_STUDIO_V2_DB_CONFIG_ENABLED || '')
-        .trim().toLowerCase() === 'true';
 
       if (databaseMode) {
         let model;
@@ -347,7 +349,7 @@ function createJCNStudioV2ReviewRepository({
         customer_email:
           customer.email || null,
 
-        apparel_type: 'T-Shirt',
+        apparel_type: actualCategory,
 
         apparel_size:
           selection.variants[0].size,

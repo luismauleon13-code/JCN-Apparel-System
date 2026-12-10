@@ -1089,12 +1089,63 @@ function checkoutItemSignature(items) {
    PayPal orders are still pending.
 ========================================================= */
 
+// Persist a regular checkout attempt in the existing customer-scoped session.
+// The server remains authoritative for pricing, stock and request ownership.
+async function persistRegularCheckoutAttempt(method, payload, preferredId = null) {
+  const key = getCheckoutSessionKey();
+  const session = getCheckoutSession();
+  if (!key || !session || !["COD", "PayPal"].includes(method)) {
+    throw new Error("Checkout session expired. Please review your cart.");
+  }
+  const items = payload.items.map(item => ({
+    product_id: String(item.product_id || item.id || "").toLowerCase(),
+    size: String(item.size || ""),
+    color: String(item.color || ""),
+    quantity: Number(item.quantity)
+  }));
+  const total = Math.round(Number(payload.total_amount) * 100);
+  const identity = JSON.stringify({
+    items,
+    phone: String(payload.customer_phone || "").trim(),
+    address: String(payload.shipping_address || "").trim(),
+    total,
+    method
+  });
+  const originalSession = JSON.stringify(session);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
+  const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  if (getCheckoutSessionKey() !== key || JSON.stringify(getCheckoutSession()) !== originalSession) {
+    throw new Error("Checkout changed. Please review your cart.");
+  }
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const existing = session.regularCheckoutAttempt;
+  if (existing) {
+    if (existing.method !== method || existing.fingerprint !== fingerprint || !uuid.test(existing.requestId || "") ||
+        (method === "COD" && !/^JCN-\d{8}-\d{6}$/.test(existing.orderNumber || ""))) {
+      throw new Error("A previous checkout attempt needs review. Check My Orders before starting a different purchase.");
+    }
+    return existing;
+  }
+  const attempt = {
+    method,
+    fingerprint,
+    requestId: uuid.test(preferredId || "") ? preferredId : crypto.randomUUID(),
+    ...(method === "COD" ? { orderNumber: generateOrderNumber() } : {})
+  };
+  session.regularCheckoutAttempt = attempt;
+  sessionStorage.setItem(key, JSON.stringify(session));
+  return attempt;
+}
+
 // PayPal uses a normal form POST; no browser fetch or extra confirmation.
 async function createPayPalOrder() {
   try {
     const token = localStorage.getItem("customerToken");
     const user = JSON.parse(localStorage.getItem("customerUser") || "null");
     if (!token || !user?.id) throw new Error("Please sign in again.");
+    if (cart.some(isCustomizedCheckoutItem)) {
+      throw new Error("Customized PayPal checkout is not yet available.");
+    }
     const signature = checkoutItemSignature(cart);
     if (!signature) throw new Error("Please review your checkout items.");
     const address = (document.getElementById("address")?.value || user.address || "").trim();
@@ -1104,12 +1155,15 @@ async function createPayPalOrder() {
       total_amount: Math.round((calculateSubtotal() + Number(checkoutShippingQuote.delivery_fee)) * 100) / 100 };
     const key = `jcnDirectPayPal_${user.id}`;
     const fingerprint = JSON.stringify(payload);
-    let previous = JSON.parse(sessionStorage.getItem(key) || "null");
-    if (!previous || previous.fingerprint !== fingerprint) {
-      previous = { fingerprint, requestId: crypto.randomUUID() };
-      sessionStorage.setItem(key, JSON.stringify(previous));
-    }
-        payload.request_id = previous.requestId;
+    const saved = readCheckoutStorage(sessionStorage, key);
+    const attempt = await persistRegularCheckoutAttempt(
+      "PayPal", payload,
+      saved?.fingerprint === fingerprint ? saved.requestId : null
+    );
+    const previous = { fingerprint, requestId: attempt.requestId };
+    // Keep the existing PayPal callback/cart cleanup contract.
+    sessionStorage.setItem(key, JSON.stringify(previous));
+    payload.request_id = previous.requestId;
 
     // =========================================
     // SAVE PAYPAL CART SNAPSHOT
@@ -1539,6 +1593,12 @@ try {
 
     : "/api/orders";
 
+  if (!hasCustomizedItems && paymentMethod === "COD") {
+    const attempt = await persistRegularCheckoutAttempt("COD", requestBody);
+    requestBody.request_id = attempt.requestId;
+    requestBody.order_number = attempt.orderNumber;
+  }
+
 
   /* =====================================================
      03. SEND ORDER REQUEST
@@ -1660,7 +1720,7 @@ try {
 
       data.order_number ||
 
-      orderNumber
+      requestBody.order_number
 
   };
 

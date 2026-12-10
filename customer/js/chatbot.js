@@ -3,7 +3,11 @@
    Each signed-in customer has separate history.
 ============================================ */
 
-const JCN_CHAT_API = "/api/chatbot";
+const JCN_CHAT_API =
+  ["localhost","127.0.0.1"].includes(location.hostname) &&
+  location.port==="5500"
+    ? "http://127.0.0.1:5000/api/chatbot"
+    : "/api/chatbot";
 const JCN_CHAT_STORAGE_PREFIX = "jcnChatHistory_customer_";
 const JCN_CHAT_HISTORY_LIMIT = 20;
 const JCN_CHAT_TIMEOUT_MS = 20000;
@@ -150,6 +154,133 @@ async function initializeJCNChatbot() {
       messages.scrollTop = messages.scrollHeight;
     }
 
+    function addDesignAction(rawConcept,fromPending=false){
+
+      const helper=window.JCNChatDesign;
+
+      if(!helper || !belongsToCurrentCustomer()){
+        return;
+      }
+
+      let concept;
+
+      try{
+        concept=helper.validate(rawConcept);
+      }catch{
+        return;
+      }
+
+      const card=document.createElement("div");
+      card.className="jcn-msg jcn-msg-bot";
+
+      const title=document.createElement("strong");
+      title.textContent=concept.title;
+
+      const sample=document.createElement("p");
+      sample.textContent=concept.text;
+      sample.style.cssText=
+        "font-size:18px;font-weight:700;color:#b99a43;"+
+        "overflow-wrap:anywhere;margin:8px 0;";
+
+      const description=document.createElement("p");
+      description.textContent=concept.description;
+
+      const note=document.createElement("small");
+      note.textContent=
+        "Adds editable front text. Existing artwork is preserved.";
+
+      const button=document.createElement("button");
+      button.type="button";
+
+      const inStudio=Boolean(window.JCNStudioAIDesign);
+
+      button.textContent=inStudio
+        ? "Apply Design to Studio"
+        : "Open Studio to Apply";
+
+      button.style.cssText=
+        "display:block;width:100%;margin-top:10px;"+
+        "padding:9px;border:1px solid #d4af37;"+
+        "background:#d4af37;color:#141414;"+
+        "font-weight:700;border-radius:7px;cursor:pointer;";
+
+      button.addEventListener("click",()=>{
+
+        if(!belongsToCurrentCustomer() || button.disabled){
+          return;
+        }
+
+        button.disabled=true;
+
+        try{
+
+          if(window.JCNStudioAIDesign){
+
+            const result=window.JCNStudioAIDesign.apply(
+              concept
+            );
+
+            if(result?.success!==true){
+              throw Error("The design could not be applied.");
+            }
+
+            if(fromPending){
+              try{
+                helper.clear(sessionStorage);
+              }catch{}
+            }
+
+            button.textContent="Design Added";
+            note.textContent=
+              "Added as an editable text layer. You can undo it.";
+
+            status.textContent="Design added to Studio.";
+
+            setOpen(false);
+
+            return;
+          }
+
+          if(!window.confirm(
+            "Open Customization Studio with this design suggestion?"
+          )){
+            button.disabled=false;
+            return;
+          }
+
+          helper.save(
+            sessionStorage,
+            session.id,
+            concept
+          );
+
+          const target=new URL(
+            "jcn-customize-v2-phase1.html",
+            document.baseURI
+          );
+
+          if(target.origin!==location.origin){
+            throw Error("Invalid Studio destination.");
+          }
+
+          location.assign(target.href);
+
+        }catch(error){
+
+          status.textContent=error.message;
+          note.textContent=error.message;
+          button.disabled=false;
+        }
+      });
+
+      card.append(
+        title,sample,description,note,button
+      );
+
+      messages.appendChild(card);
+      messages.scrollTop=messages.scrollHeight;
+    }
+
     function displayHistory() {
       messages.replaceChildren();
       if (history.length) {
@@ -165,6 +296,24 @@ async function initializeJCNChatbot() {
     }
 
     displayHistory();
+
+    if(window.JCNStudioAIDesign && window.JCNChatDesign){
+
+      const pending=window.JCNChatDesign.load(
+        sessionStorage,
+        session.id
+      );
+
+      if(pending){
+
+        addDesignAction(pending,true);
+
+        setOpen(true);
+
+        status.textContent=
+          "Validate your garment and open Design before applying the suggestion.";
+      }
+    }
 
     function setBusy(value) {
       busy = value;
@@ -222,11 +371,21 @@ async function initializeJCNChatbot() {
         }
 
         addMessage(reply, "bot");
+
+        if(data.design_concept){
+          addDesignAction(data.design_concept);
+        }
         history.push({ role: "assistant", content: reply });
         history = history.slice(-JCN_CHAT_HISTORY_LIMIT);
         saveHistory();
 
-        status.textContent = data.mode === "faq" || data.category
+        status.textContent = data.mode === "catalog-ai"
+          ? "AI-generated design concept"
+          : data.design_source === "template"
+          ? "Built-in design suggestion"
+          : data.mode === "catalog"
+          ? "Based on current product catalog"
+          : data.mode === "faq" || data.category
           ? "Automated customer support"
           : "";
       } catch (error) {

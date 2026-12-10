@@ -9,7 +9,7 @@ function extract(start,end) {const a=source.indexOf(start),b=source.indexOf(end,
 function paymentContext() {
   const state={order:{id:'order-fixture',user_id:'customer-fixture',subtotal:200,delivery_fee:85,total_amount:285,
     payment_method:'PayPal',payment_status:'Unpaid',status:'Pending',paypal_order_id:null,paypal_capture_id:null},calls:[],updates:[]};
-  const context={require,console:{error(){},warn(){}},verifiedPayableTotal,
+  const context={require,jcnAtomicPayPal:()=>null,console:{error(){},warn(){}},verifiedPayableTotal,
     PAYPAL_PAYABLE_STATUSES:['Pending','Pending Payment'],PAYPAL_UNPAID_STATUSES:['Unpaid','Pending'],PAYPAL_BACKEND_URL:'https://fixture.invalid',
     getPayPalSystemOrder:async()=>({...state.order}),
     ensurePayPalOrderOwner:(order,customer)=>{if(order.user_id!==customer)throw Error('owner');},

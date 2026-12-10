@@ -50,7 +50,7 @@
     category: 'Sweatshirt',
     productId: null, // Pending a verified catalog UUID.
     fit: 'Relaxed cut · physical fit pending',
-    path: '/assets/source/studio/crewneck-review/jcn-french-terry-crewneck-review.glb',
+    path: '../assets/models/studio/jcn-crewneck-worn-drape-v1.glb',
     chart: 'crewneck-review-front-back-v1',
     artworkLayout: 'front-back-square-v1',
     printFinish: 'matte',
@@ -58,7 +58,7 @@
     garmentNode: 'JCN_French_Terry_Crewneck',
     printMaterials: frontBackPrintMaterials,
     editorProjection: Object.freeze({
-      outline: '/assets/source/studio/crewneck-review/jcn-french-terry-crewneck-review-outline.png',
+      outline: '/customer/assets/models/studio/jcn-french-terry-crewneck-review-outline.png',
       aspect: 1.61392,
       top: 33.529,
       width: 24.441
@@ -70,7 +70,7 @@
     category: 'Polo Shirt',
     productId: null, // Pending a verified catalog UUID.
     fit: 'Classic cut · physical fit pending',
-    path: '/assets/source/studio/polo-review/jcn-plain-pique-polo-review.glb',
+    path: '../assets/models/studio/jcn-plain-polo-worn-drape-v1.glb',
     chart: 'plain-pique-polo-front-back-v1',
     artworkLayout: 'front-back-square-v1',
     avatar: 'bundled-static-avatar',
@@ -78,7 +78,7 @@
     printMaterials: frontBackPrintMaterials,
     editorProjection: Object.freeze({
       ...poloProjection,
-      outline: '/assets/source/studio/polo-review/jcn-plain-pique-polo-review-outline.png'
+      outline: '/customer/assets/models/studio/jcn-plain-pique-polo-review-outline.png'
     })
   });
   const tippedPolo = Object.freeze({
@@ -86,7 +86,7 @@
     category: 'Polo Shirt',
     productId: null, // Pending a verified catalog UUID and its approved trim colorways.
     fit: 'Classic cut · physical fit pending',
-    path: '/assets/source/studio/polo-review/jcn-tipped-pique-polo-review.glb',
+    path: '../assets/models/studio/jcn-tipped-polo-worn-drape-v1.glb',
     chart: 'tipped-pique-polo-front-back-v1',
     artworkLayout: 'front-back-square-v1',
     avatar: 'bundled-static-avatar',
@@ -94,10 +94,48 @@
     printMaterials: frontBackPrintMaterials,
     editorProjection: Object.freeze({
       ...poloProjection,
-      outline: '/assets/source/studio/polo-review/jcn-tipped-pique-polo-review-outline.png'
+      outline: '/customer/assets/models/studio/jcn-tipped-pique-polo-review-outline.png'
     })
   });
-  const models = new Map([tee, oversizedTee, regularTee, crewneck, plainPolo, tippedPolo].map(model => [model.id, model]));
+  const hoodie = Object.freeze({
+    id: 'jcn-fleece-hoodie-v1',
+    category: 'Hoodie',
+    productId: null,
+    fit: 'Relaxed pullover cut - physical fit pending',
+    path: '../assets/models/studio/jcn-hoodie-worn-drape-v1.glb',
+    chart: 'hoodie-front-back-v1',
+    artworkLayout: 'front-back-square-v1',
+    printFinish: 'matte',
+    avatar: 'bundled-static-avatar',
+    garmentNode: 'JCN_Fleece_Hoodie',
+    printMaterials: frontBackPrintMaterials
+  });
+
+  // Synthetic staging test assignments.
+  const stagingProfiles = [
+    Object.freeze({
+      ...hoodie,
+      id: 'jcn-staging-hoodie-v1',
+      productId: 'a1c40a12-0387-427e-850d-fa9d4c968a72'
+    }),
+    Object.freeze({
+      ...crewneck,
+      id: 'jcn-staging-crewneck-v1',
+      productId: '7e9bdf92-a9e0-4232-b7f7-93bca33de3c1'
+    }),
+    Object.freeze({
+      ...plainPolo,
+      id: 'jcn-staging-plain-polo-v1',
+      productId: 'd5000000-0000-4000-8000-000000000001'
+    }),
+    Object.freeze({
+      ...tippedPolo,
+      id: 'jcn-staging-tipped-polo-v1',
+      productId: 'fe307f6f-01ca-46ad-a7a1-5e942c9ad391'
+    })
+  ];
+
+  const models = new Map([...stagingProfiles, tee, oversizedTee, regularTee, crewneck, plainPolo, tippedPolo, hoodie].map(model => [model.id, model]));
   function resolve(id, category, productId) {
     const model = models.get(id);
     return model && model.category === canonicalCategory(category)

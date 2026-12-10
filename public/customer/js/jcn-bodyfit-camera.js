@@ -34,6 +34,61 @@ function initializeCamera() {
   const results = $('bodyFitResults');
   const accept = $('bodyFitAccept');
   const acceptedNotice = $('bodyFitScanAccepted');
+
+  const assistedFields = document.createElement('div');
+
+  assistedFields.className = 'manual-fields';
+
+  assistedFields.style.margin = '16px 0';
+
+  assistedFields.innerHTML =
+    '<label>Measured chest circumference (cm)' +
+    '<input id="bodyFitMeasuredChest" type="number" ' +
+    'min="50" max="180" step="0.1" ' +
+    'inputmode="decimal" placeholder="e.g. 96"></label>' +
+
+    '<label>Fit preference' +
+    '<select id="bodyFitScanPreference">' +
+    '<option>Regular</option>' +
+    '<option>Slim</option>' +
+    '<option>Relaxed</option>' +
+    '</select></label>' +
+
+    '<p class="muted" style="grid-column:1/-1;">' +
+    'Measure around the fullest part of your chest using a level tape. ' +
+    'The camera checks your pose; it does not measure circumference.' +
+    '</p>';
+
+  // Keep the next action at the top of the completed scan, above optional details.
+  $('bodyFitPairStatus').after(assistedFields, accept);
+  const sizingStatus = document.createElement('p');
+  sizingStatus.id = 'bodyFitSizingStatus';
+  sizingStatus.className = 'jcn-scan-status';
+  sizingStatus.setAttribute('role', 'status');
+  sizingStatus.setAttribute('aria-live', 'polite');
+  accept.after(sizingStatus);
+  const sizingMessage = message => { sizingStatus.textContent = message; };
+  function renderScanRecommendation(input = {}) {
+    try {
+      const result = window.JCNStudioBodyFit?.reviewScan({front, side, comparison, ...input});
+      const panel = $('bodyFitRecommendation');
+      if (panel?.parentElement === results) sizingStatus.after(panel);
+      if (!result) {
+        sizingMessage('Size recommendation is unavailable. Use manual measurements or reopen BodyFit.');
+        return null;
+      }
+      return result;
+    } catch {
+      sizingMessage('Size recommendation could not be calculated. Use manual measurements or reopen BodyFit.');
+      return null;
+    }
+  }
+
+  const measuredChest =
+    assistedFields.querySelector('#bodyFitMeasuredChest');
+
+  const scanPreference =
+    assistedFields.querySelector('#bodyFitScanPreference');
   const manual = $('bodyFitManual');
   const scale = $('bodyFitScale');
   const scaleForm = $('bodyFitScaleForm');
@@ -99,6 +154,11 @@ function initializeCamera() {
     view.hidden = !active;
     modes.hidden = active;
     results.hidden = phase !== 'complete';
+    sizingStatus.hidden = phase !== 'complete';
+    if (phase !== 'complete') sizingMessage('');
+
+    assistedFields.hidden =
+      phase !== 'complete' || !comparison?.agrees;
     accept.hidden = phase !== 'complete' || !comparison?.agrees;
     scale.hidden = scanMode() !== 'full';
     start.hidden = active || phase === 'complete';
@@ -146,6 +206,9 @@ function initializeCamera() {
   }
 
   function clearFront() {
+
+    measuredChest.value = '';
+
     front = null;
     calibrationFrame = null;
     still.width = 1;
@@ -238,7 +301,7 @@ function initializeCamera() {
     hold = null;
     sync();
     showCountdown(null);
-    say('Front view captured. Turn sideways for the second capture.');
+    say('Front captured. Turn sideways and hold still for 3 seconds.');
   }
 
   function complete(sample) {
@@ -246,6 +309,10 @@ function initializeCamera() {
     comparison = measure.compareViews(front, side);
     release();
     phase = 'complete';
+
+    scanPreference.value =
+      $('fitPreference').value || 'Regular';
+
     const notes = measure.proportions(front);
     const reference = front.mode === 'full' ? 'nose-to-foot span' : 'nose-to-hip span';
     $('bodyFitShoulderRatio').textContent = `${notes.shoulder}% of ${reference}`;
@@ -255,7 +322,12 @@ function initializeCamera() {
       : 'Torso proportions differ between views. Retake a view in the same position or continue with manual measurements.';
     sync();
     say('Front and side captured. Camera off.');
-    window.JCNStudioBodyFit?.reviewScan({front, side, comparison});
+    const result = renderScanRecommendation();
+    if (result) sizingMessage(comparison.agrees
+      ? 'Scan complete. Enter your measured chest circumference (cm), choose your fit, then select Check size recommendation.'
+      : 'Scan complete, but the views do not agree. Retake a view or use manual measurements.');
+    results.scrollIntoView?.({block:'start', behavior:'auto'});
+    if (comparison.agrees) measuredChest.focus({preventScroll:true});
   }
 
 
@@ -331,7 +403,7 @@ function keepFront(sample, now) {
         if (front) complete(capture);
         else captureFront(capture, sample, now);
       } else if (sample.ok) say(progress.moved ? 'Hold restarted. Keep still.'
-        : progress.seconds == null ? 'Position found. Hold still.' : 'Keep still for the capture.');
+        : progress.seconds == null ? 'Position found. Hold still.' : 'Hold still. Capture in ' + progress.seconds + ' second(s).');
       else if (sample.reason === 'visibility' && front && mode === 'upper') say('Keep your face, near shoulder, elbow, and hip visible.');
       else say(quality[sample.reason] ?? instructionsByMode[mode][sample.reason]);
     } catch {
@@ -422,15 +494,50 @@ function keepFront(sample, now) {
 /* =========================================================
    BODYFIT 3.0 — ACCEPT SCAN AND CHECK SIZE
 ========================================================= */
+function invalidateAssistedRecommendation() {
+  window.JCNStudioBodyFit?.clearScan();
+  if (phase === 'complete' && comparison?.agrees) {
+    sizingMessage('Check size recommendation to confirm the updated measurement and fit.');
+  }
+}
+measuredChest.addEventListener('input', invalidateAssistedRecommendation);
+scanPreference.addEventListener('change', invalidateAssistedRecommendation);
+
 accept.addEventListener('click', () => {
+
   if (phase !== 'complete' || !comparison?.agrees) {
-    say(
-      'Complete both front and side captures before checking your size.'
-    );
+    say('Complete both front and side captures first.');
     return;
   }
 
-  window.JCNStudioBodyFit?.reviewScan({front, side, comparison});
+  const chest=measuredChest.valueAsNumber;
+
+  if(!Number.isFinite(chest) ||
+      chest<50 ||
+      chest>180){
+
+    window.JCNStudioBodyFit?.clearScan();
+
+    sizingMessage('Enter a measured chest circumference from 50 to 180 cm.');
+
+    measuredChest.focus();
+
+    return;
+  }
+
+  const result = renderScanRecommendation({
+    measuredChest:chest,
+    preference:scanPreference.value
+  });
+  if (!result) return;
+  if (result.size) {
+    sizingMessage('Estimated recommended size: ' + result.size +
+      (result.available ? '. Available for the selected color.' : '. Out of stock for the selected color.'));
+  } else {
+    sizingMessage('No size recommendation yet. See the explanation below or use manual measurements.');
+  }
+  $('bodyFitRecommendation')?.scrollIntoView?.({block:'nearest', behavior:'auto'});
+
 });
 
   dialog.addEventListener('click', event => {

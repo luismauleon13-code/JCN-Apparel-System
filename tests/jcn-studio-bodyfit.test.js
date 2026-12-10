@@ -153,7 +153,7 @@ test('BodyFit holds capture for representative underexposed and overexposed fram
 });
 
 
-test('BodyFit requires three continuous seconds after either head-to-hip view settles', () => {
+test('BodyFit requires three continuous seconds of valid stable capture for each view', () => {
   for (const view of ['front', 'side']) {
     verifyCountdown(
       assessUpper(upperBody(view === 'side'), view)
@@ -164,32 +164,43 @@ test('BodyFit requires three continuous seconds after either head-to-hip view se
 });
 
 function verifyCountdown(sample) {
-  let progress = bodyFit.advanceCapture(null, sample, 0);
 
-  // 800ms stabilization + 3000ms continuous hold.
-  for (let now = 200; now <= 3800; now += 200) {
-    progress = bodyFit.advanceCapture(progress.hold, sample, now);
+  assert.equal(sample.ok,true);
 
-    if (now === 600) {
-      assert.equal(progress.seconds, null);
-    }
+  let progress=bodyFit.advanceCapture(
+    null,sample,0
+  );
 
-    if (now === 800) {
-      assert.equal(progress.seconds, 3);
-    }
+  assert.equal(progress.seconds,3);
+  assert.equal(progress.captured,false);
 
-    if (now === 2800) {
-      assert.equal(progress.seconds, 1);
-    }
+  for(let now=200;now<=3000;now+=200){
 
-    // Capture must not complete early.
-    // It becomes valid at 3800ms.
+    progress=bodyFit.advanceCapture(
+      progress.hold,sample,now
+    );
+
+    const expectedSeconds=
+      now===3000
+        ? 0
+        : Math.max(1,Math.ceil((3000-now)/1000));
+
+    assert.equal(
+      progress.seconds,
+      expectedSeconds,
+      'Incorrect countdown at '+now+'ms'
+    );
+
     assert.equal(
       progress.captured,
-      now === 3800,
-      `Incorrect capture state at ${now}ms`
+      now===3000,
+      'Incorrect capture state at '+now+'ms'
     );
   }
+
+  assert(
+    progress.hold.observations.length>=5
+  );
 }
 
 

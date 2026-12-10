@@ -595,7 +595,7 @@ module.exports = function registerStudioWorkflow({
           if (
             !product ||
             String(product.id) !== selection.product_id ||
-            garments.canonicalCategory(product.category) !== 'T-Shirt'
+            !garments.canonicalCategory(product.category)
           ) {
             throw fail(
               'This garment is unavailable for Studio V2 review.',

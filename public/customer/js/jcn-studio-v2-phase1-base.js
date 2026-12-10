@@ -199,6 +199,7 @@
   let dockTrigger;
   let designView={angle:'front',mode:'3d',framing:'shirt'};
   let editSide='front';
+  let shapePaletteColor='#eac35c';
   let inspectorExpanded=false;
   let adjustment=null;
   const dockTools=document.querySelectorAll('[data-dock-section]');
@@ -257,7 +258,7 @@
     },
     selectSurfaceLayer, beginSurfaceTransform, clearSelection, nudgeSelection,
     update:editProperties, batch:editSelection, addTemplate, addVector:element=>{
-      if(state.step==='design' && artwork.elementBounds({kind:'shape',element}))addLayer('shape',{name:element,element,color:'#181a1b'});
+      if(state.step==='design' && artwork.elementBounds({kind:'shape',element}))addLayer('shape',{name:element,element,color:shapePaletteColor});
     }
   };
   const currentProduct = () => products.find(product => product.id === state.product) || null;
@@ -438,6 +439,72 @@
     $('decreaseQty').disabled=state.qty<=1;
     $('increaseQty').disabled=!p || state.qty>=max;
   }
+  function requestDesignReview() {
+    if (!window.JCNStudioPhase1State?.canContinue()) {
+      showDialog(
+        "Complete Garment Selection",
+        "Please select and validate your garment, size, color and quantity first."
+      );
+      return;
+    }
+
+    const printedSides = ["front", "back"].filter(side =>
+      state.layers[side].some(layer => !layer.hidden)
+    );
+
+    if (!printedSides.length) {
+      selectStep("design");
+
+      showDialog(
+        "Complete Your Design",
+        "Please add at least one text, image or design element before continuing."
+      );
+
+      return;
+    }
+
+    const missing = printedSides.filter(side => {
+      const format = dtf?.find(printing?.[side]);
+
+      return !format ||
+        !dtf?.eligible(format, side) ||
+        printing?.version !== dtf?.version;
+    });
+
+    if (missing.length) {
+      selectStep("design");
+      selectEditSide(missing[0]);
+
+      const sides = missing.map(side =>
+        side === "front" ? "Front" : "Back"
+      ).join(" and ");
+
+      showDialog(
+        "DTF Print Type Required",
+        "Please choose a valid DTF print type for your " +
+        sides +
+        " artwork before continuing to Review."
+      );
+
+      $("demoDialog").addEventListener("close", () => {
+        const field = $("jcnDtfType");
+
+        if (field) {
+          field.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+          });
+
+          field.focus();
+        }
+      }, { once: true });
+
+      return;
+    }
+
+    selectStep("review");
+  }
+
   function selectStep(step) {
     if(!['shirt','design','review'].includes(step))return;
     if(step!=='shirt' && !window.JCNStudioPhase1State?.canContinue())return;
@@ -707,6 +774,66 @@
     return layer;
   }
   function escapeStr(s) {return String(s||'').trim();}
+  window.JCNStudioAIDesign = Object.freeze({
+
+    apply(rawConcept){
+
+      const helper=window.JCNChatDesign;
+
+      if(!helper){
+        throw Error('Design assistance is unavailable.');
+      }
+
+      const concept=helper.validate(rawConcept);
+      const product=currentProduct();
+
+      const permitted=helper.canApply({
+        step:state.step,
+        productId:product?.id,
+        model:product?.model,
+        validated:window.JCNStudioPhase1State
+          ?.canContinue()===true
+      });
+
+      if(!permitted){
+        throw Error(
+          'Choose a supported garment, validate its size and color, then open the Design step.'
+        );
+      }
+
+      if(state.layers.front.length>=50){
+        throw Error(
+          'Remove an unused front artwork layer before adding another.'
+        );
+      }
+
+      if($('demoDialog')?.open || $('bodyfitPanel')?.open){
+        throw Error('Close the active Studio dialog first.');
+      }
+
+      selectEditSide('front');
+
+      const layer=addLayer('text',{
+        ...window.JCNStudioPro?.newTextAppearance(),
+        name:concept.text.slice(0,22),
+        text:concept.text,
+        color:helper.textColor(state.color),
+        font:$('demoFont').value || 'Arial'
+      });
+
+      showToast(
+        'Suggested text added to the front. Edit or undo it using the existing tools.'
+      );
+
+      return {
+        success:true,
+        layerId:layer.id,
+        side:layer.side
+      };
+    }
+
+  });
+
   function addText() {
     const val=escapeStr($('demoText').value);
     if(!val){showToast('Enter text to add a layer.');$('demoText').focus();return;}
@@ -715,13 +842,250 @@
     showToast('Text added to '+layer.side+' shirt preview. Drag to reposition.');
   }
   const shapeEntries=[{label:'Star',symbol:'★'},{label:'Heart',symbol:'♥'},{label:'Circle',symbol:'●'},{label:'Square',symbol:'■'},{label:'Arrow',symbol:'➜'},{label:'Spark',symbol:'✦'}];
+  // JCN_EXPANDED_SHAPE_LIBRARY
+  shapeEntries.push(... [
+  {
+    "label": "Triangle",
+    "symbol": "▲"
+  },
+  {
+    "label": "Inverted Triangle",
+    "symbol": "▼"
+  },
+  {
+    "label": "Diamond",
+    "symbol": "◆"
+  },
+  {
+    "label": "Pentagon",
+    "symbol": "⬟"
+  },
+  {
+    "label": "Hexagon",
+    "symbol": "⬢"
+  },
+  {
+    "label": "Moon",
+    "symbol": "☾"
+  },
+  {
+    "label": "Sun",
+    "symbol": "☀︎"
+  },
+  {
+    "label": "Cross",
+    "symbol": "✚"
+  },
+  {
+    "label": "Flower",
+    "symbol": "✿"
+  },
+  {
+    "label": "Music",
+    "symbol": "♫"
+  },
+  {
+    "label": "Lightning",
+    "symbol": "⚡︎"
+  },
+  {
+    "label": "Infinity",
+    "symbol": "∞"
+  },
+  {
+    "label": "X Mark",
+    "symbol": "✖"
+  },
+  {
+    "label": "Check",
+    "symbol": "✓"
+  }
+]);
+
+  // JCN COLLAPSIBLE SHAPE COLOR PALETTE
+
+  const shapePaletteColors = [
+    "#ffffff","#e5e7eb","#9ca3af","#6b7280","#374151","#000000",
+    "#fecaca","#f87171","#ef4444","#dc2626","#991b1b","#7f1d1d",
+    "#fed7aa","#fdba74","#fb923c","#f97316","#c2410c","#7c2d12",
+    "#fef3c7","#fef08a","#fde047","#facc15","#eac35c","#a16207",
+    "#dcfce7","#86efac","#4ade80","#22c55e","#15803d","#14532d",
+    "#ccfbf1","#99f6e4","#5eead4","#14b8a6","#0f766e","#134e4a",
+    "#e0f2fe","#7dd3fc","#38bdf8","#0ea5e9","#0369a1","#0c4a6e",
+    "#dbeafe","#93c5fd","#60a5fa","#3b82f6","#1d4ed8","#172554",
+    "#f3e8ff","#d8b4fe","#a855f7","#9333ea","#6b21a8","#3b0764",
+    "#fce7f3","#f9a8d4","#f472b6","#ec4899","#be185d","#831843",
+    "#f5e6d3","#d6b28b","#b08968","#8b5e3c","#795548","#422006"
+  ];
+
+  function syncShapePalette() {
+    const panel = $("jcnShapePalettePanel");
+    if (!panel) return;
+
+    const selected = findSelected();
+
+    if (selected?.kind === "shape" &&
+        /^#[0-9a-f]{6}$/i.test(selected.color)) {
+      shapePaletteColor = selected.color.toLowerCase();
+    }
+
+    const locked = selected?.kind === "shape" &&
+      selectedLayers().some(layer => layer.locked);
+
+    $("jcnPalettePreview").style.background = shapePaletteColor;
+
+    $("jcnPaletteColorLabel").textContent =
+      shapePaletteColor.toUpperCase();
+
+    panel.querySelectorAll("[data-palette-color]").forEach(button => {
+      const active =
+        button.dataset.paletteColor === shapePaletteColor;
+
+      button.disabled = Boolean(locked);
+      button.setAttribute("aria-pressed", String(active));
+
+      button.style.outline =
+        active ? "2px solid #eac35c" : "none";
+
+      button.textContent = active ? "\u2713" : "";
+    });
+  }
+
+  function applyShapePaletteColor(color) {
+    if (state.step !== "design") return;
+    if (!shapePaletteColors.includes(color)) return;
+
+    const selected = findSelected();
+
+    if (selected?.kind === "shape" &&
+        selectedLayers().some(layer => layer.locked)) {
+      return;
+    }
+
+    shapePaletteColor = color;
+
+    if (selected?.kind === "shape") {
+      editProperties({color});
+    }
+
+    syncShapePalette();
+  }
+
+  function mountShapePalette(holder) {
+    if ($("jcnShapePalettePanel")) return;
+
+    const panel = document.createElement("div");
+    panel.id = "jcnShapePalettePanel";
+
+    const style = document.createElement("style");
+    style.textContent = [
+      "#jcnShapePalettePanel{margin:10px 0;min-width:0}",
+      "#jcnShapePaletteDrawer[hidden]{display:none!important}",
+      "#elementsAccordion .jcn-palette-open > :not(#jcnShapePalettePanel){display:none!important}",
+      "#elementsGrid{max-height:240px;overflow-y:auto}",
+      "#jcnPaletteSwatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:4px;max-height:230px;overflow-y:auto}",
+      "#jcnPaletteSwatches button{min-width:0;width:100%;aspect-ratio:1;border:1px solid #777;border-radius:5px;cursor:pointer;font-weight:bold;text-shadow:0 0 3px #000}",
+      "#jcnPaletteSwatches button:disabled{cursor:not-allowed;opacity:.55}"
+    ].join("\n");
+
+    document.head.append(style);
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", "jcnShapePaletteDrawer");
+    toggle.style.cssText =
+      "width:100%;display:flex;align-items:center;gap:10px;" +
+      "padding:10px;border:1px solid #96763a;" +
+      "border-radius:9px;cursor:pointer;";
+
+    const preview = document.createElement("span");
+    preview.id = "jcnPalettePreview";
+    preview.style.cssText =
+      "width:25px;height:25px;border:1px solid #999;" +
+      "border-radius:5px;flex-shrink:0;";
+
+    const label = document.createElement("span");
+    label.textContent = "Color Palette";
+    label.style.flex = "1";
+
+    const arrow = document.createElement("span");
+    arrow.textContent = "\u2304";
+
+    toggle.append(preview, label, arrow);
+
+    const drawer = document.createElement("div");
+    drawer.id = "jcnShapePaletteDrawer";
+    drawer.hidden = true;
+    drawer.style.cssText = "padding:10px 0;";
+
+    const heading = document.createElement("strong");
+    heading.textContent = "Choose Element Color";
+
+    const colorLabel = document.createElement("p");
+    colorLabel.id = "jcnPaletteColorLabel";
+    colorLabel.style.cssText = "font-size:12px;margin:8px 0;";
+
+    const palette = document.createElement("div");
+    palette.id = "jcnPaletteSwatches";
+
+    for (const color of shapePaletteColors) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.paletteColor = color;
+      button.title = color;
+      button.setAttribute("aria-label", "Choose color " + color);
+      button.style.background = color;
+      button.style.color = "#ffffff";
+
+      button.onclick = () => applyShapePaletteColor(color);
+
+      palette.append(button);
+    }
+
+    const done = document.createElement("button");
+    done.type = "button";
+    done.textContent = "Done - Back to Elements";
+    done.style.cssText =
+      "width:100%;padding:10px;margin-top:12px;" +
+      "background:#eac35c;color:#111;border:0;" +
+      "border-radius:8px;font-weight:bold;cursor:pointer;";
+
+    function setDrawer(open) {
+      drawer.hidden = !open;
+
+      holder.parentElement.classList.toggle(
+        "jcn-palette-open", open
+      );
+
+      toggle.setAttribute("aria-expanded", String(open));
+      arrow.textContent = open ? "\u2303" : "\u2304";
+
+      if (open) syncShapePalette();
+    }
+
+    toggle.onclick = () => setDrawer(drawer.hidden);
+
+    done.onclick = () => {
+      setDrawer(false);
+      toggle.focus();
+    };
+
+    drawer.append(heading, colorLabel, palette, done);
+    panel.append(toggle, drawer);
+    holder.before(panel);
+
+    syncShapePalette();
+  }
+
   function renderShapes() {
     const holder=$('elementsGrid');holder.replaceChildren();
+    mountShapePalette(holder);
     shapeEntries.forEach(shape=>{
       const button=document.createElement('button');button.type='button';button.title='Add '+shape.label;
       button.innerHTML='<span></span><small></small>';button.querySelector('span').textContent=shape.symbol;
       button.querySelector('small').textContent=shape.label;
-      button.onclick=()=>{addLayer('shape',{name:shape.label,symbol:shape.symbol,color:$('demoTextColor').value});showToast(shape.label+' added on the shirt preview.');};
+      button.onclick=()=>{addLayer('shape',{name:shape.label,symbol:shape.symbol,color:shapePaletteColor});showToast(shape.label+' added on the shirt preview.');};
       holder.append(button);
     });
   }
@@ -830,6 +1194,7 @@
     for(const id of ['demoText','demoFont'])$(id).disabled=locked && selected.kind==='text';
     $('demoTextColor').disabled=locked;
     $('duplicateLayer').disabled=!selected;
+    syncShapePalette();
     if(selected){
       $('selectedLayerName').textContent=selected.name+(locked?' · locked':'');
       for(const [id,value,label] of [['elementSize',selected.scale,selected.scale+'%'],['elementRotation',selected.rotate,selected.rotate+'°'],['elementOpacity',selected.opacity,selected.opacity+'%']]){
@@ -875,29 +1240,49 @@
   function clearScan() {
     scanContext=null;
     if(pendingFit?.basis==='scan')showFitResult('');
+    if(state.fitResult?.basis==='scan' && !state.fitResult.applied)state.fitResult=null;
   }
-  window.JCNStudioBodyFit={clearScan, reviewScan({front,side,comparison,evidence=null,scanId=null}) {
+  window.JCNStudioBodyFit={clearScan, reviewScan({front,side,comparison,evidence=null,scanId=null,measuredChest=null,preference=null}) {
     if(!front?.ok || !side?.ok || !comparison?.agrees){
       clearScan();
       $('bodyFitResults').append($('bodyFitRecommendation'));
       showFitResult('Size recommendation unavailable. Retake matching front and side views.');
-      return;
+      return {reason:'scan-quality'};
     }
-    scanContext={evidence,scanId,productId:state.product};
+    if(["Slim","Regular","Relaxed"].includes(preference)){
+      state.fitPreference=preference;
+      $('fitPreference').value=preference;
+    }
+
+    scanContext={
+      evidence,
+      scanId,
+      measuredChest,
+      pairValid:true,
+      productId:state.product
+    };
     $('bodyFitResults').append($('bodyFitRecommendation'));
-    const result=estimateConfirmedFit();
+    const product=currentProduct();
+    const result=product ? estimateConfirmedFit() : {reason:'chart'};
     if(result.size){
       state.fitResult={...result,productId:state.product,basis:'scan',applied:false};
-      showFitResult('Selected garment: '+currentProduct().name+'. Fit preference: '+state.fitPreference+
-        '. Measurement basis: validated calibrated circumference. '+(result.available?'In stock; checked again when applied.':'Currently out of stock.'),state.fitResult);
+      showFitResult('Selected garment: '+product.name+'. Fit preference: '+state.fitPreference+
+        '. Measurement basis: '+(scanContext.measuredChest!=null ? 'customer-confirmed chest circumference after camera scan. ' : 'validated calibrated circumference. ')+(result.available?'In stock; checked again when applied.':'Currently out of stock.'),state.fitResult);
     }else{
+      if(state.fitResult?.basis==='scan' && !state.fitResult.applied)state.fitResult=null;
       const reason={calibration:'This camera provides 2D pose proportions, without physical scale or measured chest circumference. Height calibration only estimates projected lengths; it cannot measure chest depth.',
         stale:'The calibrated measurement expired or belongs to another scan or garment.',
         'measurement-evidence':'A verified physical calibration and measured chest circumference are required.',
         chart:'The selected garment has no configured physical size-chart widths.',
         range:'The measured chest and fit allowance exceed the available garment widths.'}[result.reason] || 'Verified garment dimensions are unavailable.';
-      showFitResult('Size recommendation unavailable. '+reason+' Manual sizing is optional.');
+      showFitResult(
+        result.reason==='calibration' ||
+        result.reason==='measurement'
+        ? 'Automatic size recommendation unavailable without a verified physical scale or confirmed chest measurement. Scan complete. Enter your measured chest circumference and fit preference, then check your recommended size.'
+        : 'Size recommendation unavailable. '+reason
+    );
     }
+    return result;
   }};
   function cancelFitValidation() {
     if(!fitValidation)return;
@@ -914,13 +1299,14 @@
     if(recommendation){
       recommendation.hidden=!message;
       sizeHeading.hidden=!message;
-      sizeHeading.textContent=result ? 'Estimated recommended size: '+result.size : 'Size recommendation unavailable';
+      sizeHeading.textContent=result ? 'Estimated recommended size: '+result.size :
+        (scanContext?.pairValid && scanContext.measuredChest==null ? 'Confirm your chest measurement' : 'Size recommendation unavailable');
       $('bodyFitStockStatus').textContent='';
     }
     const confidence=$('manualFitConfidence');
     if(confidence){
       confidence.hidden=!result;
-      confidence.textContent=!result ? '' : result.basis==='scan' ? 'Calibrated measurement estimate; fit still depends on garment cut and fabric.' : result.method==='flat width'
+      confidence.textContent=!result ? '' : result.basis==='scan' ? 'Camera-assisted chart recommendation. Confirmed measurements, garment cut and fabric affect fit.' : result.method==='flat width'
         ? 'Direct chart comparison using your garment measurements. Fabric and cut can affect fit.'
         : 'Approximate fit using your chest circumference and selected fit allowance. A similar garment gives a more direct comparison.';
     }
@@ -932,6 +1318,20 @@
   }
   function estimateConfirmedFit() {
     const chart=window.JCNStudioPhase1State?.sizeChart() ?? [];
+    if(state.fitMethod==='auto' &&
+        scanContext?.measuredChest!=null &&
+        scanContext.productId===state.product){
+
+      return window.JCNStudioSizing.estimateAssisted(
+        chart,
+        {
+          pairValid:scanContext.pairValid,
+          measuredChest:scanContext.measuredChest,
+          preference:state.fitPreference
+        }
+      );
+    }
+
     if(state.fitMethod==='auto')return window.JCNStudioSizing.estimateScan(chart,scanContext?.evidence,
       {productId:state.product,scanId:scanContext?.scanId,preference:state.fitPreference});
     return window.JCNStudioSizing.estimate(chart,state.manual,state.fitPreference);
@@ -976,7 +1376,7 @@
     const fit=$('jcnReviewFit');
     if(!fit)return;
     const result=state.fitResult?.productId===state.product ? state.fitResult : null;
-    const text=result ? (result.basis==='scan'?'Calibrated estimate: ':'Manual estimate: ')+result.size+' ('+result.method+'). '
+    const text=result ? (result.basis==='scan'?'Camera-assisted estimate: ':'Manual estimate: ')+result.size+' ('+result.method+'). '
       +(result.applied?'Applied to the size picker.':'The size picker was left as selected.')
       : Object.values(state.manual||{}).some(value=>value!=null) ? 'Manual measurements recorded.' : '';
     fit.textContent=text;
@@ -1064,7 +1464,12 @@
   }
   window.JCNStudioDraftBridge = { capture: captureDraft, restore: restoreDraft, catalog: () => catalogRequest };
   // -- Bind UI interactions --
-  document.querySelectorAll('.step-card').forEach(b=>b.onclick=()=>selectStep(b.dataset.step));
+  document.querySelectorAll('.step-card').forEach(b=>{
+    b.onclick=()=>{
+      if(b.dataset.step==='review')requestDesignReview();
+      else selectStep(b.dataset.step);
+    };
+  });
   document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>{
     const view=button.dataset.view;
     if(state.step==='design' && ['front','back'].includes(view))selectEditSide(view);
@@ -1256,7 +1661,7 @@
   // Shortcuts use the already working Phase 1.1 editing functions.
   $('nextToDesign').onclick=()=>selectStep('design');
   $('reviewBackToShirt').onclick=()=>selectStep('shirt');
-  $('nextToReview').onclick=()=>selectStep('review');
+  $('nextToReview').onclick=()=>requestDesignReview();
   $('reviewBackToDesign').onclick=()=>selectStep('design');
   $('closeDesignDock').onclick=closeDock;
   inspectLayer?.addEventListener('click',()=>{

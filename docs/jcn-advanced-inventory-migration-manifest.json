@@ -1,0 +1,72 @@
+{
+  "phase": "Advanced Inventory",
+  "branch": "integration/final-mock-defense",
+  "stagingDevelopment": "PASS",
+  "stagingHttpVerification": "PASS",
+  "productionMigrationReplay": "PENDING",
+  "productionActivation": "BLOCKED",
+  "productionBaselineReconciliationRequired": true,
+  "manualBrowserTesting": "PENDING",
+  "migrationCandidates": [
+    {
+      "file": "sql/jcn_variant_inventory_phase2a.sql",
+      "sha256": "355d44cf9308ad235432282d590149888b356de7a307b61446baa5f3b01531ef",
+      "bytes": 1763
+    },
+    {
+      "file": "sql/jcn_variant_allocation_draft_v1.sql",
+      "sha256": "8914fa51cc736f6c7a29c134c54d0e2d2aca39808419dbc7a32154f5933d31c3",
+      "bytes": 5029
+    },
+    {
+      "file": "sql/jcn_variant_debit_plan_v1.sql",
+      "sha256": "519fc89ec08f8f8178166ad089bff31c668bc426916eeea46946e32db96b4a6b",
+      "bytes": 2717
+    },
+    {
+      "file": "sql/jcn_variant_atomic_checkout_phase2d2.sql",
+      "sha256": "e9fdac14ac02adb60a99f73e2b03980793f4c4416730feeefda0783bf03d9066",
+      "bytes": 4558
+    },
+    {
+      "file": "sql/jcn_variant_restock_phase2e1.sql",
+      "sha256": "e9ad988281abc5fa9a8a3635fdee96ad7dfa8b8a0721bac1c4d76a57ca053bfb",
+      "bytes": 9339
+    },
+    {
+      "file": "sql/jcn_custom_cod_reservation_phase2e2.sql",
+      "sha256": "6abf00ba7c02b80df70ee0cc8c30a7a871413c00186321821447923b66ae9f57",
+      "bytes": 1837
+    },
+    {
+      "file": "sql/jcn_variant_stock_history_phase2e3.sql",
+      "sha256": "f1e6bd6774c710b615487de493f90632aaf548e837284acbbd66392f63d19011",
+      "bytes": 2368
+    },
+    {
+      "file": "sql/jcn_variant_adjust_phase2e4.sql",
+      "sha256": "71d8be1a42aaf2f098bb09142ac8e82bac9035ebb583e1a10de4a2b2beb254d4",
+      "bytes": 5396
+    },
+    {
+      "file": "sql/jcn_variant_catalog_guard_phase2e5a.sql",
+      "sha256": "90361c02daeaa7d2393ce29c63b7ac3318ee28fa569180893fef919083e7c5ce",
+      "bytes": 4002
+    }
+  ],
+  "stagingOnly": [
+    {
+      "file": "sql/staging-only/jcn_staging_variant_pilot_phase2e5d.sql",
+      "sha256": "c7262ba03acd8d743efda5d6ba998fd30c5858b06e1c48ecab46948b75229949",
+      "bytes": 2452
+    }
+  ],
+  "productionRequirements": [
+    "Reconcile existing function fingerprints",
+    "Install missing regular checkout reservation foundation",
+    "Replay migrations against isolated production-compatible database",
+    "Verify five-user compatibility",
+    "Require physically confirmed variant allocations",
+    "Never apply synthetic staging pilot to production"
+  ]
+}

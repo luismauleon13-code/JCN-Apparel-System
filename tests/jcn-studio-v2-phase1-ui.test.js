@@ -77,6 +77,9 @@ function setup(validationPrice, respondToPreview) {
     addEventListener(name,fn){(this.events[name]??=[]).push(fn)},
     emit(name){for(const fn of (this.events[name]||[]))fn({detail:null})}
   };
+  win["JCNVariantAvailability"] =
+    require('../shared/js/jcn-variant-availability');
+
   const previews=[];
   const fetchMock=async (url,opts={})=>{
     assert.ok(url.endsWith('/selection-preview'));

@@ -1,0 +1,918 @@
+{
+  "version": 1,
+  "source": "JCN Apparel / KIGEN supplied product posters",
+  "inventorySource": "Staff-managed product inventory",
+  "supplierAvailabilityIsNotStock": true,
+  "products": [
+    {
+      "code": "5900",
+      "name": "Heavy Hybrid Cotton Tee",
+      "category": "T-Shirt",
+      "fabric": "High-Grade Heavyweight Fabric",
+      "blend": {
+        "cotton": 80,
+        "polyester": 20
+      },
+      "gsm": 240,
+      "fit": "Relaxed Fit",
+      "colors": [
+        {
+          "id": "5900-01",
+          "name": "Black",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-02",
+          "name": "Charcoal Gray",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-03",
+          "name": "Earth",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-04",
+          "name": "Elk",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-05",
+          "name": "Fatigue",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-06",
+          "name": "Lagoon",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-07",
+          "name": "Liton White",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-08",
+          "name": "Marshmallow",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-09",
+          "name": "Maple",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-10",
+          "name": "Midnight",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-11",
+          "name": "Oat",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-12",
+          "name": "Orange",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-13",
+          "name": "Pastel Blue",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-14",
+          "name": "Ponderosa Pine",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-15",
+          "name": "Blue Coral",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-16",
+          "name": "Taupe",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-17",
+          "name": "Orchid Ice",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-18",
+          "name": "Doe",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-19",
+          "name": "Elder Lilac",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-20",
+          "name": "Douglas Fir",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-21",
+          "name": "Eclipse",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-22",
+          "name": "Red",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-23",
+          "name": "Redwood",
+          "verificationRequired": false
+        },
+        {
+          "id": "5900-24",
+          "name": "Dark Dahlia",
+          "verificationRequired": false
+        }
+      ],
+      "sizeChart": [
+        {
+          "size": "XS",
+          "length": 26,
+          "width": 19,
+          "sleeve": 9
+        },
+        {
+          "size": "S",
+          "length": 27,
+          "width": 20,
+          "sleeve": 9.25
+        },
+        {
+          "size": "M",
+          "length": 28,
+          "width": 21,
+          "sleeve": 9.75
+        },
+        {
+          "size": "L",
+          "length": 29,
+          "width": 22,
+          "sleeve": 10
+        },
+        {
+          "size": "XL",
+          "length": 30,
+          "width": 23,
+          "sleeve": 10.5
+        },
+        {
+          "size": "2XL",
+          "length": 31,
+          "width": 24,
+          "sleeve": 11
+        },
+        {
+          "size": "3XL",
+          "length": 32,
+          "width": 25,
+          "sleeve": 11.5
+        }
+      ],
+      "measurementUnit": "inches",
+      "referenceOnly": true,
+      "productionModelVerified": false
+    },
+    {
+      "code": "7000",
+      "name": "Heavy Poly Cotton Tee",
+      "category": "T-Shirt",
+      "fabric": "High-Grade Heavyweight Fabric",
+      "blend": {
+        "cotton": 35,
+        "polyester": 65
+      },
+      "gsm": 230,
+      "fit": "Regular Fit",
+      "colors": [
+        {
+          "id": "7000-01",
+          "name": "Acid Gray",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-02",
+          "name": "Black",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-03",
+          "name": "Charcoal Gray",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-04",
+          "name": "Choco Brown",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-05",
+          "name": "Khaki",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-06",
+          "name": "Moss Green",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-07",
+          "name": "Maroon",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-08",
+          "name": "Navy Blue",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-09",
+          "name": "Sports Gray",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-10",
+          "name": "White",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-11",
+          "name": "Yellow Gold",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-12",
+          "name": "Honey Latte",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-13",
+          "name": "Caramel Machiato",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-14",
+          "name": "Steel Gray",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-15",
+          "name": "Sunny Side",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-16",
+          "name": "Red",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-17",
+          "name": "Spanish Latte",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-18",
+          "name": "Panna Cotta Coffee",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-19",
+          "name": "Ulta Violet",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-20",
+          "name": "Emerald Green",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-21",
+          "name": "Almond Milk Latte",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-22",
+          "name": "Hot Cocoa",
+          "verificationRequired": false
+        },
+        {
+          "id": "7000-23",
+          "name": "Hazelnut",
+          "verificationRequired": false
+        }
+      ],
+      "sizeChart": [
+        {
+          "size": "XS",
+          "length": 26,
+          "width": 18,
+          "sleeve": 9
+        },
+        {
+          "size": "S",
+          "length": 27,
+          "width": 19,
+          "sleeve": 9.25
+        },
+        {
+          "size": "M",
+          "length": 28,
+          "width": 20,
+          "sleeve": 10
+        },
+        {
+          "size": "L",
+          "length": 29,
+          "width": 21,
+          "sleeve": 10.25
+        },
+        {
+          "size": "XL",
+          "length": 30,
+          "width": 22,
+          "sleeve": 10.75
+        },
+        {
+          "size": "2XL",
+          "length": 31,
+          "width": 23,
+          "sleeve": 11
+        },
+        {
+          "size": "3XL",
+          "length": 32,
+          "width": 24,
+          "sleeve": 12
+        }
+      ],
+      "measurementUnit": "inches",
+      "referenceOnly": true,
+      "productionModelVerified": false
+    },
+    {
+      "code": "7350",
+      "name": "Heavy Jersey Oversized Mock Tee",
+      "category": "T-Shirt",
+      "fabric": "Heavy Jersey Fabric",
+      "blend": {
+        "cotton": 100,
+        "polyester": 0
+      },
+      "gsm": 350,
+      "fit": "Oversized Fit",
+      "colors": [
+        {
+          "id": "7350-01",
+          "name": "Black",
+          "verificationRequired": false
+        },
+        {
+          "id": "7350-02",
+          "name": "Off White",
+          "verificationRequired": false
+        },
+        {
+          "id": "7350-03",
+          "name": "Liton White",
+          "verificationRequired": false
+        }
+      ],
+      "sizeChart": [
+        {
+          "size": "XS",
+          "length": 27,
+          "width": 22,
+          "sleeve": 9.5
+        },
+        {
+          "size": "S",
+          "length": 28,
+          "width": 23,
+          "sleeve": 10
+        },
+        {
+          "size": "M",
+          "length": 29,
+          "width": 23.5,
+          "sleeve": 10.5
+        },
+        {
+          "size": "L",
+          "length": 30,
+          "width": 24.5,
+          "sleeve": 11
+        },
+        {
+          "size": "XL",
+          "length": 31,
+          "width": 25,
+          "sleeve": 12
+        },
+        {
+          "size": "2XL",
+          "length": 32,
+          "width": 26.5,
+          "sleeve": 12.25
+        },
+        {
+          "size": "3XL",
+          "length": 33,
+          "width": 27.5,
+          "sleeve": 12.75
+        }
+      ],
+      "measurementUnit": "inches",
+      "referenceOnly": true,
+      "productionModelVerified": false
+    },
+    {
+      "code": "8700",
+      "name": "Heavy French Terry Oversized Tee",
+      "category": "T-Shirt",
+      "fabric": "High-Grade Heavyweight French Terry Fabric",
+      "blend": {
+        "cotton": 60,
+        "polyester": 40
+      },
+      "gsm": 260,
+      "fit": "Oversized Fit",
+      "colors": [
+        {
+          "id": "8700-01",
+          "name": "Elk",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-02",
+          "name": "Hazel Wood",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-03",
+          "name": "Black",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-04",
+          "name": "Lagoon",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-05",
+          "name": "Marshmallow",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-06",
+          "name": "Mapple Syrup",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-07",
+          "name": "Ponderosa Pine",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-08",
+          "name": "Earth",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-09",
+          "name": "Rust",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-10",
+          "name": "Fatigue",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-11",
+          "name": "Taupe",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-12",
+          "name": "Blue Coral",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-13",
+          "name": "Midnight",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-14",
+          "name": "Oat",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-15",
+          "name": "Liton White",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-16",
+          "name": "Ice Flow",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-17",
+          "name": "Cool Gray",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-18",
+          "name": "Blush Peach",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-19",
+          "name": "Pastel Parchment",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-20",
+          "name": "Deep Royal",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-21",
+          "name": "Red",
+          "verificationRequired": false
+        },
+        {
+          "id": "8700-22",
+          "name": "Blush Rose",
+          "verificationRequired": false
+        }
+      ],
+      "sizeChart": [
+        {
+          "size": "XS",
+          "length": 27,
+          "width": 21,
+          "sleeve": 9
+        },
+        {
+          "size": "S",
+          "length": 28,
+          "width": 22,
+          "sleeve": 9.25
+        },
+        {
+          "size": "M",
+          "length": 29,
+          "width": 23,
+          "sleeve": 9.5
+        },
+        {
+          "size": "L",
+          "length": 30,
+          "width": 24,
+          "sleeve": 10.25
+        },
+        {
+          "size": "XL",
+          "length": 31,
+          "width": 25,
+          "sleeve": 10.5
+        },
+        {
+          "size": "2XL",
+          "length": 32,
+          "width": 26,
+          "sleeve": 10.75
+        }
+      ],
+      "measurementUnit": "inches",
+      "referenceOnly": true,
+      "productionModelVerified": false
+    },
+    {
+      "code": "8000",
+      "name": "French Terry Crewneck Sweatshirt",
+      "category": "Sweatshirt",
+      "fabric": "Midweight French Terry Knit Fabric",
+      "blend": {
+        "cotton": 60,
+        "polyester": 40
+      },
+      "gsm": 260,
+      "fit": "Relaxed Fit",
+      "colors": [
+        {
+          "id": "8000-01",
+          "name": "White",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-02",
+          "name": "Baby Pink",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-03",
+          "name": "Black",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-04",
+          "name": "Elk",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-05",
+          "name": "Lagoon",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-06",
+          "name": "Maroon",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-07",
+          "name": "Marshmallow",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-08",
+          "name": "British Green",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-09",
+          "name": "Oat",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-10",
+          "name": "Midnight",
+          "verificationRequired": false
+        },
+        {
+          "id": "8000-11",
+          "name": "Baby Blue",
+          "verificationRequired": false
+        }
+      ],
+      "sizeChart": [
+        {
+          "size": "S",
+          "length": 27,
+          "width": 21,
+          "sleeve": 21.5
+        },
+        {
+          "size": "M",
+          "length": 28,
+          "width": 22,
+          "sleeve": 22.5
+        },
+        {
+          "size": "L",
+          "length": 29,
+          "width": 23,
+          "sleeve": 23
+        },
+        {
+          "size": "XL",
+          "length": 30,
+          "width": 24,
+          "sleeve": 24
+        },
+        {
+          "size": "2XL",
+          "length": 31,
+          "width": 25,
+          "sleeve": 24.5
+        }
+      ],
+      "measurementUnit": "inches",
+      "referenceOnly": true,
+      "productionModelVerified": false
+    },
+    {
+      "code": "9000",
+      "name": "Plain Pique Polo Shirt",
+      "category": "Polo Shirt",
+      "fabric": "Pique Knit Fabric",
+      "blend": {
+        "cotton": 60,
+        "polyester": 40
+      },
+      "gsm": 230,
+      "fit": "Classic Fit",
+      "colors": [
+        {
+          "id": "9000-01",
+          "name": "Black",
+          "verificationRequired": false
+        },
+        {
+          "id": "9000-02",
+          "name": "White",
+          "verificationRequired": false
+        }
+      ],
+      "sizeChart": [
+        {
+          "size": "S",
+          "length": 27,
+          "width": 20,
+          "sleeve": 9
+        },
+        {
+          "size": "M",
+          "length": 28,
+          "width": 21,
+          "sleeve": 9.5
+        },
+        {
+          "size": "L",
+          "length": 29,
+          "width": 22,
+          "sleeve": 10.25
+        },
+        {
+          "size": "XL",
+          "length": 30,
+          "width": 23,
+          "sleeve": 10.5
+        },
+        {
+          "size": "2XL",
+          "length": 31,
+          "width": 24,
+          "sleeve": 10.75
+        }
+      ],
+      "measurementUnit": "inches",
+      "referenceOnly": true,
+      "productionModelVerified": false
+    },
+    {
+      "code": "9900",
+      "name": "Tipped Pique Polo Shirt",
+      "category": "Polo Shirt",
+      "fabric": "Pique Knit Fabric",
+      "blend": {
+        "cotton": 60,
+        "polyester": 40
+      },
+      "gsm": 260,
+      "fit": "Classic Fit",
+      "colors": [
+        {
+          "id": "9900-01",
+          "name": "Black / Orange",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-02",
+          "name": "Black / G. Orange (1)",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-03",
+          "name": "Black / G. Orange (2)",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-04",
+          "name": "Black / Choco",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-05",
+          "name": "Black / Teaberry",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-06",
+          "name": "Navy / B Orange",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-07",
+          "name": "Navy / B White Gray",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-08",
+          "name": "Navy / B White Royal",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-09",
+          "name": "Navy / Maroon",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-10",
+          "name": "Navy White Green (1)",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-11",
+          "name": "White / TBTN Red",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-12",
+          "name": "White / Estate Blue",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-13",
+          "name": "White / Air Force Blue",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-14",
+          "name": "White / Sky N. Blue",
+          "verificationRequired": true
+        },
+        {
+          "id": "9900-15",
+          "name": "Navy White Green (2)",
+          "verificationRequired": true
+        }
+      ],
+      "sizeChart": [
+        {
+          "size": "XS",
+          "length": 26,
+          "width": 19,
+          "sleeve": 8.5
+        },
+        {
+          "size": "S",
+          "length": 27,
+          "width": 20,
+          "sleeve": 9
+        },
+        {
+          "size": "M",
+          "length": 28,
+          "width": 21,
+          "sleeve": 9.5
+        },
+        {
+          "size": "L",
+          "length": 29,
+          "width": 22,
+          "sleeve": 10.25
+        },
+        {
+          "size": "XL",
+          "length": 30,
+          "width": 23,
+          "sleeve": 10.5
+        },
+        {
+          "size": "2XL",
+          "length": 31,
+          "width": 24,
+          "sleeve": 10.75
+        },
+        {
+          "size": "3XL",
+          "length": 32.5,
+          "width": 25.5,
+          "sleeve": 11.5
+        }
+      ],
+      "measurementUnit": "inches",
+      "referenceOnly": true,
+      "productionModelVerified": false
+    }
+  ],
+  "pendingReferences": [
+    {
+      "category": "Hoodie",
+      "name": "Pullover Hoodie",
+      "reason": "Official supplier specifications not provided"
+    }
+  ],
+  "verificationNotes": [
+    "Tipped Polo color names and trim combinations require confirmation.",
+    "Supplier color names do not establish actual stock.",
+    "Physical garment fit and 3D model mappings require verification.",
+    "No selling prices or inventory quantities are defined here."
+  ]
+}

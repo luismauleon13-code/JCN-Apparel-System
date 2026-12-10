@@ -35,7 +35,36 @@
     }
     return estimate(chart, {chest:evidence.measurement.value}, preference);
   }
-  const sizing = Object.freeze({estimate, estimateScan});
+  function estimateAssisted(
+    chart,
+    {pairValid,measuredChest,preference}={}
+  ) {
+    if(pairValid!==true){
+      return {reason:"scan-quality"};
+    }
+
+    if(!Number.isFinite(measuredChest) ||
+        measuredChest<50 ||
+        measuredChest>180){
+      return {reason:"measurement"};
+    }
+
+    if(!Array.isArray(chart)){
+      return {reason:"chart"};
+    }
+
+    return estimate(
+      chart,
+      {chest:measuredChest},
+      preference
+    );
+  }
+
+  const sizing = Object.freeze({
+    estimate,
+    estimateScan,
+    estimateAssisted
+  });
   if (typeof module==='object' && module.exports) module.exports=sizing;
   else window.JCNStudioSizing=sizing;
 })();

@@ -404,13 +404,11 @@ async function refreshSidebarCounts() {
    PRODUCT INVENTORY
 ========================================================== */
 
+
 function getAvailableSizes(product) {
-  return parseArray(product.sizes)
-    .filter(size =>
-      size &&
-      typeof size.size === "string" &&
-      Number(size.qty || 0) > 0
-    );
+    return window.JCNVariantAvailability
+        .sizes(product)
+        .filter(size => size.qty > 0);
 }
 
 function getAvailableColors(product) {
@@ -1246,12 +1244,12 @@ function openBuyModal(
     mode
   };
 
-  const sizes = getAvailableSizes(product);
+  const sizes = window.JCNVariantAvailability.sizes(product);
 
   const colors = getAvailableColors(product);
 
   const available =
-    sizes.length > 0 &&
+    sizes.some(size => size.qty > 0) &&
     colors.length > 0;
 
 
@@ -1281,6 +1279,10 @@ function openBuyModal(
 
   $("buyModalDescription").textContent =
     product.description || "No description available.";
+
+  window.JCNPublicProductReviews?.open(
+    product,API_URL
+  );
 
   $("buyModalPrice").textContent =
     formatPeso(getFinalPrice(product));
@@ -1323,9 +1325,11 @@ function openBuyModal(
   sizes.forEach(size => {
 
     const option = new Option(
-      size.size,
+      size.size + (size.qty <= 0 ? " - Out of Stock" : ""),
       size.size
     );
+
+    option.disabled = size.qty <= 0;
 
     option.dataset.stock =
       String(Number(size.qty || 0));
@@ -1333,7 +1337,15 @@ function openBuyModal(
     sizeSelect.add(option);
   });
 
-  sizeSelect.disabled = !sizes.length;
+  sizeSelect.disabled = !sizes.some(size => size.qty > 0);
+
+  const firstAvailableSize = sizes.find(size => size.qty > 0);
+
+  if(firstAvailableSize){
+    sizeSelect.value = firstAvailableSize.size;
+  }else{
+    sizeSelect.selectedIndex = -1;
+  }
 
 
   /* COLOR OPTIONS */
@@ -1406,27 +1418,68 @@ function openBuyModal(
    SELECTED SIZE STOCK
 ========================================================== */
 
-function getSelectedStock() {
-  const select = $("buyModalSize");
 
-  if (!select) return 0;
+function getSelectedStock(){
 
-  const selectedOption =
-    select.options[select.selectedIndex];
+    const size = $("buyModalSize")?.value;
+    const color = $("buyModalColor")?.value;
 
-  const stock = Number(
-    selectedOption?.dataset.stock || 0
-  );
+    if(!selectedBuyProduct || !size || !color){
+        return 0;
+    }
 
-  return Number.isFinite(stock)
-    ? Math.max(0, Math.floor(stock))
-    : 0;
+    return window.JCNVariantAvailability.stock(
+        selectedBuyProduct,
+        size,
+        color
+    );
 }
 
+function refreshShopVariantColors(){
 
-/* ==========================================================
-   UPDATE STOCK AND QUANTITY
-========================================================== */
+    if(!selectedBuyProduct) return;
+
+    const api = window.JCNVariantAvailability;
+    const select = $("buyModalColor");
+    const size = $("buyModalSize")?.value;
+
+    if(!select) return;
+
+    const previous = select.value;
+
+    const colors = api.colors(selectedBuyProduct);
+
+    select.replaceChildren();
+
+    for(const color of colors){
+
+        const available =
+            api.stock(selectedBuyProduct,size,color) > 0;
+
+        const option = new Option(
+            color + (available ? "" : " - Out of Stock"),
+            color
+        );
+
+        option.disabled = !available;
+
+        select.add(option);
+    }
+
+    const valid = colors.filter(color =>
+        api.stock(selectedBuyProduct,size,color) > 0
+    );
+
+    select.disabled = !valid.length;
+
+    if(valid.includes(previous)){
+        select.value = previous;
+    }else if(valid.length){
+        select.value = valid[0];
+    }else{
+        select.selectedIndex = -1;
+    }
+}
 
 function updateBuyStockLimit(
   resetQuantity = false
@@ -1434,6 +1487,8 @@ function updateBuyStockLimit(
   if (!selectedBuyProduct) return;
 
   const quantityInput = $("buyModalQty");
+
+  refreshShopVariantColors();
 
   const stock = getSelectedStock();
 
@@ -1480,7 +1535,7 @@ function updateBuyStockLimit(
 
     stockText.textContent = available
       ? `Available stock: ${stock} piece(s)`
-      : "This product is currently unavailable.";
+      : "This size and color are currently unavailable.";
 
     stockText.style.color = available
       ? "var(--gold)"
@@ -1627,6 +1682,8 @@ function closeBuyModal() {
     "aria-hidden",
     "true"
   );
+
+  window.JCNPublicProductReviews?.clear();
 
   selectedBuyProduct = null;
 
@@ -1870,9 +1927,14 @@ function confirmBuyNow(mode = null) {
         existing.color =
           item.color;
 
+        // Move the most recently added variant to the top.
+        cart.splice(cart.indexOf(existing), 1);
+        cart.unshift(existing);
+
       } else {
 
-        cart.push(item);
+        // New products appear first.
+        cart.unshift(item);
       }
 
 

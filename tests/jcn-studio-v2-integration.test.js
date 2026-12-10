@@ -75,6 +75,15 @@ function recordServer(overrides = {}, activeStatus = "active") {
   // =======================================================
 
   const imports = {
+    "./backend/services/jcn-variant-inventory": require("../backend/services/jcn-variant-inventory"),
+    "./backend/routes/jcn-variant-allocation": require("../backend/routes/jcn-variant-allocation"),
+    "./backend/routes/jcn-variant-inventory": require("../backend/routes/jcn-variant-inventory"),
+    "./backend/routes/jcn-product-reviews": require("../backend/routes/jcn-product-reviews"),
+    "./backend/routes/jcn-public-product-reviews": require("../backend/routes/jcn-public-product-reviews"),
+    "./backend/routes/jcn-admin-product-reviews": require("../backend/routes/jcn-admin-product-reviews"),
+    "./backend/services/jcn-chatbot-recommendations": require("../backend/services/jcn-chatbot-recommendations"),
+    "./backend/services/jcn-chatbot-generative": require("../backend/services/jcn-chatbot-generative"),
+
     "./backend/services/email-policy":
       require("../backend/services/email-policy"),
 

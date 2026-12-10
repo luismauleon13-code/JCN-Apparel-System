@@ -611,6 +611,7 @@
     } finally {
       reviewBusy = false;
 
+      submit.textContent = "Send to Graphic Designer";
       refresh.disabled = false;
       addToCart.disabled = !approvedCartReview;
 
@@ -659,6 +660,7 @@
 
   submit.addEventListener("click", () => run(
     async generation => {
+      submit.textContent = "Submitting...";
       resetApprovedCart();
 
       status.textContent =
@@ -699,11 +701,62 @@
       if (
         data.review &&
         !data.review.approved &&
+        data.review.status === "Pending Review" &&
+        data.review.draft?.id === saved.record.id &&
         section.dataset.reviewState === "pending"
       ) {
         status.textContent =
           "Your design has been submitted to the Graphic Designer. " +
           "Please wait for review or revision instructions.";
+
+        const dialog = document.createElement("dialog");
+
+        if (typeof dialog.showModal === "function") {
+          dialog.style.cssText =
+            "background:#161616;color:#fff;" +
+            "border:1px solid #d4ad48;border-radius:16px;" +
+            "padding:30px;width:min(420px,85vw);" +
+            "text-align:center;";
+
+          dialog.setAttribute("aria-label", "Design submitted successfully");
+
+          const icon = document.createElement("div");
+          icon.textContent = "\u2713";
+          icon.style.cssText =
+            "font-size:48px;color:#86c98b;margin-bottom:12px;";
+
+          const heading = document.createElement("h2");
+          heading.textContent = "Design Submitted Successfully!";
+          heading.style.color = "#efc65b";
+
+          const message = document.createElement("p");
+          message.textContent =
+            "Your customized design has been sent to our Graphic Designer for review.";
+
+          const state = document.createElement("p");
+          state.textContent = "Status: Pending Review";
+          state.style.color = "#efc65b";
+
+          const close = document.createElement("button");
+          close.type = "button";
+          close.textContent = "OK, Got it!";
+          close.style.cssText =
+            "background:#efc65b;color:#111;border:0;" +
+            "border-radius:8px;padding:12px 30px;" +
+            "font-weight:bold;cursor:pointer;";
+
+          close.addEventListener("click", () => dialog.close());
+          dialog.addEventListener("close", () => dialog.remove());
+
+          dialog.append(icon, heading, message, state, close);
+          document.body.append(dialog);
+          dialog.showModal();
+
+        } else if (typeof window.alert === "function") {
+          window.alert(
+            "Design Submitted Successfully! Your design is pending review."
+          );
+        }
       }
     }
   ));

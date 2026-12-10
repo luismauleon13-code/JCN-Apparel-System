@@ -26,19 +26,28 @@
 <script src="../../shared/js/global-timezone.js"></script>
 
   <!-- JCN CSS -->
-  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/style.css?v=admin-menu-v1">
 
   <!-- GLOBAL ADMIN THEME -->
   <link rel="stylesheet" href="../css/admin-theme.css">
   <script src="../js/admin-theme.js"></script>
 
+<script>
+  (() => {
+    const requested = new URLSearchParams(location.search).get("view");
+    document.documentElement.dataset.jcnAdminView =
+      ["reviews", "stock-history"].includes(requested) ? requested : "overview";
+  })();
+</script>
+<script defer src="../../shared/js/jcn-variant-history-ui.js?v=admin-menu-v1" data-jcn-portal="admin"></script>
+<script defer src="../js/jcn-review-moderation.js?v=admin-menu-v1"></script>
 </head>
 
 <body class="dashboard-body">
 
   <div class="container-fluid py-4">
 
-    <div class="dashboard-wrapper mx-auto">
+    <div class="dashboard-wrapper mx-auto" data-jcn-admin-dashboard>
 
       <!-- WELCOME HEADER -->
 
@@ -57,10 +66,10 @@
               </p>
 
               <h2 class="text-light fw-bold mb-1">
-                Administrator Overview
+                <span id="jcnAdminViewTitle">Administrator Overview</span>
               </h2>
 
-              <p class="text-secondary-light mb-0">
+              <p id="jcnAdminViewDescription" class="text-secondary-light mb-0">
                 Monitor customers, staff accounts, orders,
                 sales and system activity.
               </p>
@@ -91,7 +100,7 @@
 
       <!-- DASHBOARD CARDS -->
 
-      <section class="row g-4 mb-4">
+      <section class="row g-4 mb-4" data-jcn-overview-only>
 
         <!-- TOTAL CUSTOMERS -->
 
@@ -252,6 +261,9 @@
                 Reports
               </a>
 
+              <a href="admin-dashboard.html?view=reviews" class="list-group-item list-group-item-action"><i class="fa-solid fa-star me-2" aria-hidden="true"></i> Product Reviews</a>
+              <a href="admin-dashboard.html?view=stock-history" class="list-group-item list-group-item-action"><i class="fa-solid fa-boxes-stacked me-2" aria-hidden="true"></i> Stock History</a>
+
               <a
                 href="settings.html"
                 class="list-group-item list-group-item-action"
@@ -279,9 +291,10 @@
              UPDATED RECENT ACTIVITY
         ========================================== -->
 
-        <div class="col-lg-8">
+        <div class="col-lg-8" id="jcnAdminContentColumn">
 
-          <div class="dashboard-card p-4 h-100">
+          <div id="jcnAdminModuleHost" hidden></div>
+          <div class="dashboard-card p-4 h-100" data-jcn-overview-only>
 
             <div class="recent-activity-header">
 
@@ -354,7 +367,7 @@
 
       <!-- SALES SUMMARY -->
 
-      <section class="row g-4">
+      <section class="row g-4" data-jcn-overview-only>
 
         <div class="col-12">
 
@@ -1180,8 +1193,30 @@ function createActivityCard(item, history = false) {
 
     document.addEventListener("DOMContentLoaded", () => {
 
-      loadOverview();
-      loadSalesSummary();
+      const view = document.documentElement.dataset.jcnAdminView;
+      if (view === "overview") {
+        loadOverview();
+        loadSalesSummary();
+        return;
+      }
+      const reviews = view === "reviews";
+      const title = reviews ? "Product Review Management" : "Variant Stock History";
+      document.title = "JCN | " + title;
+      document.getElementById("jcnAdminViewTitle").textContent = title;
+      document.getElementById("jcnAdminViewDescription").textContent = reviews
+        ? "Review and moderate customer product feedback."
+        : "Monitor exact size and color stock movements.";
+      document.querySelectorAll(".dashboard-menu a").forEach(link => {
+        const selected = new URL(link.href).searchParams.get("view") === view;
+        link.classList.toggle("active-menu", selected);
+        if (selected) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      });
+      document.getElementById("jcnAdminModuleHost").hidden = false;
+      if (reviews && !["localhost", "127.0.0.1"].includes(location.hostname)) {
+        document.getElementById("jcnAdminModuleHost").textContent =
+          "Product review management is not enabled for this environment.";
+      }
 
     });
 

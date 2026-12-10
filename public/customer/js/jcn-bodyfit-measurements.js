@@ -2,7 +2,8 @@
 (() => {
   const frame = Object.freeze({ left: 0.1, right: 0.9, top: 0.05, bottom: 0.95 });
   const confidence = 0.55;
-  const stableMs = 800;
+  const maxFrameGapMs = 750;
+  const minimumCaptureSamples = 5;
   const countdownMs = 3000;
   const upperSides = [[11, 23, 13], [12, 24, 14]];
   const fullSides = [[11, 23, 25, 27, 29, 31], [12, 24, 26, 28, 30, 32]];
@@ -99,15 +100,73 @@
   }
 
   function advanceCapture(hold, sample, now) {
-    if (!sample?.ok) return { hold: null, seconds: null, captured: false };
-    const moved = hold && (hold.trackedSide !== sample.trackedSide ||
-      hold.anchor.some((value, i) => Math.abs(value - sample.anchor[i]) > 0.025));
-    const stable = !hold || now - hold.last > 750 || moved ? { since: now, anchor: sample.anchor, trackedSide: sample.trackedSide } : hold;
-    const elapsed = now - stable.since;
-    const observations = elapsed < stableMs ? [] : [...(stable.observations ?? []), sample].slice(-48);
-    return { hold: { ...stable, last: now, observations },
-      seconds: elapsed < stableMs ? null : Math.max(0, Math.ceil((stableMs + countdownMs - elapsed) / 1000)),
-      captured: elapsed >= stableMs + countdownMs, moved: Boolean(moved) };
+
+    const empty = {
+      hold: null,
+      seconds: null,
+      captured: false
+    };
+
+    if (!sample?.ok ||
+        !Number.isFinite(now) ||
+        !Array.isArray(sample.anchor) ||
+        !sample.anchor.length ||
+        !sample.anchor.every(Number.isFinite)) {
+      return empty;
+    }
+
+    const moved = Boolean(hold && (
+      hold.trackedSide !== sample.trackedSide ||
+      hold.mode !== sample.mode ||
+      hold.anchor.length !== sample.anchor.length ||
+      hold.anchor.some(
+        (value,i) => Math.abs(value-sample.anchor[i]) > 0.025
+      )
+    ));
+
+    const interrupted = Boolean(hold && (
+      now <= hold.last ||
+      now - hold.last > maxFrameGapMs
+    ));
+
+    const stable = !hold || moved || interrupted
+      ? {
+          since:now,
+          anchor:[...sample.anchor],
+          mode:sample.mode,
+          trackedSide:sample.trackedSide,
+          observations:[]
+        }
+      : hold;
+
+    const elapsed = now-stable.since;
+
+    const observations = [
+      ...(stable.observations || []),
+      sample
+    ].slice(-48);
+
+    const captured =
+      elapsed >= countdownMs &&
+      observations.length >= minimumCaptureSamples;
+
+    return {
+      hold:{
+        ...stable,
+        last:now,
+        observations
+      },
+
+      seconds:captured
+        ? 0
+        : Math.max(
+            1,
+            Math.ceil((countdownMs-elapsed)/1000)
+          ),
+
+      captured,
+      moved:moved || interrupted
+    };
   }
 
   function continuity(front, sample, now, lastTrackedAt) {

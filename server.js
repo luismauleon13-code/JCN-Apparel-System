@@ -3988,6 +3988,9 @@ app.post(
   async (req, res) => {
 
     try {
+      const atomic = require("./backend/services/jcn-atomic-orders").createAtomicOrders({env:process.env,supabase,req});
+      if (atomic) return res.json(await atomic.checkout(req.customer,req.body,calculateVerifiedOrder));
+
 
       const {
         customer_phone,
@@ -4233,6 +4236,9 @@ app.patch(
   async (req, res) => {
 
     try {
+      const atomic = require("./backend/services/jcn-atomic-orders").createAtomicOrders({env:process.env,supabase,req});
+      if (atomic) return res.json(await atomic.cancel(req.customer,req.params.id));
+
 
       const { data, error } = await supabase
 
@@ -4289,11 +4295,11 @@ app.patch(
         error.message
       );
 
-      return res.status(500).json({
+      return res.status(error.status || 500).json({
 
         success: false,
 
-        message: "Unable to cancel order."
+        message: error.status ? error.message : "Unable to cancel order."
 
       });
 
@@ -6116,6 +6122,10 @@ async function uploadProductImage(file) {
   return publicUrlData?.publicUrl || null;
 }
 
+const variantInventory = require(
+    "./backend/services/jcn-variant-inventory"
+);
+
 async function getPublicProducts(req, res) {
   try {
     const { data, error } = await supabase
@@ -6134,7 +6144,7 @@ async function getPublicProducts(req, res) {
 
     return res.json({
       success: true,
-      products: data || []
+      products: await variantInventory.enrichCatalog(data || [],supabase)
     });
   } catch (error) {
     console.error("LOAD PRODUCTS SERVER ERROR:", error);
@@ -6192,7 +6202,7 @@ async function getInventoryProducts(req, res) {
 
     return res.json({
       success: true,
-      products: data || [],
+      products: await variantInventory.enrichCatalog(data || [],supabase),
       page,
       limit,
       total,
@@ -6551,6 +6561,31 @@ async function deleteProduct(req, res) {
 // Keep /api/admin/products GET as a compatibility alias because
 // the current customer frontend still references that old route.
 // ---------------------------------------------------------
+require("./backend/routes/jcn-admin-product-reviews")({
+    app,
+    supabase,
+    verifyStaffToken,
+    allowRoles
+});
+
+require("./backend/routes/jcn-public-product-reviews")({
+    app,
+    supabase
+});
+
+require("./backend/routes/jcn-product-reviews")({
+    app,
+    supabase,
+    verifyCustomerToken
+});
+
+require("./backend/routes/jcn-variant-inventory")({
+    app,
+    supabase,
+    verifyStaffToken,
+    allowRoles
+});
+
 app.get(
   ["/api/products", "/api/customer/products", "/api/admin/products"],
   getPublicProducts
@@ -9663,6 +9698,17 @@ const PAYPAL_PAYABLE_STATUSES = ["Pending", "Pending Payment"];
 const PAYPAL_UNPAID_STATUSES = ["Unpaid", "Pending"];
 
 const PAYPAL_LIVE_URL = "https://api-m.paypal.com";
+function jcnAtomicPayPal() {
+  return require("./backend/services/jcn-paypal-route-bridge").createBridge({
+    env: process.env, supabase, getOrder: getPayPalSystemOrder
+  });
+}
+function jcnPayPalPage(page) {
+  // Local-only redirects must never navigate to the deployed application.
+  const atomic = jcnAtomicPayPal();
+  return atomic ? `${atomic.base}/customer/html/customer-${page}.html` :
+    (page === "orders" ? PAYPAL_ORDERS_PAGE : PAYPAL_CHECKOUT_PAGE);
+}
 const PAYPAL_BACKEND_URL = String(JCN_SITE_URL).replace(/\/$/, "");
 const PAYPAL_ALLOWED_ORIGINS = new Set([
   new URL(PAYPAL_BACKEND_URL).origin
@@ -9691,6 +9737,7 @@ function requirePayPalCustomer(req, res, next) {
 }
 
 async function getPayPalAccessToken() {
+  if (jcnAtomicPayPal()) throw new Error("Live PayPal is disabled in atomic staging mode.");
   if (!process.env.PAYPAL_CLIENT_ID || !process.env.PAYPAL_CLIENT_SECRET) {
     throw new Error("PayPal LIVE credentials are missing.");
   }
@@ -9762,6 +9809,8 @@ function verifyPayPalDetails(details, order, paypalId) {
 }
 
 async function createPayPalOrder(systemOrderId, customerId, redirectMode = false) {
+  const atomic = jcnAtomicPayPal();
+  if (atomic) return atomic.create(systemOrderId, customerId, redirectMode);
   const order = await getPayPalSystemOrder(systemOrderId);
   ensurePayPalOrderOwner(order, customerId);
   if (order.payment_method !== "PayPal" || !PAYPAL_UNPAID_STATUSES.includes(order.payment_status) || !PAYPAL_PAYABLE_STATUSES.includes(order.status)) {
@@ -9810,15 +9859,13 @@ app.post(
 
     const origin = req.get("origin");
 
-    if (!origin || !PAYPAL_ALLOWED_ORIGINS.has(origin)) {
-
-      console.warn("BLOCKED CHECKOUT ORIGIN:", origin);
-
-      return res.status(403).send(
-        "Invalid checkout origin."
-      );
-
-    }
+    try {
+      const atomic = jcnAtomicPayPal();
+      const allowed = atomic ? [atomic.base, atomic.base.replace("127.0.0.1", "localhost"),
+        "http://127.0.0.1:5500", "http://localhost:5500"].includes(origin) :
+        PAYPAL_ALLOWED_ORIGINS.has(origin);
+      if (!origin || !allowed) return res.status(403).send("Invalid checkout origin.");
+    } catch { return res.status(503).send("Payment configuration unavailable."); }
 
     if (typeof req.body?.customer_token !== "string") {
 
@@ -9842,6 +9889,12 @@ app.post(
       if (!/^[0-9a-f-]{36}$/i.test(requestId) || !Array.isArray(input.items) || !input.items.length ||
           !String(input.shipping_address || "").trim() || !String(input.customer_phone || "").trim()) {
         throw new Error("Invalid checkout information.");
+      }
+      const atomic = jcnAtomicPayPal();
+      if (atomic) {
+        const result = await atomic.checkoutForm(req.customer, input, calculateVerifiedOrder);
+        orderId = result.orderId;
+        return res.redirect(303, result.url);
       }
       // VERIFY PRODUCT PRICES, STOCK AND SHIPPING
 
@@ -9943,7 +9996,10 @@ app.post(
     } catch (error) {
       console.error("PAYPAL DIRECT CHECKOUT", error.code, error.message, error.details, error.hint);
       const query = new URLSearchParams({ payment: "review", ...(orderId ? { order_id: orderId } : {}) });
-      return res.redirect(303, `${PAYPAL_ORDERS_PAGE}?${query}`);
+      let page;
+      try { page = jcnPayPalPage("orders"); }
+      catch { return res.status(503).send("Payment configuration unavailable."); }
+      return res.redirect(303, `${page}?${query}`);
     }
   });
 
@@ -9967,7 +10023,8 @@ app.post("/api/paypal/create-redirect-order", requirePayPalCustomer, async (req,
     const data = await createPayPalOrder(req.body?.system_order_id, req.paypalCustomerId, true);
     const link = data.links?.find(x => x.rel === "payer-action" || x.rel === "approve");
     if (!link?.href) throw new Error("PayPal approval URL missing.");
-    return res.json({ success: true, paypal_order_id: data.id, approve_url: link.href, actual_amount: data.actual_amount });
+    const atomic = jcnAtomicPayPal();
+    return res.json({ success: true, paypal_order_id: data.id, approve_url: atomic ? atomic.approval(link.href) : link.href, actual_amount: data.actual_amount });
   } catch (error) {
     console.error("PAYPAL REDIRECT CREATE:", error.message);
     return res.status(400).json({ success: false, message: error.message });
@@ -9988,6 +10045,8 @@ function paypalResult(order, capture, fullPayment) {
 }
 
 async function capturePayPalOrder(systemOrderId, paypalOrderId, customerId = null) {
+  const atomic = jcnAtomicPayPal();
+  if (atomic) return atomic.capture(systemOrderId, paypalOrderId, customerId);
   const order = await getPayPalSystemOrder(systemOrderId);
   if (customerId) ensurePayPalOrderOwner(order, customerId);
   if (order.payment_method !== "PayPal" || order.paypal_order_id !== paypalOrderId) {
@@ -10075,15 +10134,21 @@ app.get("/api/paypal/success", async (req, res) => {
     if (typeof token !== "string" || typeof system_order_id !== "string") throw new Error("Missing payment reference.");
     const result = await capturePayPalOrder(system_order_id, token);
     const query = new URLSearchParams({ payment: result.success ? "success" : "review", order_id: system_order_id, order_number: String(result.order_number) });
-    return res.redirect(303, `${PAYPAL_ORDERS_PAGE}?${query}`);
+    return res.redirect(303, `${jcnPayPalPage("orders")}?${query}`);
   } catch (error) {
     console.error("PAYPAL RETURN:", error.message);
-    return res.redirect(303, `${PAYPAL_ORDERS_PAGE}?${new URLSearchParams({payment: "review", ...(typeof system_order_id === "string" ? {order_id: system_order_id} : {})})}`);
+    let page;
+    try { page = jcnPayPalPage("orders"); }
+    catch { return res.status(503).send("Payment configuration unavailable."); }
+    return res.redirect(303, `${page}?${new URLSearchParams({payment: "review", ...(typeof system_order_id === "string" ? {order_id: system_order_id} : {})})}`);
   }
 });
 
 app.get("/api/paypal/cancel", (req, res) => {
-  return res.redirect(303, `${PAYPAL_CHECKOUT_PAGE}?paypal=cancelled&order_id=${encodeURIComponent(req.query?.system_order_id || "")}`);
+  let page;
+  try { page = jcnPayPalPage("checkout"); }
+  catch { return res.status(503).send("Payment configuration unavailable."); }
+  return res.redirect(303, `${page}?paypal=cancelled&order_id=${encodeURIComponent(req.query?.system_order_id || "")}`);
 });
 
 
@@ -10092,7 +10157,7 @@ app.get("/api/paypal/cancel", (req, res) => {
    AUTOMATIC CUSTOMER SUPPORT
 ============================================ */
 
-app.post("/api/chatbot", async (req, res) => {
+app.post("/api/chatbot", verifyCustomerToken, async (req, res) => {
   try {
     const message = String(req.body?.message || "")
       .trim()
@@ -10109,6 +10174,59 @@ app.post("/api/chatbot", async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Maximum 600 characters per message."
+      });
+    }
+
+    res.set("Cache-Control","no-store");
+
+    const engine=require(
+      "./backend/services/jcn-chatbot-recommendations"
+    );
+
+    const inventory=require(
+      "./backend/services/jcn-variant-inventory"
+    );
+
+    const intent=engine.parseIntent(message);
+
+    if(intent && inventory.stagingEnabled(process.env)){
+
+      const {data,error}=await supabase
+        .from("products")
+        .select(
+          "id,title,category,price,sizes,colors,"+
+          "quantity,sale_percent,sale_end"
+        )
+        .order("id")
+        .limit(200);
+
+      if(error){
+        return res.status(503).json({
+          success:false,
+          message:"The current product catalog is unavailable."
+        });
+      }
+
+      const products=await inventory.enrichCatalog(
+        data||[],supabase
+      );
+
+      const assistant=require(
+        "./backend/services/jcn-chatbot-generative"
+      );
+
+      const result=await assistant.enhance(
+        products,
+        intent,
+        {
+          customerId:String(req.customer.id)
+        }
+      );
+
+      return res.json({
+        success:true,
+        mode:"catalog",
+        ...result
       });
     }
 
@@ -10204,6 +10322,14 @@ app.post("/api/chatbot", async (req, res) => {
 // LIVE INVENTORY ROUTES
 // Keep your existing backend/routes/inventory.js file.
 // =========================================================
+
+
+require("./backend/routes/jcn-variant-allocation")({
+    app,
+    supabase,
+    verifyStaffToken,
+    allowRoles
+});
 
 app.use(
   "/api/inventory",

@@ -494,6 +494,262 @@ function getProductTotalQuantity(product) {
 // 10. AVAILABLE SIZES AND COLORS
 // ======================================================
 
+
+/* JCN MASTER APPAREL CATALOG INTEGRATION */
+
+let masterApparelCatalog = [];
+let activeApparelTemplate = null;
+
+function currentApparelSizes() {
+    if (!activeApparelTemplate) {
+        return defaultSizes;
+    }
+
+    return activeApparelTemplate.sizeChart.map(item => ({
+        size: item.size,
+        length: String(item.length),
+        width: String(item.width),
+        sleeve: String(item.sleeve)
+    }));
+}
+
+function currentApparelColors() {
+    if (!activeApparelTemplate) {
+        return defaultColors;
+    }
+
+    return activeApparelTemplate.colors
+        .filter(color => !color.verificationRequired)
+        .map(color => color.name);
+}
+
+function describeApparel(product) {
+    if (!product) {
+        return "Manual product configuration. Enter actual inventory.";
+    }
+
+    return [
+        product.fabric,
+        product.gsm + " GSM",
+        product.fit,
+        product.blend.cotton + "% cotton",
+        product.blend.polyester + "% polyester"
+    ].join(" | ");
+}
+
+async function setupMasterApparelCatalog() {
+
+    const title = document.getElementById("productTitle");
+    const category = document.getElementById("productCategory");
+
+    if (!title || !category) return;
+
+    if (document.getElementById("jcnApparelTemplate")) return;
+
+    const field = document.createElement("div");
+    field.className = "col-12";
+
+    const label = document.createElement("label");
+    label.className = "form-label";
+    label.htmlFor = "jcnApparelTemplate";
+    label.textContent = "JCN Apparel Template";
+
+    const select = document.createElement("select");
+    select.id = "jcnApparelTemplate";
+    select.className = "form-select custom-input";
+
+    select.add(new Option("Manual product configuration", ""));
+
+    const info = document.createElement("p");
+    info.id = "jcnApparelReference";
+    info.className = "small mt-2 mb-0";
+    info.style.color = "#d4af37";
+    info.textContent = "Loading supplier catalog...";
+
+    field.append(label, select, info);
+
+    title.closest(".col-md-8").before(field);
+
+    try {
+        const response = await fetch(
+            "../../shared/jcn-master-apparel-catalog.json",
+            {cache: "no-store"}
+        );
+
+        if (!response.ok) {
+            throw new Error("Catalog unavailable.");
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data.products) ||
+            data.products.length !== 7) {
+            throw new Error("Invalid catalog.");
+        }
+
+        masterApparelCatalog = data.products;
+
+        for (const product of masterApparelCatalog) {
+
+            const pending = product.colors.some(
+                color => color.verificationRequired
+            );
+
+            const option = new Option(
+                product.code + " - " + product.name +
+                (pending ? " (color verification pending)" : ""),
+                product.code
+            );
+
+            // Do not activate ambiguous supplier colorways.
+            option.disabled = pending;
+
+            select.add(option);
+        }
+
+        info.textContent =
+            "Choose a supplier template or configure manually.";
+
+    } catch (error) {
+        info.textContent =
+            "Supplier catalog unavailable. Manual mode retained.";
+        return;
+    }
+
+    select.addEventListener("change", () => {
+
+        const previous = activeApparelTemplate;
+
+        const next = masterApparelCatalog.find(
+            product => product.code === select.value
+        ) || null;
+
+        if (next && next.colors.some(
+            color => color.verificationRequired
+        )) {
+            select.value = previous?.code || "";
+            return;
+        }
+
+        const hasSelection = document.querySelector(
+            "#sizesContainer .sizeCheck:checked, " +
+            "#colorsContainer .colorCheck:checked"
+        );
+
+        if (hasSelection && !window.confirm(
+            "Changing the apparel template will reset " +
+            "the selected sizes, colors and quantities. Continue?"
+        )) {
+            select.value = previous?.code || "";
+            return;
+        }
+
+        activeApparelTemplate = next;
+
+        if (next) {
+
+            if (!title.value.trim() ||
+                title.value === previous?.name) {
+                title.value = next.name;
+            }
+
+            category.value = next.category;
+
+            // Prevent category/template mismatch.
+            category.disabled = true;
+
+        } else {
+            category.disabled = false;
+        }
+
+        info.textContent = describeApparel(next);
+
+        renderAvailabilityOptions();
+    });
+}
+
+/* Existing product reference only:
+   No automatic modification of inventory or measurements. */
+
+function setupEditApparelReference(product) {
+
+    const popup = Swal.getPopup();
+
+    const fields = popup?.querySelector(
+        ".inventory-edit-fields"
+    );
+
+    if (!fields || !masterApparelCatalog.length) return;
+
+    const panel = document.createElement("div");
+    panel.className = "edit-field full-width";
+
+    const label = document.createElement("label");
+    label.textContent = "JCN Supplier Reference";
+
+    const select = document.createElement("select");
+    select.className = "form-select custom-input";
+
+    select.add(new Option("View apparel reference", ""));
+
+    for (const item of masterApparelCatalog) {
+
+        if (item.category !== product.category) continue;
+
+        select.add(new Option(
+            item.code + " - " + item.name,
+            item.code
+        ));
+    }
+
+    const details = document.createElement("div");
+    details.style.whiteSpace = "pre-line";
+    details.style.fontSize = "12px";
+    details.style.lineHeight = "1.7";
+    details.style.marginTop = "10px";
+    details.style.color = "#d4af37";
+
+    details.textContent =
+        "Reference only. Existing product data is not changed.";
+
+    select.addEventListener("change", () => {
+
+        const item = masterApparelCatalog.find(
+            entry => entry.code === select.value
+        );
+
+        if (!item) {
+            details.textContent =
+                "Existing product data is not changed.";
+            return;
+        }
+
+        const chart = item.sizeChart.map(size =>
+            size.size + ": " +
+            size.length + " L / " +
+            size.width + " W / " +
+            size.sleeve + " Sleeve"
+        ).join("\n");
+
+        const colors = item.colors.map(
+            color => color.name
+        ).join(", ");
+
+        details.textContent =
+            describeApparel(item) +
+            "\n\nSize chart (inches)\n" + chart +
+            "\n\nSupplier colors:\n" + colors +
+            (item.colors.some(c => c.verificationRequired)
+                ? "\n\nColorway verification pending."
+                : "") +
+            "\n\nReference only. No stock changes applied.";
+    });
+
+    panel.append(label, select, details);
+    fields.prepend(panel);
+}
+
+
 function renderAvailabilityOptions() {
   const sizesContainer =
     document.getElementById("sizesContainer");
@@ -508,7 +764,7 @@ function renderAvailabilityOptions() {
 
   // SIZE OPTIONS
 
-  sizesContainer.innerHTML = defaultSizes.map(item => `
+  sizesContainer.innerHTML = currentApparelSizes().map(item => `
     <div class="size-qty-box">
 
       <label
@@ -522,7 +778,7 @@ function renderAvailabilityOptions() {
           value="${item.size}"
         >
 
-        <span>${item.size}</span>
+        <span>${item.size}</span><small style="display:block;font-size:10px;">${escapeHTML(item.length)}" L / ${escapeHTML(item.width)}" W / ${escapeHTML(item.sleeve)}" Sleeve</small>
       </label>
 
       <input
@@ -541,7 +797,7 @@ function renderAvailabilityOptions() {
 
   // COLOR OPTIONS
 
-  colorsContainer.innerHTML = defaultColors.map(
+  colorsContainer.innerHTML = currentApparelColors().map(
     (color, index) => `
       <label
         class="color-option-label"
@@ -576,7 +832,7 @@ function renderAvailabilityOptions() {
         qtyInput.disabled = !check.checked;
 
         if (check.checked) {
-          if (Number(qtyInput.value) <= 0) {
+          if (!activeApparelTemplate && Number(qtyInput.value) <= 0) {
             qtyInput.value = 1;
           }
 
@@ -607,7 +863,7 @@ function getSelectedSizes() {
   return [
     ...document.querySelectorAll(".sizeCheck:checked")
   ].map(input => {
-    const sizeData = defaultSizes.find(
+    const sizeData = currentApparelSizes().find(
       item => item.size === input.value
     );
 
@@ -931,6 +1187,17 @@ function displayProducts(products) {
             <span>Adjust Stock</span>
           </button>
 
+
+          <button
+            class="btn-product-action btn-inventory-adjust"
+            type="button"
+            data-action="variants"
+            data-id="${productId}"
+          >
+            <i class="fa-solid fa-table-cells"></i>
+            <span>Variant Stock</span>
+          </button>
+
           <button
             class="btn-product-action btn-sale-product"
             type="button"
@@ -1019,6 +1286,556 @@ function setupProductFilters() {
 // 14. PRODUCT ACTION BUTTONS
 // ======================================================
 
+
+/* PHASE 2B.1 ? VARIANT STOCK ALLOCATION WORKSPACE */
+
+
+async function requestVariantAllocation(id, body) {
+
+    const endpoint = API_BASE_URL +
+        "/api/inventory/products/" +
+        encodeURIComponent(id) +
+        "/variant-allocation";
+
+    const response = await fetch(endpoint, {
+        method:body ? "PUT" : "GET",
+        headers:{
+            ...getAuthHeaders(),
+            "Content-Type":"application/json"
+        },
+        ...(body ? {body:JSON.stringify(body)} : {}),
+        cache:"no-store"
+    });
+
+    const data = await readJsonResponse(response);
+
+    if (!response.ok || !data.success || !data.allocation) {
+        throw new Error(
+            data.message || "Variant allocation unavailable."
+        );
+    }
+
+    return data.allocation;
+}
+
+
+
+/* PHASE 2E.5C - EXACT VARIANT STOCK ADJUSTMENT */
+
+async function variantInventoryRequest(path,body){
+
+    const response = await fetch(
+        API_BASE_URL + "/api/inventory/" + path,
+        {
+            method:body ? "POST" : "GET",
+            headers:{
+                ...getAuthHeaders(),
+                "Content-Type":"application/json"
+            },
+            ...(body ? {
+                body:JSON.stringify(body)
+            } : {}),
+            cache:"no-store"
+        }
+    );
+
+    const data = await readJsonResponse(response);
+
+    if(!response.ok || !data.success){
+        throw new Error(
+            data.message || "Variant inventory unavailable."
+        );
+    }
+
+    return data;
+}
+
+async function openExactVariantAdjustment(id){
+
+    let record;
+
+    try{
+
+        const data = await variantInventoryRequest(
+            "variant-stock/" + encodeURIComponent(id)
+        );
+
+        record = data.inventory;
+
+        if(data.inventory_mode !== "variant" ||
+            !record ||
+            !Array.isArray(record.variant_stock) ||
+            !record.variant_stock.length){
+
+            throw new Error(
+                "Exact inventory is not active for this product."
+            );
+        }
+
+    }catch(error){
+
+        return showWarning(
+            "Variant Stock",
+            error.message
+        );
+    }
+
+    const result = await Swal.fire({
+
+        ...ALERT_THEME,
+
+        title:"Adjust Variant Stock",
+
+        html:
+            '<div style="text-align:left;">' +
+            '<label for="jcnAdjustVariant">Size and color</label>' +
+            '<select id="jcnAdjustVariant" class="form-select mb-3"></select>' +
+
+            '<label for="jcnAdjustMode">Adjustment type</label>' +
+            '<select id="jcnAdjustMode" class="form-select mb-3">' +
+            '<option value="add">Add Stock</option>' +
+            '<option value="remove">Remove Stock</option>' +
+            '<option value="set">Set Exact Quantity</option>' +
+            '</select>' +
+
+            '<label for="jcnAdjustAmount">Quantity</label>' +
+            '<input id="jcnAdjustAmount" type="number" ' +
+            'min="0" max="1000000" step="1" ' +
+            'class="form-control mb-3" value="1">' +
+
+            '<label for="jcnAdjustReason">Reason</label>' +
+            '<textarea id="jcnAdjustReason" maxlength="300" ' +
+            'class="form-control mb-3" rows="2" ' +
+            'placeholder="Reason for stock adjustment"></textarea>' +
+
+            '<div id="jcnAdjustmentPreview" ' +
+            'style="padding:12px;border:1px solid #d4af37;' +
+            'border-radius:8px;"></div></div>',
+
+        showCancelButton:true,
+        confirmButtonText:"Save Adjustment",
+        showLoaderOnConfirm:true,
+        allowOutsideClick:()=>!Swal.isLoading(),
+
+        didOpen:()=>{
+
+            const popup=Swal.getPopup();
+
+            const select=popup.querySelector(
+                "#jcnAdjustVariant"
+            );
+
+            record.variant_stock.forEach((row,index)=>{
+
+                select.add(new Option(
+                    row.size+" / "+row.color+
+                    " ("+row.quantity+" in stock)",
+                    String(index)
+                ));
+            });
+
+            const refresh=()=>{
+
+                const row=record.variant_stock[
+                    Number(select.value)
+                ];
+
+                const mode=popup.querySelector(
+                    "#jcnAdjustMode"
+                ).value;
+
+                const raw=popup.querySelector(
+                    "#jcnAdjustAmount"
+                ).value;
+
+                const amount=Number(raw);
+
+                const reason=popup.querySelector(
+                    "#jcnAdjustReason"
+                ).value.trim();
+
+                const after=mode==="add"
+                    ? row.quantity+amount
+                    : mode==="remove"
+                        ? row.quantity-amount
+                        : amount;
+
+                const valid=raw!=="" &&
+                    Number.isSafeInteger(amount) &&
+                    amount>=0 &&
+                    amount<=1000000 &&
+                    Number.isSafeInteger(after) &&
+                    after>=0 &&
+                    after<=2147483647 &&
+                    after!==row.quantity &&
+                    reason.length>0 &&
+                    reason.length<=300;
+
+                const preview=popup.querySelector(
+                    "#jcnAdjustmentPreview"
+                );
+
+                preview.textContent=
+                    "Current: "+row.quantity+
+                    " | New: "+after+
+                    " | Change: "+(after-row.quantity);
+
+                preview.style.color=valid
+                    ? "#65d6a0"
+                    : "#ff8585";
+
+                if(valid){
+                    Swal.enableConfirmButton();
+                }else{
+                    Swal.disableConfirmButton();
+                }
+            };
+
+            popup.querySelectorAll(
+                "input, select, textarea"
+            ).forEach(element=>{
+                element.addEventListener("input",refresh);
+                element.addEventListener("change",refresh);
+            });
+
+            refresh();
+        },
+
+        preConfirm:async()=>{
+
+            try{
+
+                const popup=Swal.getPopup();
+
+                const value=id=>
+                    popup.querySelector("#"+id).value;
+
+                const row=record.variant_stock[
+                    Number(value("jcnAdjustVariant"))
+                ];
+
+                const mode=value("jcnAdjustMode");
+                const raw=value("jcnAdjustAmount");
+                const amount=Number(raw);
+                const reason=value("jcnAdjustReason").trim();
+
+                if(!row ||
+                    !["add","remove","set"].includes(mode) ||
+                    raw==="" ||
+                    !Number.isSafeInteger(amount) ||
+                    amount<0 ||
+                    amount>1000000 ||
+                    !reason ||
+                    reason.length>300){
+
+                    throw new Error(
+                        "Enter a valid quantity and reason."
+                    );
+                }
+
+                const after=mode==="add"
+                    ? row.quantity+amount
+                    : mode==="remove"
+                        ? row.quantity-amount
+                        : amount;
+
+                if(after<0 ||
+                    after>2147483647 ||
+                    after===row.quantity){
+
+                    throw new Error(
+                        "Invalid resulting stock quantity."
+                    );
+                }
+
+                return await variantInventoryRequest(
+                    "variant-stock/"+
+                    encodeURIComponent(id)+"/adjust",
+                    {
+                        size:row.size,
+                        color:row.color,
+                        mode,
+                        amount,
+                        reason,
+                        revision:record.revision,
+                        expected:row.quantity
+                    }
+                );
+
+            }catch(error){
+
+                Swal.showValidationMessage(
+                    escapeHTML(error.message)
+                );
+
+                return false;
+            }
+        }
+    });
+
+    if(result.isConfirmed &&
+        result.value?.adjustment?.success){
+
+        await Swal.fire({
+            ...ALERT_THEME,
+            icon:"success",
+            title:"Variant Stock Updated",
+            text:"Stock and transaction history updated."
+        });
+
+        await loadProducts();
+    }
+}
+
+async function openVariantStockMatrix(id) {
+    if(allProducts.some(item => String(item.id)===String(id) && item.inventory_mode==="variant")){
+        return openExactVariantAdjustment(id);
+    }
+
+
+    const product = allProducts.find(
+        item => String(item.id) === String(id)
+    );
+
+    if (!product) return;
+
+    const api = window.JCNVariantAllocation;
+
+    if (!api) {
+        return showWarning(
+            "Variant inventory unavailable",
+            "Reload the page and try again."
+        );
+    }
+
+    let model;
+    let persisted;
+
+    try {
+        persisted = await requestVariantAllocation(id);
+
+        model = api.prepare({
+            ...product,
+            ...persisted.snapshot
+        });
+    } catch (error) {
+        return showWarning(
+            "Inventory reconciliation required",
+            error.message
+        );
+    }
+
+    const saved = persisted.stale
+        ? []
+        : persisted.rows || [];
+
+    const headers = model.colors.map(color =>
+        "<th style='padding:12px;white-space:nowrap;'>" +
+        escapeHTML(color) + "</th>"
+    ).join("");
+
+    const rows = model.sizes.map((size, rowIndex) => {
+
+        const cells = model.colors.map((color, columnIndex) => {
+
+            const existing = saved.find(item =>
+                item.size === size.size &&
+                item.color === color
+            );
+
+            const value = existing
+                ? existing.quantity
+                : size.quantity === 0 ? 0 : "";
+
+            return "<td style='padding:6px;'>" +
+                "<input type='number' min='0' step='1' " +
+                "class='form-control custom-input jcn-variant-qty' " +
+                "data-row='" + rowIndex + "' " +
+                "data-column='" + columnIndex + "' " +
+                "aria-label='" +
+                escapeHTML(size.size + " " + color) + "' " +
+                "value='" + value + "' " +
+                "style='width:90px;text-align:center;'>" +
+                "</td>";
+
+        }).join("");
+
+        return "<tr>" +
+            "<th style='padding:10px;'>" +
+            escapeHTML(size.size) + "</th>" +
+            "<td style='padding:10px;'>" +
+            size.quantity + "</td>" +
+            cells +
+            "<td id='jcnVariantTotal" + rowIndex +
+            "' style='padding:10px;'>-</td>" +
+            "</tr>";
+
+    }).join("");
+
+    const result = await Swal.fire({
+        ...ALERT_THEME,
+
+        title: "Variant Stock",
+
+        width: "min(1100px, 95vw)",
+
+        html:
+            "<div style='text-align:left;'>" +
+            "<h5 style='color:#d4af37;'>" +
+            escapeHTML(product.title) + "</h5>" +
+
+            "<p>Allocate the existing size stock " +
+            "to its actual colors. Enter zero for unavailable colors.</p>" +
+
+            "<p style='color:#d4af37;'>" +
+            (persisted.stale
+                ? "Previous allocation is outdated. Reconcile again. "
+                : "") +
+            "Saved allocations persist in staging. Active stock remains unchanged.</p>" +
+
+            "<div style='overflow:auto;max-height:55vh;'>" +
+            "<table style='width:100%;border-collapse:collapse;'>" +
+
+            "<thead><tr>" +
+            "<th style='padding:10px;'>Size</th>" +
+            "<th style='padding:10px;'>Current Stock</th>" +
+            headers +
+            "<th style='padding:10px;'>Allocated</th>" +
+            "</tr></thead>" +
+
+            "<tbody>" + rows + "</tbody>" +
+            "</table></div>" +
+
+            "<p id='jcnVariantMessage' " +
+            "style='margin-top:16px;font-weight:600;'></p>" +
+            "</div>",
+
+        showCancelButton: true,
+        confirmButtonText: "Save Allocation",
+        showLoaderOnConfirm: true,
+        allowOutsideClick: () => !Swal.isLoading(),
+        cancelButtonText: "Cancel",
+
+        didOpen: () => {
+
+            const popup = Swal.getPopup();
+
+            function readValues() {
+                return model.sizes.map((size, r) =>
+                    model.colors.map((color, c) =>
+                        popup.querySelector(
+                            '[data-row="' + r +
+                            '"][data-column="' + c + '"]'
+                        ).value
+                    )
+                );
+            }
+
+            function refresh() {
+
+                const values = readValues();
+
+                model.sizes.forEach((size, index) => {
+
+                    const row = values[index];
+
+                    const total = row.reduce(
+                        (sum, value) => sum + Number(value || 0),
+                        0
+                    );
+
+                    const valid = row.every(value =>
+                        value !== "" &&
+                        Number.isSafeInteger(Number(value)) &&
+                        Number(value) >= 0
+                    ) && total === size.quantity;
+
+                    const cell = popup.querySelector(
+                        "#jcnVariantTotal" + index
+                    );
+
+                    cell.textContent =
+                        total + " / " + size.quantity;
+
+                    cell.style.color =
+                        valid ? "#65d6a0" : "#ff8585";
+                });
+
+                const message = popup.querySelector(
+                    "#jcnVariantMessage"
+                );
+
+                try {
+                    api.validate(model, values);
+
+                    message.textContent =
+                        "All size quantities reconcile correctly.";
+
+                    message.style.color = "#65d6a0";
+
+                    Swal.enableConfirmButton();
+
+                } catch (error) {
+                    message.textContent = error.message;
+
+                    message.style.color = "#ff8585";
+
+                    Swal.disableConfirmButton();
+                }
+            }
+
+            popup.querySelectorAll(".jcn-variant-qty")
+                .forEach(input =>
+                    input.addEventListener("input", refresh)
+                );
+
+            refresh();
+        },
+
+        preConfirm: async () => {
+            try {
+                const popup = Swal.getPopup();
+
+                const values = model.sizes.map((size, r) =>
+                    model.colors.map((color, c) =>
+                        popup.querySelector(
+                            '[data-row="' + r +
+                            '"][data-column="' + c + '"]'
+                        ).value
+                    )
+                );
+
+                const rows = api.validate(model, values);
+
+                return await requestVariantAllocation(id,{
+                    snapshot:persisted.snapshot,
+                    revision:persisted.revision,
+                    rows
+                });
+
+            } catch (error) {
+                Swal.showValidationMessage(
+                    escapeHTML(error.message)
+                );
+            }
+        }
+    });
+
+    if (result.isConfirmed && result.value?.mode === "legacy") {
+
+        await Swal.fire({
+            ...ALERT_THEME,
+            icon: "success",
+            title: "Allocation Saved",
+            text:
+                result.value.rows.length +
+                " variants saved in staging. " +
+                "Active stock remains unchanged."
+        });
+    }
+}
+
+
 function setupProductActions() {
   const container = document.getElementById(
     "productsContainer"
@@ -1041,7 +1858,7 @@ function setupProductActions() {
 
     if (
       !id ||
-      !["sale", "delete", "edit", "adjust"].includes(action)
+      !["sale", "delete", "edit", "adjust", "variants"].includes(action)
     ) {
       return;
     }
@@ -1054,8 +1871,19 @@ function setupProductActions() {
           await editInventoryProduct(id);
           break;
 
+        case "variants":
+          await openVariantStockMatrix(id);
+          break;
+
         case "adjust":
-          await adjustInventoryStock(id);
+          if(allProducts.some(item =>
+              String(item.id)===String(id) &&
+              item.inventory_mode==="variant"
+          )){
+              await openExactVariantAdjustment(id);
+          }else{
+              await adjustInventoryStock(id);
+          }
           break;
 
         case "sale":
@@ -1512,6 +2340,10 @@ async function editInventoryProduct(id) {
     ...ALERT_THEME,
 
     title: "Edit Product",
+
+    didOpen: () => {
+      setupEditApparelReference(product);
+    },
 
     width: 850,
 
@@ -2217,6 +3049,19 @@ async function deleteProduct(id) {
 // ======================================================
 
 function resetProductForm() {
+  activeApparelTemplate = null;
+
+  const category = document.getElementById("productCategory");
+
+  if (category) category.disabled = false;
+
+  const reference = document.getElementById("jcnApparelReference");
+
+  if (reference) {
+    reference.textContent =
+      "Choose a supplier template or configure manually.";
+  }
+
   document
     .getElementById("addProductForm")
     ?.reset();
@@ -2330,6 +3175,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // PRODUCT SETUP
 
   renderAvailabilityOptions();
+  setupMasterApparelCatalog();
   setupProductActions();
   setupProductFilters();
   setupImagePreview();

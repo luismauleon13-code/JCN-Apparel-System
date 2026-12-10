@@ -937,8 +937,8 @@
             row.name =
               nameOf(value) || row.name;
           } else if (action === 'duplicate') {
-            // Preserve legacy duplicate ID behavior.
-            row.id = newId();
+            // Generate a submission-compatible UUID for duplicated drafts.
+            row.id = newDraftId();
 
             row.name = nameOf(
               row.name.slice(0, 73) + ' copy'

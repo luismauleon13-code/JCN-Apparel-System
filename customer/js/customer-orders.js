@@ -146,6 +146,25 @@ function setupOrderEvents() {
 
       if (!orderId) return;
 
+      if (action === "rate-product") {
+
+        const order=getSelectedOrder();
+
+        if(!order || button.disabled) return;
+
+        button.disabled=true;
+
+        window.JCNProductReviewUI.open(
+            order,API_URL
+        ).catch(error=>{
+            showError(error.message);
+        }).finally(()=>{
+            button.disabled=false;
+        });
+
+        return;
+      }
+
       if (action === "cancel") {
         cancelOrder(orderId);
       }
@@ -701,6 +720,13 @@ function selectOrder(orderId) {
 
     <!-- ORDER ACTIONS -->
     <div class="order-actions">
+
+      ${window.JCNProductReviewUI?.eligible(order) &&
+        ["localhost","127.0.0.1"].includes(location.hostname)
+        ? '<button type="button" class="complete-btn" '+
+          'data-action="rate-product">'+
+          '<i class="fa-solid fa-star"></i> Rate Product</button>'
+        : ''}
 
       ${
         waitingPayment

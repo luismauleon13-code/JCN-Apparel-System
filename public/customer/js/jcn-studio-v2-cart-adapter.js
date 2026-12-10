@@ -224,8 +224,8 @@
       );
 
       const updatedCart = [
-        ...retained,
-        ...incoming
+        ...incoming,
+        ...retained
       ];
 
       localStorage.setItem(

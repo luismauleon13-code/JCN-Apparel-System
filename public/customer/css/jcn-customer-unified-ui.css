@@ -1,0 +1,302 @@
+
+/* JCN CUSTOMER PORTAL ? UNIFIED UI */
+
+body.jcn-customer-ui {
+    font-family: "Segoe UI", Arial, sans-serif;
+}
+
+html.jcn-customer-ui:not([data-theme="light"])
+body.jcn-customer-ui {
+    background-color: #0c0c0d;
+}
+
+body.jcn-customer-ui > main > header h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(30px, 3vw, 44px);
+    font-weight: 400;
+    letter-spacing: -0.5px;
+}
+
+/* Actual clickable JCN brand image */
+body .jcn-unified-nav .jcn-brand-logo {
+    display: grid !important;
+    place-items: center;
+    flex: 0 0 46px;
+    width: 46px !important;
+    height: 46px !important;
+    padding: 2px !important;
+    border: 1px solid #b18b3f !important;
+    border-radius: 50% !important;
+    background: #080808 !important;
+    overflow: hidden;
+    text-decoration: none;
+    box-shadow: 0 0 16px #e9bd5520;
+}
+
+.jcn-brand-logo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: contain;
+}
+
+.jcn-brand-logo:hover {
+    box-shadow: 0 0 18px #e9bd5550 !important;
+}
+
+/* Shared SVG icons */
+.jcn-unified-nav .jcn-nav-icon {
+    display: block;
+    width: 21px;
+    height: 21px;
+    flex: 0 0 21px;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 0.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    color: #edc15a;
+}
+
+.jcn-unified-nav .jcn-logout-icon {
+    fill: none;
+    stroke-width: 1.8;
+}
+
+.jcn-unified-nav .jcn-nav-item > i,
+.jcn-unified-nav .jcn-logout > i {
+    display: none !important;
+}
+
+/* Desktop sidebar layout */
+@media (min-width: 1025px) {
+
+    body.jcn-customer-ui {
+        --jcn-shell-width: 72px;
+        --sidebar-width: var(--jcn-shell-width);
+        --nav-w: var(--jcn-shell-width) !important;
+    }
+
+    body.jcn-customer-ui.nav-hover-expanded,
+    body.jcn-customer-ui.nav-pinned {
+        --jcn-shell-width: 212px;
+    }
+
+    body.jcn-customer-ui .jcn-unified-nav {
+        --nav-bg: #131210;
+        --nav-text: #f5f5f5;
+        --nav-gold: #edc15a;
+        --nav-border: #363636;
+        --nav-active: #392d19;
+
+        position: fixed !important;
+        inset: 0 auto 0 0 !important;
+        transform: none !important;
+
+        width: var(--jcn-shell-width) !important;
+        min-width: 0 !important;
+        height: 100dvh !important;
+
+        display: flex !important;
+        flex-direction: column !important;
+
+        padding: 0 !important;
+        box-sizing: border-box;
+        overflow: hidden !important;
+
+        background: var(--nav-bg) !important;
+        border-right: 1px solid var(--nav-border) !important;
+        color: var(--nav-text) !important;
+
+        font-family: "Segoe UI", Arial, sans-serif;
+
+        transition: width .23s ease;
+        z-index: 90 !important;
+    }
+
+    body.jcn-customer-ui > main.main,
+    body.jcn-customer-ui > main.main-content {
+        width: calc(100% - var(--jcn-shell-width)) !important;
+        margin-left: var(--jcn-shell-width) !important;
+        min-width: 0;
+        transition: width .23s ease, margin-left .23s ease;
+    }
+
+    body.jcn-customer-ui .jcn-unified-nav
+    .jcn-brand-block {
+        display: flex !important;
+        position: relative;
+        align-items: center;
+        gap: 10px;
+        height: 90px;
+        min-height: 90px;
+        margin: 0 !important;
+        padding: 12px !important;
+        white-space: nowrap;
+        overflow: hidden;
+    }
+
+    .jcn-unified-nav .jcn-brand-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+    }
+
+    .jcn-unified-nav .jcn-brand-copy b,
+    .jcn-unified-nav .jcn-brand-copy h2 {
+        font-size: 18px !important;
+        font-weight: 800;
+        color: var(--nav-gold) !important;
+        margin: 0;
+    }
+
+    .jcn-unified-nav .jcn-brand-copy small,
+    .jcn-unified-nav .jcn-brand-copy p {
+        font-size: 10px !important;
+        color: var(--nav-text) !important;
+        margin: 0;
+    }
+
+    .jcn-unified-nav .jcn-nav-toggle {
+        position: absolute !important;
+        right: 8px !important;
+        top: 14px !important;
+        width: 27px !important;
+        height: 27px !important;
+        padding: 0 !important;
+        display: grid !important;
+        place-items: center;
+        border: 1px solid #65512c !important;
+        border-radius: 50%;
+        color: var(--nav-gold);
+        background: var(--nav-bg);
+        font: 700 17px "Segoe UI", sans-serif;
+        cursor: pointer;
+    }
+
+    body.jcn-customer-ui .jcn-unified-nav nav {
+        display: flex !important;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 16px 6px !important;
+        gap: 4px !important;
+        margin: 0 !important;
+    }
+
+    body.jcn-customer-ui .jcn-unified-nav .jcn-nav-item {
+        display: flex !important;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 12px !important;
+        width: 100%;
+        min-height: 52px;
+        padding: 10px 13px !important;
+        margin: 0 !important;
+        border: 1px solid transparent !important;
+        border-radius: 11px;
+        text-decoration: none;
+        white-space: nowrap;
+        font: 600 13px "Segoe UI", Arial, sans-serif;
+        background: transparent !important;
+        color: var(--nav-text) !important;
+    }
+
+    body.jcn-customer-ui .jcn-unified-nav
+    .jcn-nav-item:is(:hover, .active) {
+        background: var(--nav-active) !important;
+        border-color: #bc9549 !important;
+        color: var(--nav-gold) !important;
+    }
+
+    .jcn-unified-nav .jcn-nav-icon {
+        color: var(--nav-gold);
+    }
+
+    .jcn-unified-nav .jcn-nav-label {
+        min-width: 0;
+        font: inherit !important;
+    }
+
+    body.jcn-customer-ui .jcn-unified-nav .jcn-logout {
+        position: relative !important;
+        inset: auto !important;
+        transform: none !important;
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        width: calc(100% - 16px) !important;
+        min-height: 46px;
+        padding: 10px !important;
+        margin: auto 8px 16px !important;
+        border: 1px solid #94763a !important;
+        border-radius: 12px;
+        background: transparent !important;
+        color: var(--nav-gold) !important;
+        font: 700 13px "Segoe UI", Arial, sans-serif;
+    }
+
+    body.jcn-customer-ui.nav-collapsed:not(.nav-hover-expanded)
+    .jcn-unified-nav :is(.jcn-brand-copy,
+    .jcn-nav-label, .sidebar-count, .cart-count) {
+        display: none !important;
+    }
+
+    body.jcn-customer-ui.nav-collapsed:not(.nav-hover-expanded)
+    .jcn-unified-nav .jcn-nav-toggle {
+        top: 62px !important;
+        right: 2px !important;
+        width: 23px !important;
+        height: 23px !important;
+    }
+
+    body.jcn-customer-ui.nav-collapsed:not(.nav-hover-expanded)
+    .jcn-unified-nav .jcn-nav-item {
+        justify-content: center !important;
+        padding-inline: 0 !important;
+    }
+
+    body.jcn-customer-ui.nav-hover-expanded
+    .jcn-unified-nav .jcn-nav-label,
+    body.jcn-customer-ui.nav-pinned
+    .jcn-unified-nav .jcn-nav-label {
+        display: inline !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+    }
+
+    body.jcn-customer-ui .jcn-unified-nav
+    .sidebar-close-btn,
+    body.jcn-customer-ui .mobile-menu-btn {
+        display: none !important;
+    }
+
+    /* Same sidebar colors for the saved light theme. */
+    body.jcn-customer-ui
+    .jcn-unified-nav[data-nav-theme="light"] {
+        --nav-bg: #ffffff;
+        --nav-text: #242424;
+        --nav-gold: #936a12;
+        --nav-border: #dedbd4;
+        --nav-active: #fff3d4;
+    }
+}
+
+/* Keep the existing mobile navigation layout. */
+@media (max-width: 1024px) {
+    .jcn-extra-nav-toggle {
+        display: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jcn-unified-nav,
+    body.jcn-customer-ui > main {
+        transition: none !important;
+    }
+}

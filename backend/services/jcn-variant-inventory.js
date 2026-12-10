@@ -1,0 +1,125 @@
+
+const availability = require(
+    "../../shared/js/jcn-variant-availability"
+);
+
+function stagingEnabled(env=process.env){
+
+    try {
+        return (
+            new URL(env.SUPABASE_URL).origin ===
+                "https://zyjjnskkwiittzrjlode.supabase.co" &&
+            env.JCN_STAGING_LOCAL_ONLY === "true"
+        );
+    } catch {
+        return false;
+    }
+}
+
+async function loadActiveCatalog(
+    supabase,env=process.env
+){
+
+    if(!stagingEnabled(env)){
+        return [];
+    }
+
+    const {data,error} = await supabase.rpc(
+        "jcn_active_variant_catalog_v1"
+    );
+
+    if(error || !Array.isArray(data)){
+        throw new Error(
+            "Variant inventory could not be verified."
+        );
+    }
+
+    const ids = new Set();
+
+    for(const item of data){
+
+        if(!item?.product_id ||
+            ids.has(String(item.product_id)) ||
+            item.inventory_mode !== "variant" ||
+            !item.snapshot ||
+            !Number.isSafeInteger(item.revision) ||
+            item.revision < 0){
+            throw new Error(
+                "Invalid active inventory record."
+            );
+        }
+
+        ids.add(String(item.product_id));
+
+        const product = {
+            ...item.snapshot,
+            inventory_mode:"variant",
+            variant_stock:item.variant_stock
+        };
+
+        if(!Array.isArray(item.variant_stock) ||
+            !availability.validMatrix(product)){
+            throw new Error(
+                "Variant inventory requires reconciliation."
+            );
+        }
+
+        const total = product.sizes.reduce(
+            (sum,size)=>sum+Number(size.qty),0
+        );
+
+        if(total !== Number(product.quantity)){
+            throw new Error(
+                "Inventory totals do not reconcile."
+            );
+        }
+    }
+
+    return data;
+}
+
+async function enrichCatalog(
+    products,supabase,env=process.env
+){
+
+    if(!stagingEnabled(env)){
+        return products;
+    }
+
+    const active = await loadActiveCatalog(
+        supabase,env
+    );
+
+    const records = new Map(
+        active.map(row=>[
+            String(row.product_id),row
+        ])
+    );
+
+    return products.map(product=>{
+
+        const entry = records.get(
+            String(product.id)
+        );
+
+        if(!entry){
+            return product;
+        }
+
+        return {
+            ...product,
+            sizes:entry.snapshot.sizes,
+            colors:entry.snapshot.colors,
+            quantity:entry.snapshot.quantity,
+            inventory_mode:"variant",
+            variant_stock:entry.variant_stock,
+            inventory_revision:entry.revision
+        };
+    });
+}
+
+module.exports = {
+    stagingEnabled,
+    loadActiveCatalog,
+    enrichCatalog
+};
