@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$expectedBranch = "feature/manual-studio-v2-integration"
+$expectedBranch = "main"
 
 $branch = (git branch --show-current).Trim()
 

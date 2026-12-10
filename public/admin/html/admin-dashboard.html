@@ -40,7 +40,7 @@
   })();
 </script>
 <script defer src="../../shared/js/jcn-variant-history-ui.js?v=admin-menu-v1" data-jcn-portal="admin"></script>
-<script defer src="../js/jcn-review-moderation.js?v=admin-menu-v1"></script>
+<script defer src="../js/jcn-review-moderation.js?v=production-review-v1"></script>
 </head>
 
 <body class="dashboard-body">
@@ -1213,10 +1213,6 @@ function createActivityCard(item, history = false) {
         else link.removeAttribute("aria-current");
       });
       document.getElementById("jcnAdminModuleHost").hidden = false;
-      if (reviews && !["localhost", "127.0.0.1"].includes(location.hostname)) {
-        document.getElementById("jcnAdminModuleHost").textContent =
-          "Product review management is not enabled for this environment.";
-      }
 
     });
 
