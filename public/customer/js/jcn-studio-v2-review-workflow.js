@@ -305,7 +305,9 @@
     if (!response.ok || !data.success) {
       throw new Error(
         data.message ||
-        "Review request could not be confirmed."
+        (response.status === 413
+          ? "Review upload is too large. Use smaller original artwork and save a new revision."
+          : "Review request could not be confirmed.")
       );
     }
 
@@ -565,9 +567,12 @@
         JSON.stringify(body)
       ]).size;
 
-      if (payloadBytes > 7 * 1024 * 1024) {
+      // Match the hosted API limit; preserve the local development limit.
+      const localReview = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+      const reviewLimitMB = localReview ? 7 : 4;
+      if (payloadBytes > reviewLimitMB * 1024 * 1024) {
         throw new Error(
-          "Review upload exceeds 7 MB. " +
+          `Review upload exceeds ${reviewLimitMB} MB. ` +
           "Use smaller original artwork and " +
           "save a new revision."
         );
