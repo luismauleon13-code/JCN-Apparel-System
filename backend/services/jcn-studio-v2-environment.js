@@ -76,6 +76,30 @@ function checkReviewEnvironment(env = process.env) {
      GLOBAL ATOMIC STORE PROTECTION
   ======================================================= */
 
+  // Explicit opt-in for production design review.
+  // Payment and checkout guards remain independent.
+  if (mode === 'production-review') {
+    if (
+      env.JCN_STUDIO_V2_PRODUCTION_REVIEW_ENABLED !== 'true' ||
+      env.JCN_STUDIO_V2_ATOMIC_STORE_ENABLED !== 'true' ||
+      env.JCN_STUDIO_V2_WORKFLOW_ENABLED !== 'true' ||
+      env.JCN_STUDIO_V2_DB_CONFIG_ENABLED !== 'true' ||
+      env.JCN_STAGING_LOCAL_ONLY === 'true' ||
+      env.VERCEL !== '1' ||
+      env.VERCEL_ENV !== 'production' ||
+      env.NODE_ENV !== 'production' ||
+      actual !== MAIN_PROJECT ||
+      normalizeUrl(env.JCN_STUDIO_V2_MAIN_SUPABASE_URL) !== MAIN_PROJECT
+    ) {
+      throw new StudioEnvironmentError(
+        'Production review configuration verification failed.'
+      );
+    }
+
+    return 'production-review';
+  }
+
+
   if (
 
     env.JCN_STUDIO_V2_ATOMIC_STORE_ENABLED !== 'true' ||
