@@ -100,7 +100,7 @@
   const hoodie = Object.freeze({
     id: 'jcn-fleece-hoodie-v1',
     category: 'Hoodie',
-    productId: null,
+    productId: 'a1c40a12-0387-427e-850d-fa9d4c968a72',
     fit: 'Relaxed pullover cut - physical fit pending',
     path: '../assets/models/studio/jcn-hoodie-worn-drape-v1.glb',
     chart: 'hoodie-front-back-v1',
