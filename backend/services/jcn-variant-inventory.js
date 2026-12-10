@@ -3,6 +3,18 @@ const availability = require(
     "../../shared/js/jcn-variant-availability"
 );
 
+// Production tools that do not activate exact stock transactions.
+function productionCatalogToolsEnabled(env=process.env){
+    try {
+        return env.JCN_PRODUCTION_CATALOG_TOOLS_ENABLED === "true" &&
+            env.VERCEL === "1" && env.VERCEL_ENV === "production" &&
+            env.NODE_ENV === "production" &&
+            env.JCN_STAGING_LOCAL_ONLY !== "true" &&
+            new URL(env.SUPABASE_URL).origin ===
+                "https://wxnhqntrydzzwzwrqghk.supabase.co";
+    } catch { return false; }
+}
+
 function stagingEnabled(env=process.env){
 
     try {
@@ -119,6 +131,7 @@ async function enrichCatalog(
 }
 
 module.exports = {
+    productionCatalogToolsEnabled,
     stagingEnabled,
     loadActiveCatalog,
     enrichCatalog
