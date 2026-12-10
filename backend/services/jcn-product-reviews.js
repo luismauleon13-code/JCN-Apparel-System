@@ -22,6 +22,13 @@ function stagingEnabled(env=process.env){
 
     try{
 
+        if (env.JCN_PRODUCT_REVIEWS_PRODUCTION_ENABLED === "true" &&
+            env.VERCEL === "1" && env.VERCEL_ENV === "production" &&
+            env.NODE_ENV === "production" && env.JCN_STAGING_LOCAL_ONLY !== "true" &&
+            new URL(env.SUPABASE_URL).origin === "https://wxnhqntrydzzwzwrqghk.supabase.co") {
+            return true;
+        }
+
         return new URL(env.SUPABASE_URL).origin===
             "https://zyjjnskkwiittzrjlode.supabase.co" &&
             env.JCN_STAGING_LOCAL_ONLY==="true" &&
