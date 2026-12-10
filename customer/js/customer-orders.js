@@ -721,8 +721,7 @@ function selectOrder(orderId) {
     <!-- ORDER ACTIONS -->
     <div class="order-actions">
 
-      ${window.JCNProductReviewUI?.eligible(order) &&
-        ["localhost","127.0.0.1"].includes(location.hostname)
+      ${window.JCNProductReviewUI?.eligible(order)
         ? '<button type="button" class="complete-btn" '+
           'data-action="rate-product">'+
           '<i class="fa-solid fa-star"></i> Rate Product</button>'
