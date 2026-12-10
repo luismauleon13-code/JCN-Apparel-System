@@ -1691,7 +1691,7 @@ async function openVariantStockMatrix(id) {
             (persisted.stale
                 ? "Previous allocation is outdated. Reconcile again. "
                 : "") +
-            "Saved allocations persist in staging. Active stock remains unchanged.</p>" +
+            "Saved allocations are drafts. Active stock remains unchanged.</p>" +
 
             "<div style='overflow:auto;max-height:55vh;'>" +
             "<table style='width:100%;border-collapse:collapse;'>" +
@@ -1829,7 +1829,7 @@ async function openVariantStockMatrix(id) {
             title: "Allocation Saved",
             text:
                 result.value.rows.length +
-                " variants saved in staging. " +
+                " variants saved as a draft. " +
                 "Active stock remains unchanged."
         });
     }
