@@ -68,11 +68,7 @@
             "jcnPublicReviews"
         );
 
-        if(!host ||
-            !product?.id ||
-            !["localhost","127.0.0.1"].includes(
-                location.hostname
-            )){
+        if(!host || !product?.id){
 
             return;
         }
