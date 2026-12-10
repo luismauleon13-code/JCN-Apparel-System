@@ -1,10 +1,6 @@
 
 (function(){
 
-    if(!["localhost","127.0.0.1"].includes(location.hostname)){
-        return;
-    }
-
     const apiRoot=location.port==="5500"
         ? "http://127.0.0.1:5000" : "";
 
