@@ -10189,7 +10189,9 @@ app.post("/api/chatbot", verifyCustomerToken, async (req, res) => {
 
     const intent=engine.parseIntent(message);
 
-    if(intent && inventory.stagingEnabled(process.env)){
+    const productionCatalogTools = inventory.productionCatalogToolsEnabled(process.env);
+
+    if(intent && (productionCatalogTools || inventory.stagingEnabled(process.env))){
 
       const {data,error}=await supabase
         .from("products")
@@ -10215,13 +10217,11 @@ app.post("/api/chatbot", verifyCustomerToken, async (req, res) => {
         "./backend/services/jcn-chatbot-generative"
       );
 
-      const result=await assistant.enhance(
-        products,
-        intent,
-        {
-          customerId:String(req.customer.id)
-        }
-      );
+      const result=productionCatalogTools
+        ? engine.buildReply(products,intent)
+        : await assistant.enhance(products,intent,{
+            customerId:String(req.customer.id)
+          });
 
       return res.json({
         success:true,
