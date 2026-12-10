@@ -1,4 +1,6 @@
 
+const {productionCatalogToolsEnabled} = require("../services/jcn-variant-inventory");
+
 module.exports = function registerVariantAllocation({
     app, supabase, verifyStaffToken, allowRoles
 }) {
@@ -7,6 +9,9 @@ module.exports = function registerVariantAllocation({
         "/api/inventory/products/:id/variant-allocation";
 
     function stagingOnly(req, res, next) {
+
+        res.set("Cache-Control","no-store");
+        if (productionCatalogToolsEnabled(process.env)) return next();
 
         let origin = "";
 
