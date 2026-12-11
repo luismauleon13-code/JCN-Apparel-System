@@ -135,7 +135,28 @@
     })
   ];
 
-  const models = new Map([...stagingProfiles, tee, oversizedTee, regularTee, crewneck, plainPolo, tippedPolo, hoodie].map(model => [model.id, model]));
+
+  // Production garment recovery profiles.
+  // Catalog activation remains controlled by the database.
+  const productionProfiles = [
+    Object.freeze({
+      ...crewneck,
+      id: 'jcn-crewneck-v1',
+      productId: '7e9bdf92-a9e0-4232-b7f7-93bca33de3c1'
+    }),
+    Object.freeze({
+      ...tippedPolo,
+      id: 'jcn-tipped-polo-black-v1',
+      productId: 'e0f42588-eb7d-4e72-85cf-ead43a9ec65a'
+    }),
+    Object.freeze({
+      ...tippedPolo,
+      id: 'jcn-tipped-polo-white-v1',
+      productId: 'fe307f6f-01ca-46ad-a7a1-5e942c9ad391'
+    })
+  ];
+
+  const models = new Map([...productionProfiles, ...stagingProfiles, tee, oversizedTee, regularTee, crewneck, plainPolo, tippedPolo, hoodie].map(model => [model.id, model]));
   function resolve(id, category, productId) {
     const model = models.get(id);
     return model && model.category === canonicalCategory(category)
