@@ -581,7 +581,8 @@
 
   async function openDraft(
     id,
-    localOnly = false
+    localOnly = false,
+    expectedRevision = null
   ) {
     const cloudNotice = localOnly
       ? ''
@@ -592,6 +593,16 @@
       design,
       assets
     } = await store.read(id);
+
+    if (
+      expectedRevision !== null &&
+      record.revision !== expectedRevision
+    ) {
+      throw new Error(
+        "The saved draft differs from the approved version. " +
+        "Recover the exact approved version from My Designs."
+      );
+    }
 
     // A decode failure leaves the existing workspace
     // and stored versions available for recovery.
@@ -641,6 +652,31 @@
   // =========================================================
   // DRAFT NAMING
   // =========================================================
+
+  bridge.openApprovedDraft = async (id, revision) => {
+
+    if (busy) {
+      throw new Error("Finish the current draft operation.");
+    }
+
+    if (
+      !/^[0-9a-f-]{36}$/i.test(String(id || "")) ||
+      !Number.isSafeInteger(revision) ||
+      revision < 1
+    ) {
+      throw new Error("Invalid approved draft reference.");
+    }
+
+    busy = true;
+
+    try {
+      await access();
+      await checkCurrent();
+      await openDraft(id, false, revision);
+    } finally {
+      busy = false;
+    }
+  };
 
   function askName(title, value = '') {
     $('jcnDraftNameTitle').textContent = title;

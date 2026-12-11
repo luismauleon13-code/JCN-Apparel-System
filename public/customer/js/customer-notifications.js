@@ -1568,12 +1568,142 @@
 
     updateNotificationAction(item);
 
+    void renderApprovedDesignDetails(item, details);
+
   }
 
 
   /* =====================================================
      SAFE NOTIFICATION ACTION LINKS
   ===================================================== */
+
+  async function renderApprovedDesignDetails(item, details) {
+
+    if (
+      item.event_type !== "design_finalized" ||
+      item.reference_type !== "graphic_design_request" ||
+      !/^[0-9a-f-]{36}$/i.test(String(item.reference_id || ""))
+    ) {
+      return;
+    }
+
+    const host = details.querySelector(".detail-message");
+    const token = localStorage.getItem("customerToken");
+
+    if (!host || !token) return;
+
+    const panel = document.createElement("div");
+
+    panel.style.cssText =
+      "margin-top:24px;padding-top:18px;" +
+      "border-top:1px solid rgba(212,175,55,.25);";
+
+    host.appendChild(panel);
+
+    panel.textContent = "Loading approved design...";
+
+    try {
+
+      const result = await requestAPI(
+        "/api/customer/studio-v2/reviews?review_id=" +
+          encodeURIComponent(item.reference_id),
+        {
+          method: "GET",
+          headers: {
+            Authorization: "Bearer " + token
+          }
+        }
+      );
+
+      if (
+        !panel.isConnected ||
+        String(selectedNotificationId) !== String(item.id) ||
+        localStorage.getItem("customerToken") !== token
+      ) {
+        return;
+      }
+
+      const review = result.review;
+
+      if (
+        !review ||
+        review.id !== item.reference_id ||
+        review.approved !== true ||
+        review.status !== "Approved"
+      ) {
+        panel.textContent =
+          "This design is no longer available for approved checkout.";
+        return;
+      }
+
+      panel.replaceChildren();
+
+      const heading = document.createElement("h4");
+
+      heading.textContent = "Graphic Designer's Comment";
+      heading.style.color = "#d4af37";
+
+      const comment = document.createElement("p");
+
+      comment.textContent =
+        review.designer_notes || "No additional comments.";
+
+      comment.style.cssText =
+        "white-space:pre-wrap;overflow-wrap:anywhere;" +
+        "padding:12px;border-radius:8px;" +
+        "background:rgba(128,128,128,.10);";
+
+      const approved = document.createElement("p");
+
+      approved.textContent = "Approval Status: Approved";
+      approved.style.color = "#86c98b";
+
+      const subtotal = Number(review.approval?.subtotal);
+
+      panel.append(heading, comment, approved);
+
+      if (Number.isFinite(subtotal) && subtotal >= 0) {
+
+        const amount = document.createElement("p");
+
+        amount.textContent =
+          "Approved Amount: " +
+          subtotal.toLocaleString("en-PH", {
+            style: "currency",
+            currency: "PHP"
+          }) + " (before shipping)";
+
+        panel.appendChild(amount);
+      }
+
+      const back = document.createElement("a");
+
+      back.className = "primary-btn";
+      back.textContent = "Back to Design";
+
+      back.style.cssText =
+        "display:flex;justify-content:center;" +
+        "width:100%;margin-top:18px;";
+
+      const destination = new URL(
+        "jcn-customize-v2-phase1.html",
+        window.location.href
+      );
+
+      destination.searchParams.set("review_id", review.id);
+
+      back.href = destination.href;
+
+      panel.appendChild(back);
+
+    } catch (error) {
+
+      if (panel.isConnected) {
+        panel.textContent =
+          "Approved design details could not be loaded.";
+      }
+    }
+  }
 
   function getSafeActionURL(value) {
 

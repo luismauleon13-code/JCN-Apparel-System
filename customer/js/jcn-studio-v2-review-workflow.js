@@ -127,9 +127,7 @@
   checkoutNotice.className = "jcn-review-notice muted";
 
   checkoutNotice.textContent =
-    "Only designer-approved designs can be added to " +
-    "the cart. Customized checkout remains unavailable " +
-    "until secure order integration is complete.";
+    "Only designer-approved designs can be added to the cart or checkout.";
 
   // ACTION GROUPS
 
@@ -204,6 +202,15 @@
   let cartAdding = false;
   let reviewBusy = false;
 
+  const notificationReviewId =
+    typeof URLSearchParams === "function"
+      ? new URLSearchParams(location.search || "")
+          .get("review_id")
+      : null;
+
+  let openingNotification =
+    Boolean(notificationReviewId);
+
   // Prevent stale asynchronous results from being applied
   // after the customer edits/restores another draft.
   let draftGeneration = 0;
@@ -215,12 +222,20 @@
     const isReview = currentStep() === "review";
 
     designerActionArea.hidden = !isReview;
-    submit.hidden = !isReview;
+    submit.hidden =
+      !isReview || openingNotification ||
+      Boolean(approvedCartReview);
     refresh.hidden = !isReview;
     refresh.disabled = !isReview || reviewBusy || cartAdding;
 
     submit.disabled =
       !isReview || reviewBusy || cartAdding;
+
+    checkout.disabled =
+      !isReview ||
+      reviewBusy ||
+      cartAdding ||
+      !approvedCartReview?.canDirectCheckout;
   }
 
   const stepObserver = new MutationObserver(() => {
@@ -241,6 +256,7 @@
     approvedCartReview = null;
 
     addToCart.disabled = true;
+    checkout.disabled = true;
     addToCart.textContent = "Add to Cart";
 
     section.dataset.reviewState = "draft";
@@ -398,7 +414,7 @@
       );
     }
 
-    if (review.checkout_message) {
+    if (!isApproved && review.checkout_message) {
       parts.push(review.checkout_message);
     }
 
@@ -422,11 +438,32 @@
       reviewId: review.id,
       version: Number(review.revision),
       draftId: String(review.draft.id || ""),
-      draftRevision: revision
+      draftRevision: revision,
+      canDirectCheckout:
+        Number.isSafeInteger(
+          Number(review.approval?.total_quantity)
+        ) &&
+        Number(review.approval.total_quantity) > 0 &&
+        Number(review.approval.total_quantity) < 10
     };
 
     addToCart.disabled = false;
     addToCart.textContent = "Add to Cart";
+
+    checkout.disabled =
+      !approvedCartReview.canDirectCheckout;
+
+    checkout.title =
+      approvedCartReview.canDirectCheckout
+        ? "Continue to verified COD checkout"
+        : "Bulk orders require online downpayment";
+
+    checkoutNotice.textContent =
+      approvedCartReview.canDirectCheckout
+        ? "Your design is approved. Add it to your cart or continue to checkout."
+        : "Bulk customized orders require online downpayment.";
+
+    syncDesignerButtonVisibility();
   }
 
   /* =======================================================
@@ -779,6 +816,7 @@
 
   function scheduleReviewRefresh() {
     if (
+      openingNotification ||
       autoRefreshScheduled ||
       currentStep() !== "review" ||
       document.hidden ||
@@ -824,6 +862,99 @@
     scheduleReviewRefresh
   );
 
+  async function openNotificationReview() {
+
+    if (!notificationReviewId) return;
+
+    const token = localStorage.getItem("customerToken");
+
+    try {
+
+      if (!/^[0-9a-f-]{36}$/i.test(notificationReviewId)) {
+        throw new Error("Invalid design reference.");
+      }
+
+      const endpoint =
+        "/api/customer/studio-v2/reviews?review_id=" +
+        encodeURIComponent(notificationReviewId);
+
+      const data = await request(endpoint);
+      const review = data.review;
+
+      if (
+        !review ||
+        review.id !== notificationReviewId ||
+        review.approved !== true ||
+        review.status !== "Approved" ||
+        !review.draft?.id ||
+        !Number.isSafeInteger(review.draft.revision)
+      ) {
+        throw new Error("The approved design is unavailable.");
+      }
+
+      await window.JCNStudioDraftBridge.openApprovedDraft(
+        review.draft.id,
+        review.draft.revision
+      );
+
+      const saved = await savedDesign();
+
+      if (
+        saved.record.id !== review.draft.id ||
+        saved.record.revision !== review.draft.revision ||
+        currentStep() !== "review"
+      ) {
+        throw new Error(
+          "Open the matching approved version from My Designs."
+        );
+      }
+
+      const generation = draftGeneration;
+
+      const latest = await request(endpoint);
+
+      if (
+        generation !== draftGeneration ||
+        token !== localStorage.getItem("customerToken") ||
+        latest.review?.id !== review.id ||
+        latest.review?.revision !== review.revision ||
+        latest.review?.approved !== true ||
+        latest.review?.status !== "Approved"
+      ) {
+        throw new Error("The design approval has changed.");
+      }
+
+      show(latest.review, saved.record.revision);
+
+      section.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+      });
+
+    } catch (error) {
+
+      resetApprovedCart();
+
+      status.textContent =
+        error.message || "Unable to recover the approved design.";
+
+      window.alert(
+        status.textContent +
+        " No new design request was submitted."
+      );
+
+    } finally {
+
+      openingNotification = false;
+
+      syncDesignerButtonVisibility();
+    }
+  }
+
+  if (notificationReviewId) {
+    void openNotificationReview();
+  }
+
   // Handles the case when the page begins on Review.
   syncDesignerButtonVisibility();
   scheduleReviewRefresh();
@@ -832,7 +963,9 @@
      15. ADD APPROVED DESIGN TO SHARED CART
   ======================================================= */
 
-  addToCart.addEventListener("click", async () => {
+  async function continueApprovedDesign(
+    directCheckout = false
+  ) {
     if (
       cartAdding ||
       reviewBusy ||
@@ -853,14 +986,25 @@
       return;
     }
 
+    if (
+      directCheckout &&
+      !approvedCartReview.canDirectCheckout
+    ) {
+      return;
+    }
+
     const selectedReview = {
       ...approvedCartReview
     };
+
+    const token =
+      localStorage.getItem("customerToken");
 
     const generationAtStart = draftGeneration;
 
     cartAdding = true;
 
+    checkout.disabled = true;
     addToCart.disabled = true;
     submit.disabled = true;
     refresh.disabled = true;
@@ -888,12 +1032,33 @@
       // Backend verifies the exact approved reference.
       const result = await adapter.addApprovedReview({
         reviewId: selectedReview.reviewId,
-        version: selectedReview.version
+        version: selectedReview.version,
+        directCheckout,
+        canProceed: () =>
+          generationAtStart === draftGeneration &&
+          localStorage.getItem("customerToken") === token &&
+          approvedCartReview?.reviewId ===
+            selectedReview.reviewId &&
+          approvedCartReview?.version ===
+            selectedReview.version
       });
 
       if (generationAtStart !== draftGeneration) {
         status.textContent =
           "The design changed while adding to cart.";
+        return;
+      }
+
+      if (directCheckout) {
+        if (result.checkoutPrepared !== true) {
+          throw new Error(
+            "Checkout session could not be prepared."
+          );
+        }
+
+        window.location.href =
+          "customer-checkout.html";
+
         return;
       }
 
@@ -919,6 +1084,14 @@
 
       syncDesignerButtonVisibility();
     }
-  });
+  }
+
+  addToCart.addEventListener("click", () =>
+    continueApprovedDesign(false)
+  );
+
+  checkout.addEventListener("click", () =>
+    continueApprovedDesign(true)
+  );
 
 })();

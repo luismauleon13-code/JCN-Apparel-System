@@ -70,9 +70,9 @@ module.exports = function registerGraphicDesignerRoutes({
 
     if (!row.user_id) return;
 
-    return notificationService.safely(() =>
+    return notificationService.safely(async () => {
 
-      notificationService.notifyCustomer(
+      const result = await notificationService.notifyCustomer(
 
         row.user_id,
 
@@ -99,8 +99,60 @@ module.exports = function registerGraphicDesignerRoutes({
 
           sendEmail: true
         }
-      )
-    );
+      );
+
+      // Deliver the finalized design email immediately.
+      // Existing event keys prevent duplicate notifications.
+      if (
+        eventType === "design_finalized" &&
+        result?.notification?.id &&
+        result?.emailQueued === true
+      ) {
+        try {
+          const { data: queued, error: queueError } =
+            await supabase
+              .from("jcn_email_queue")
+              .select("id, status")
+              .eq(
+                "notification_id",
+                result.notification.id
+              )
+              .maybeSingle();
+
+          if (queueError) throw queueError;
+
+          if (queued?.status === "pending") {
+
+            const delivery =
+              await notificationService.processEmail(
+                queued.id
+              );
+
+            console.log(
+              "DESIGN APPROVAL EMAIL:",
+              delivery?.sent === true
+                ? "SENT"
+                : "NOT SENT - CHECK QUEUE"
+            );
+
+          } else if (queued?.status === "sent") {
+
+            console.log(
+              "DESIGN APPROVAL EMAIL: ALREADY SENT"
+            );
+          }
+
+        } catch (error) {
+
+          console.error(
+            "DESIGN APPROVAL EMAIL ERROR:",
+            error.message
+          );
+        }
+      }
+
+      return result;
+    });
   }
 
 

@@ -279,6 +279,34 @@ module.exports = function registerStudioWorkflow({
           );
         }
 
+        const reviewId = String(req.query?.review_id || '');
+
+        if (reviewId) {
+          if (!UUID.test(reviewId) || draftId) {
+            throw fail('Invalid review reference.', 400);
+          }
+
+          const { data: row, error } = await supabase
+            .from('graphic_design_requests')
+            .select('*')
+            .eq('id', reviewId)
+            .eq('user_id', customerId)
+            .maybeSingle();
+
+          if (error) {
+            throw fail('Design could not be retrieved.', 503);
+          }
+
+          if (!row || row.design_data?.source !== 'studio-v2') {
+            throw fail('Design not found.', 404);
+          }
+
+          return res.json({
+            success: true,
+            review: publicReview(row, env)
+          });
+        }
+
         if (!UUID.test(draftId)) {
           throw fail(
             'A valid draft ID is required.',
