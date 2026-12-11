@@ -9698,6 +9698,40 @@ const PAYPAL_PAYABLE_STATUSES = ["Pending", "Pending Payment"];
 const PAYPAL_UNPAID_STATUSES = ["Unpaid", "Pending"];
 
 const PAYPAL_LIVE_URL = "https://api-m.paypal.com";
+
+function getJcnCapstonePayment() {
+
+    if (
+        process.env.JCN_PAYPAL_CAPSTONE_TEST_MODE
+            !== "true"
+    ) {
+        throw new Error(
+            "Capstone payment mode is disabled."
+        );
+    }
+
+    return require(
+        "./backend/services/jcn-paypal-capstone"
+    ).createCapstonePayment({
+
+        env: process.env,
+
+        provider: paypalLiveRequest
+
+    });
+}
+
+function jcnCapstoneLocalRequest(req) {
+
+    return [
+        "127.0.0.1",
+        "::1",
+        "::ffff:127.0.0.1"
+    ].includes(req.socket?.remoteAddress) &&
+        !req.headers["x-forwarded-for"] &&
+        !req.headers.forwarded;
+}
+
 function jcnAtomicPayPal() {
   return require("./backend/services/jcn-paypal-route-bridge").createBridge({
     env: process.env, supabase, getOrder: getPayPalSystemOrder
@@ -9912,7 +9946,33 @@ app.post(
         // Integration branch only.
         // =====================================================
 
-        const paypalCheckoutMode = String(
+        if (
+        process.env.JCN_PAYPAL_CAPSTONE_TEST_MODE === "true"
+    ) {
+
+        if (!jcnCapstoneLocalRequest(req)) {
+            throw new Error("Local capstone access required.");
+        }
+
+        const approvalUrl = await getJcnCapstonePayment().create({
+
+            customerId: req.paypalCustomerId,
+
+            requestId,
+
+            verified,
+
+            customer: req.customer,
+
+            customerPhone: input.customer_phone,
+
+            origin: req.get("origin")
+        });
+
+        return res.redirect(303, approvalUrl);
+    }
+
+    const paypalCheckoutMode = String(
           process.env.JCN_PAYPAL_CHECKOUT_MODE || "legacy"
         ).trim().toLowerCase();
 
@@ -10143,6 +10203,1393 @@ app.get("/api/paypal/success", async (req, res) => {
     return res.redirect(303, `${page}?${new URLSearchParams({payment: "review", ...(typeof system_order_id === "string" ? {order_id: system_order_id} : {})})}`);
   }
 });
+
+
+app.post(
+    "/api/paypal/capstone/capture",
+    requirePayPalCustomer,
+    async (req, res) => {
+
+        res.set("Cache-Control", "no-store");
+
+        try {
+
+            if (!jcnCapstoneLocalRequest(req)) {
+                return res.status(403).json({
+                    success: false
+                });
+            }
+
+            const result =
+                await getJcnCapstonePayment().capture({
+
+                    customerId: req.paypalCustomerId,
+
+                    requestId: req.body?.request_id,
+
+                    paypalOrderId:
+                        req.body?.paypal_order_id
+                });
+
+            return res.json(result);
+
+        } catch {
+
+            return res.status(409).json({
+
+                success: false,
+
+                message:
+                    "Test payment requires review. Do not pay again."
+            });
+        }
+    }
+);
+
+
+app.get(
+    "/api/paypal/capstone/return",
+    (req, res) => {
+
+        res.set("Cache-Control", "no-store");
+
+        if (
+            !jcnCapstoneLocalRequest(req) ||
+            process.env.JCN_PAYPAL_CAPSTONE_TEST_MODE !== "true"
+        ) {
+            return res.sendStatus(403);
+        }
+
+        const requestId = req.query.request_id;
+        const token = req.query.token;
+
+        if (
+            typeof requestId !== "string" ||
+            typeof token !== "string" ||
+            !/^[0-9a-f-]{36}$/i.test(requestId) ||
+            !/^[A-Za-z0-9_-]{1,64}$/.test(token)
+        ) {
+            return res.status(400).send(
+                "Invalid test payment reference."
+            );
+        }
+
+        let frontendOrigin;
+
+        try {
+
+            frontendOrigin =
+                getJcnCapstonePayment()
+                    .getReturnOrigin({
+
+                        requestId,
+
+                        paypalOrderId: token
+                    });
+
+        } catch {
+
+            return res.status(409).send(
+
+                "Payment return requires review. " +
+
+                "Do not submit another payment."
+            );
+        }
+
+        const query = new URLSearchParams({
+
+            capstone_payment: "verify",
+
+            capstone_request_id: requestId,
+
+            capstone_token: token
+        });
+
+        return res.redirect(
+            303,
+            frontendOrigin + "/customer/html/customer-orders.html?" +
+            query.toString()
+        );
+    }
+);
+
+
+app.get(
+    "/api/paypal/capstone/orders",
+
+    requirePayPalCustomer,
+
+    (req, res) => {
+
+        res.set("Cache-Control", "no-store");
+
+        if (
+            !jcnCapstoneLocalRequest(req) ||
+            process.env.JCN_PAYPAL_CAPSTONE_TEST_MODE
+                !== "true"
+        ) {
+
+            return res.json({
+
+                success: true,
+
+                orders: []
+            });
+        }
+
+        try {
+
+            const orders =
+                getJcnCapstonePayment()
+                    .listVerifiedOrders(
+                        req.paypalCustomerId
+                    );
+
+            return res.json({
+
+                success: true,
+
+                orders
+            });
+
+        } catch {
+
+            return res.status(403).json({
+
+                success: false,
+
+                message:
+                    "Test order history unavailable."
+            });
+        }
+    }
+);
+
+
+
+
+
+function jcnCashierOrderType(value) {
+
+    let items = [];
+
+    if (Array.isArray(value)) {
+
+        items = value;
+
+    } else if (typeof value === "string") {
+
+        try {
+
+            const parsed = JSON.parse(value);
+
+            if (Array.isArray(parsed)) {
+                items = parsed;
+            }
+
+        } catch {}
+    }
+
+    items = items.filter(
+        item => item && typeof item === "object"
+    );
+
+    if (!items.length) {
+
+        return "Unknown";
+    }
+
+    const customized = items.filter(item =>
+
+        item.is_customized === true ||
+
+        item.source === "studio-v2" ||
+
+        Boolean(item.approved_design_id) ||
+
+        Boolean(item.custom_design_request_id)
+
+    ).length;
+
+    if (customized === 0) {
+        return "Regular";
+    }
+
+    return customized === items.length
+        ? "Customized"
+        : "Mixed";
+}
+
+
+function jcnCashierCapstoneEnabled(req) {
+
+    return (
+
+        process.env.NODE_ENV === "development" &&
+
+        process.env.JCN_PAYPAL_CAPSTONE_TEST_MODE === "true" &&
+
+        !process.env.VERCEL &&
+
+        !process.env.VERCEL_ENV &&
+
+        !process.env.VERCEL_TARGET_ENV &&
+
+        jcnCapstoneLocalRequest(req)
+    );
+}
+
+
+// ========================================================
+// LOAD VERIFIED TEST ORDERS
+// ========================================================
+
+async function jcnCashierTestRows() {
+
+    const rows =
+        getJcnCapstonePayment()
+            .listCashierOrders();
+
+    if (!rows.length) {
+
+        return [];
+    }
+
+    const customerIds = [
+
+        ...new Set(
+            rows.map(row => row.user_id)
+        )
+    ];
+
+    const { data, error } = await supabase
+
+        .from("customer_users")
+
+        .select(
+            "id,full_name,username,email,status"
+        )
+
+        .in("id", customerIds);
+
+    if (error) {
+
+        throw error;
+    }
+
+    const customers = new Map(
+
+        (data || []).map(customer => [
+
+            String(customer.id),
+
+            customer
+        ])
+    );
+
+    return rows.map(row => {
+
+        const customer = customers.get(
+            String(row.user_id)
+        );
+
+        const items =
+            Array.isArray(row.test_items)
+                ? row.test_items
+                : [];
+
+        return {
+
+            id: row.id,
+
+            order_number:
+                row.order_number,
+
+            is_capstone_test:
+                true,
+
+            order_type:
+                jcnCashierOrderType(items),
+
+            customer_name:
+
+                row.customer_name ||
+
+                customer?.full_name ||
+
+                customer?.username ||
+
+                "Customer information unavailable",
+
+            customer_email:
+
+                row.customer_email ||
+
+                customer?.email ||
+
+                "",
+
+            customer_phone:
+
+                row.customer_phone || null,
+
+            shipping_address:
+
+                row.shipping_address || null,
+
+            created_at:
+                row.created_at,
+
+            total_amount:
+                row.total_amount,
+
+            amount_due:
+                null,
+
+            test_amount_paid:
+                row.test_amount_paid,
+
+            payment_method:
+                "PayPal",
+
+            payment_status:
+                "Paid (Test)",
+
+            status:
+                row.status,
+
+            revision:
+                row.cashier_verified_at ? 1 : 0,
+
+            verified_at:
+                row.cashier_verified_at,
+
+            verified_by:
+                row.cashier_verified_name,
+
+            items: items.map(item => ({
+
+                title:
+                    item.title || "Product",
+
+                size:
+                    item.size,
+
+                color:
+                    item.color,
+
+                quantity:
+                    item.quantity,
+
+                unit_price:
+                    item.price
+            })),
+
+            payments: [{
+
+                created_at:
+                    row.verified_at,
+
+                reference:
+                    "Verified PayPal test receipt",
+
+                amount:
+                    row.test_amount_paid,
+
+                status:
+                    "Paid (Test)"
+            }],
+
+            actions: {
+
+                can_verify_order:
+                    !row.cashier_verified_at,
+
+                can_verify_payment:
+                    false,
+
+                can_release:
+                    false,
+
+                can_print_waybill:
+                    false,
+
+                release_reason:
+                    "Test order only. No actual fulfillment.",
+
+                waybill_reason:
+                    "Test orders cannot generate a real waybill."
+            }
+        };
+    });
+}
+
+
+// ========================================================
+// SINGLE CASHIER ORDERS TABLE
+// ========================================================
+
+app.get(
+
+    "/api/cashier/unified-orders",
+
+    verifyStaffToken,
+
+    allowRoles("cashier", "admin"),
+
+    async (req, res) => {
+
+        res.set("Cache-Control", "no-store");
+
+        try {
+
+            const page =
+                Number(req.query.page || 1);
+
+            const limit =
+                Number(req.query.limit || 10);
+
+            if (
+
+                !Number.isSafeInteger(page) ||
+
+                page < 1 ||
+
+                !Number.isSafeInteger(limit) ||
+
+                limit < 1 ||
+
+                limit > 100
+
+            ) {
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message: "Invalid pagination."
+                });
+            }
+
+            const from = (page - 1) * limit;
+
+            if (!Number.isSafeInteger(from)) {
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message: "Invalid page number."
+                });
+            }
+
+            const search = String(
+                req.query.search || ""
+            ).trim().slice(0, 120);
+
+            const requestedStatus = String(
+                req.query.payment_status || ""
+            ).trim().toLowerCase();
+
+            const statuses = {
+
+                paid: "Paid",
+
+                pending: "Pending",
+
+                unpaid: "Unpaid"
+            };
+
+            const paymentStatus =
+                Object.prototype.hasOwnProperty.call(
+                    statuses,
+                    requestedStatus
+                )
+                    ? statuses[requestedStatus]
+                    : null;
+
+            if (requestedStatus && !paymentStatus) {
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message: "Invalid payment status."
+                });
+            }
+
+
+            // LOAD TEST ORDERS ONLY DURING LOCAL TEST MODE.
+
+            let testRows = [];
+
+            if (jcnCashierCapstoneEnabled(req)) {
+
+                testRows =
+                    await jcnCashierTestRows();
+            }
+
+            testRows = testRows.filter(order => {
+
+                if (
+                    paymentStatus &&
+                    paymentStatus !== "Paid"
+                ) {
+
+                    return false;
+                }
+
+                return (
+
+                    !search ||
+
+                    String(order.customer_name || "")
+                        .toLowerCase()
+                        .includes(search.toLowerCase())
+                );
+            });
+
+
+            // PLACE TEST RECEIPTS FIRST DURING LOCAL TESTING.
+
+            const pageTests = testRows.slice(
+
+                from,
+
+                from + limit
+            );
+
+            const realFrom = Math.max(
+
+                0,
+
+                from - testRows.length
+            );
+
+            const realLimit = Math.max(
+
+                0,
+
+                limit - pageTests.length
+            );
+
+
+            // LOAD ACTUAL REGULAR AND CUSTOMIZED ORDERS.
+
+            function buildQuery(head = false) {
+
+                let query = supabase
+
+                    .from("orders")
+
+                    .select(
+
+                        "id,order_number,customer_name," +
+                        "customer_email,total_amount," +
+                        "payment_method,payment_status," +
+                        "status,created_at,inventory_items",
+
+                        {
+
+                            count: "exact",
+
+                            head
+                        }
+                    );
+
+                if (paymentStatus) {
+
+                    query = query.eq(
+
+                        "payment_status",
+
+                        paymentStatus
+                    );
+                }
+
+                if (search) {
+
+                    const escaped = search.replace(
+
+                        /[\\%_]/g,
+
+                        character =>
+                            "\\" + character
+                    );
+
+                    query = query.ilike(
+
+                        "customer_name",
+
+                        "%" + escaped + "%"
+                    );
+                }
+
+                return query;
+            }
+
+
+            // Get the actual total without loading
+            // unnecessary order rows.
+
+            const countResult =
+                await buildQuery(true);
+
+            if (countResult.error) {
+
+                throw countResult.error;
+            }
+
+            const realCount =
+                countResult.count || 0;
+
+            let realRows = [];
+
+            if (
+                realLimit > 0 &&
+                realFrom < realCount
+            ) {
+
+                const result =
+                    await buildQuery(false)
+
+                        .order("created_at", {
+
+                            ascending: false
+                        })
+
+                        .order("id", {
+
+                            ascending: false
+                        })
+
+                        .range(
+
+                            realFrom,
+
+                            realFrom + realLimit - 1
+                        );
+
+                if (result.error) {
+
+                    throw result.error;
+                }
+
+                realRows =
+                    result.data || [];
+            }
+
+
+            // NORMALIZE ORDER TYPE AND PAYMENT SUMMARY.
+
+            const orders = realRows.map(order => {
+
+                const payment = String(
+
+                    order.payment_status || ""
+
+                ).toLowerCase().trim();
+
+                const status = String(
+
+                    order.status || ""
+
+                ).toLowerCase().trim();
+
+                const total =
+                    Number(order.total_amount);
+
+                let amountDue = null;
+
+                if (
+
+                    payment === "paid" ||
+
+                    ["cancelled", "canceled"]
+                        .includes(status)
+
+                ) {
+
+                    amountDue = 0;
+
+                } else if (
+
+                    ["unpaid", "pending"]
+                        .includes(payment) &&
+
+                    order.total_amount != null &&
+
+                    Number.isFinite(total) &&
+
+                    total >= 0
+
+                ) {
+
+                    amountDue = total;
+                }
+
+                return {
+
+                    id:
+                        order.id,
+
+                    order_number:
+
+                        order.order_number ||
+
+                        String(order.id),
+
+                    order_type:
+
+                        jcnCashierOrderType(
+                            order.inventory_items
+                        ),
+
+                    is_capstone_test:
+                        false,
+
+                    customer_name:
+                        order.customer_name,
+
+                    customer_email:
+                        order.customer_email,
+
+                    total_amount:
+                        order.total_amount,
+
+                    amount_due:
+                        amountDue,
+
+                    payment_method:
+                        order.payment_method,
+
+                    payment_status:
+                        order.payment_status,
+
+                    status:
+                        order.status,
+
+                    created_at:
+                        order.created_at
+                };
+            });
+
+            const total =
+                realCount + testRows.length;
+
+            return res.json({
+
+                success: true,
+
+                orders: [
+
+                    ...pageTests,
+
+                    ...orders
+                ],
+
+                total,
+
+                page,
+
+                limit,
+
+                totalPages:
+                    Math.ceil(total / limit)
+            });
+
+        } catch (error) {
+
+            console.error(
+
+                "UNIFIED CASHIER ORDERS:",
+
+                error.code || error.message
+            );
+
+            return res.status(500).json({
+
+                success: false,
+
+                message:
+                    "Unable to load cashier orders."
+            });
+        }
+    }
+);
+
+
+// ========================================================
+// REVIEW A VERIFIED TEST ORDER
+// ========================================================
+
+app.get(
+
+    "/api/cashier/capstone/order/:id",
+
+    verifyStaffToken,
+
+    allowRoles("cashier", "admin"),
+
+    async (req, res) => {
+
+        res.set("Cache-Control", "no-store");
+
+        if (!jcnCashierCapstoneEnabled(req)) {
+
+            return res.sendStatus(403);
+        }
+
+        try {
+
+            const rows =
+                await jcnCashierTestRows();
+
+            const order = rows.find(
+
+                row => row.id === req.params.id
+            );
+
+            if (!order) {
+
+                return res.status(404).json({
+
+                    success: false,
+
+                    message:
+                        "Test order not found."
+                });
+            }
+
+            return res.json({
+
+                success: true,
+
+                order
+            });
+
+        } catch {
+
+            return res.status(500).json({
+
+                success: false,
+
+                message:
+                    "Unable to load test order."
+            });
+        }
+    }
+);
+
+
+// ========================================================
+// CASHIER VERIFY NOW
+// ========================================================
+
+app.post(
+
+    "/api/cashier/capstone/verify",
+
+    verifyStaffToken,
+
+    allowRoles("cashier", "admin"),
+
+    async (req, res) => {
+
+        res.set("Cache-Control", "no-store");
+
+        if (!jcnCashierCapstoneEnabled(req)) {
+
+            return res.sendStatus(403);
+        }
+
+        try {
+
+            const orderId =
+                req.body?.order_id;
+
+            const key = String(
+
+                req.get("Idempotency-Key") || ""
+
+            ).trim();
+
+            if (
+
+                typeof orderId !== "string" ||
+
+                !/^capstone:[0-9a-f-]{36}$/i
+                    .test(orderId) ||
+
+                req.body?.revision !== 0 ||
+
+                !/^[A-Za-z0-9_-]{16,128}$/
+                    .test(key)
+
+            ) {
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message:
+                        "Invalid order or revision."
+                });
+            }
+
+            const payment =
+                getJcnCapstonePayment();
+
+            const verified =
+                payment.verifyCashierOrder({
+
+                    orderId,
+
+                    staffId:
+                        String(req.staff.id),
+
+                    staffName:
+
+                        req.staff.full_name ||
+
+                        req.staff.username ||
+
+                        "Cashier"
+                });
+
+            if (
+
+                !verified ||
+
+                !verified.cashier_verified_at ||
+
+                verified.status !== "Processing"
+
+            ) {
+
+                throw new Error(
+                    "Verification not confirmed."
+                );
+            }
+
+
+            // ====================================================
+            // AUTOMATIC CUSTOMER EMAIL
+            // ====================================================
+
+            let emailStatus = "disabled";
+
+            if (
+
+                process.env
+                    .JCN_CAPSTONE_VERIFICATION_EMAIL_ENABLED
+                    === "true"
+
+            ) {
+
+                try {
+
+                    assertEmailDelivery(process.env);
+
+                    const { data: customer, error } =
+                        await supabase
+
+                            .from("customer_users")
+
+                            .select("id,email,status")
+
+                            .eq(
+                                "id",
+                                verified.user_id
+                            )
+
+                            .maybeSingle();
+
+                    if (error) {
+
+                        throw error;
+                    }
+
+                    if (
+
+                        !customer ||
+
+                        String(customer.id) !==
+                            String(verified.user_id) ||
+
+                        String(customer.status)
+                            .toLowerCase() !== "active" ||
+
+                        !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/
+                            .test(customer.email || "")
+
+                    ) {
+
+                        throw new Error(
+                            "Customer email unavailable."
+                        );
+                    }
+
+                    emailStatus =
+                        await payment
+                            .deliverCashierVerificationEmail({
+
+                                orderId,
+
+                                send: async order => {
+
+                                    const message = require(
+                                        "./backend/services/jcn-capstone-verification-email"
+                                    ).buildVerificationEmail({
+
+                                        customer,
+
+                                        order,
+
+                                        sender:
+                                            process.env.EMAIL_USER
+                                    });
+
+                                    const delivery =
+                                        await transporter.sendMail(
+                                            message
+                                        );
+
+                                    if (
+
+                                        !delivery?.accepted?.length ||
+
+                                        delivery.rejected?.length
+
+                                    ) {
+
+                                        throw new Error(
+
+                                            "Email delivery not confirmed."
+                                        );
+                                    }
+                                }
+                            });
+
+                } catch (error) {
+
+                    emailStatus =
+                        "review_required";
+
+                    console.warn(
+
+                        "CAPSTONE VERIFICATION EMAIL:",
+
+                        error.code || "DELIVERY_REVIEW"
+                    );
+                }
+            }
+
+
+            // Return the updated order for the existing modal.
+
+            const rows =
+                await jcnCashierTestRows();
+
+            const order = rows.find(
+
+                row => row.id === orderId
+            );
+
+            if (!order) {
+
+                throw new Error(
+                    "Refresh order to confirm verification."
+                );
+            }
+
+            let message =
+                "Order verified successfully. ";
+
+            if (emailStatus === "sent") {
+
+                message +=
+                    "Customer email accepted for delivery.";
+
+            } else if (emailStatus === "disabled") {
+
+                message +=
+                    "Test email delivery is disabled.";
+
+            } else {
+
+                message +=
+                    "Email delivery requires review.";
+            }
+
+            return res.json({
+
+                success: true,
+
+                order,
+
+                email_status:
+                    emailStatus,
+
+                message
+            });
+
+        } catch (error) {
+
+            console.error(
+
+                "CAPSTONE CASHIER VERIFY:",
+
+                error.code || error.message
+            );
+
+            return res.status(409).json({
+
+                success: false,
+
+                message:
+
+                    "Unable to confirm the action. " +
+
+                    "Refresh the order before retrying."
+            });
+        }
+    }
+);
+
+
+
+/* JCN LOCAL CAPSTONE INVENTORY INTEGRATION */
+
+app.get(
+
+    "/api/inventory/capstone/orders",
+
+    verifyStaffToken,
+
+    allowRoles("inventory_staff", "admin"),
+
+    async (req, res) => {
+
+        res.set("Cache-Control", "no-store");
+
+        if (!jcnCashierCapstoneEnabled(req)) {
+
+            return res.json({
+
+                success: true,
+
+                orders: []
+            });
+        }
+
+        try {
+
+            const payment =
+                getJcnCapstonePayment();
+
+            const store = require(
+                "./backend/services/jcn-capstone-preparation"
+            ).createPreparationStore();
+
+            const verified =
+                payment.listCashierOrders()
+                    .filter(order =>
+
+                        order.cashier_verified_at &&
+
+                        order.status === "Processing"
+                    );
+
+            const customerRows =
+                await jcnCashierTestRows();
+
+            const details = new Map(
+
+                customerRows.map(row => [
+
+                    row.id,
+
+                    row
+                ])
+            );
+
+            const orders = verified.map(order => {
+
+                const detail = details.get(order.id);
+
+                return {
+
+                    id: order.id,
+
+                    order_number:
+                        order.order_number,
+
+                    is_capstone_test: true,
+
+                    created_at:
+                        order.created_at,
+
+                    customer_name:
+                        detail?.customer_name || "Customer",
+
+                    customer_email:
+                        detail?.customer_email || null,
+
+                    customer_phone:
+                        detail?.customer_phone || null,
+
+                    shipping_address:
+                        detail?.shipping_address || null,
+
+                    total_amount:
+                        order.total_amount,
+
+                    payment_method: "PayPal",
+
+                    payment_status: "Paid (Test)",
+
+                    status: "Processing",
+
+                    cashier_verified_at:
+                        order.cashier_verified_at,
+
+                    cashier_verified_name:
+                        order.cashier_verified_name,
+
+                    inventory_items:
+
+                        Array.isArray(order.test_items)
+
+                            ? order.test_items
+
+                            : [],
+
+                    tracking_number: null,
+
+                    ...store.status(order)
+                };
+            });
+
+            return res.json({
+
+                success: true,
+
+                orders
+            });
+
+        } catch (error) {
+
+            console.warn(
+
+                "CAPSTONE INVENTORY LIST:",
+
+                error.code || error.message
+            );
+
+            return res.status(409).json({
+
+                success: false,
+
+                message:
+                    "Unable to load test preparation records."
+            });
+        }
+    }
+);
+
+
+app.patch(
+
+    "/api/inventory/capstone/orders/:id/preparation",
+
+    verifyStaffToken,
+
+    allowRoles("inventory_staff", "admin"),
+
+    (req, res) => {
+
+        res.set("Cache-Control", "no-store");
+
+        if (!jcnCashierCapstoneEnabled(req)) {
+
+            return res.status(403).json({
+
+                success: false,
+
+                message: "Test preparation disabled."
+            });
+        }
+
+        try {
+
+            const order = getJcnCapstonePayment()
+
+                .listCashierOrders()
+
+                .find(item =>
+                    item.id === req.params.id
+                );
+
+            if (!order) {
+
+                return res.status(404).json({
+
+                    success: false,
+
+                    message: "Test order not found."
+                });
+            }
+
+            const store = require(
+                "./backend/services/jcn-capstone-preparation"
+            ).createPreparationStore();
+
+            const result = store.apply({
+
+                order,
+
+                action: req.body?.action,
+
+                revision: req.body?.revision,
+
+                checked: req.body?.checked,
+
+                staffId: String(req.staff.id),
+
+                staffName:
+
+                    req.staff.full_name ||
+
+                    req.staff.username ||
+
+                    "Inventory Staff"
+            });
+
+            return res.json({
+
+                success: true,
+
+                preparation: result,
+
+                message:
+                    "Test preparation saved."
+            });
+
+        } catch (error) {
+
+            return res.status(409).json({
+
+                success: false,
+
+                message:
+                    "Preparation unavailable. Check saved items and refresh."
+            });
+        }
+    }
+);
+
 
 app.get("/api/paypal/cancel", (req, res) => {
   let page;

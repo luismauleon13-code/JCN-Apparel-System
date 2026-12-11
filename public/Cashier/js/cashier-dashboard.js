@@ -197,7 +197,9 @@ const PAGE_SIZE = 10;
       "unpaid"
     ].includes(normalized)
       ? normalized
-      : "";
+      : normalized === "paid (test)"
+        ? "paid"
+        : "";
 
     return `
       <span class="badge ${className}">
@@ -213,6 +215,11 @@ const PAGE_SIZE = 10;
   ===================================================== */
 
   function getDeliveryStatus(order) {
+
+    if (order?.is_capstone_test) {
+      return "Test order only";
+    }
+
 
     const status = normalize(order.status);
 
@@ -474,7 +481,9 @@ const PAGE_SIZE = 10;
             .toLowerCase() === "paid"
       ).length;
 
-    const amounts = state.rows.map((order) => {
+    const amounts = state.rows
+      .filter(order => !order.is_capstone_test)
+      .map((order) => {
 
       const value = order.amount_due;
 
@@ -574,6 +583,10 @@ const PAGE_SIZE = 10;
                 <small>
                   ${escapeHTML(dateTime(row.created_at))}
                 </small>
+                <small>
+                  ${escapeHTML(row.order_type || "Unknown")}
+                  ${row.is_capstone_test ? " ? Test" : ""}
+                </small>
               </td>
 
               <td>
@@ -588,7 +601,9 @@ const PAGE_SIZE = 10;
                 ${money(row.total_amount)}
 
                 <small>
-                  Due: ${money(row.amount_due)}
+                  ${row.is_capstone_test
+                    ? "Test charge: " + money(row.test_amount_paid)
+                    : "Due: " + money(row.amount_due)}
                 </small>
               </td>
 
@@ -707,7 +722,7 @@ const PAGE_SIZE = 10;
 
     const endpoint =
       state.view === "orders"
-        ? "/orders"
+        ? "/unified-orders"
         : "/payments";
 
     try {
@@ -1079,8 +1094,12 @@ const PAGE_SIZE = 10;
         )}
 
         ${detailField(
-          "Amount due",
-          money(order.amount_due)
+          order.is_capstone_test
+            ? "Actual test payment"
+            : "Amount due",
+          money(order.is_capstone_test
+            ? order.test_amount_paid
+            : order.amount_due)
         )}
 
         ${detailField(
@@ -1121,7 +1140,12 @@ const PAGE_SIZE = 10;
             : "Not verified"
         )}
 
-        ${detailField(
+        ${order.is_capstone_test ? detailField(
+          "Verified by",
+          order.verified_by || "Not yet verified"
+        ) : ""}
+
+${detailField(
           "Order release",
           order.released_at
             ? dateTime(order.released_at)
@@ -1196,7 +1220,9 @@ const PAGE_SIZE = 10;
                   <tr>
 
                     <td colspan="5" class="empty">
-                      No item details available.
+                      ${order.is_capstone_test
+    ? "Historical test receipt: ordered items were not saved."
+    : "No item details available."}
                     </td>
 
                   </tr>
@@ -1373,7 +1399,9 @@ const PAGE_SIZE = 10;
     try {
 
       const data = await api(
-        `/orders/${encodeURIComponent(id)}`
+        String(id).startsWith("capstone:")
+          ? `/capstone/order/${encodeURIComponent(id)}`
+          : `/orders/${encodeURIComponent(id)}`
       );
 
       if (requestId !== state.detailRequest) {
@@ -1471,8 +1499,14 @@ const PAGE_SIZE = 10;
     pendingConfirmation = { action, extra, orderId: order.id, revision: order.revision,
       orderNumber: order.order_number || String(order.id) };
     $("cashierConfirmTitle").textContent = config.title;
-    $("cashierConfirmDescription").textContent = config.description;
-    $("cashierConfirmHint").textContent = config.hint;
+    $("cashierConfirmDescription").textContent =
+      order.is_capstone_test
+        ? "Confirm verification of this capstone test order. No actual fulfillment will occur."
+        : config.description;
+    $("cashierConfirmHint").textContent =
+      order.is_capstone_test
+        ? "Order status will change to Processing. Historical product details may be unavailable."
+        : config.hint;
     $("cashierConfirmOrderNumber").textContent = pendingConfirmation.orderNumber;
     $("cashierConfirmIcon").className = `fa-solid ${config.icon}`;
     $("cashierConfirmButtonText").textContent = config.button;
@@ -1587,6 +1621,9 @@ const PAGE_SIZE = 10;
 
     const payload = {
       revision: order.revision,
+      ...(order.is_capstone_test
+        ? { order_id: order.id }
+        : {}),
       ...extra
     };
 
@@ -1619,7 +1656,9 @@ const PAGE_SIZE = 10;
 
       const data = await api(
 
-        `/orders/${encodeURIComponent(order.id)}/${action}`,
+        order.is_capstone_test
+          ? "/capstone/verify"
+          : `/orders/${encodeURIComponent(order.id)}/${action}`,
 
         {
 

@@ -325,6 +325,14 @@ function isCashierVerified(order) {
 ========================================================= */
 
 function isInventoryPaymentEligible(order) {
+
+  if (order.is_capstone_test === true) {
+
+    return order.payment_method === "PayPal" &&
+      order.payment_status === "Paid (Test)" &&
+      Boolean(order.cashier_verified_at);
+  }
+
   const method = normalizeInventoryValue(
     order.payment_method
   );
@@ -423,7 +431,12 @@ function getOrderCategoryLabel(order) {
       return "Tracking Registered";
 
     case "ready":
-      return "Ready to Ship";
+
+      return order.is_capstone_test === true
+
+        ? "Test Preparation Ready"
+
+        : "Ready to Ship";
 
     default:
       return "For Preparation";
@@ -699,6 +712,11 @@ function getPreparationEligibility(order) {
 ========================================================= */
 
 function canManageInventoryTracking(order) {
+
+  if (order.is_capstone_test === true) {
+    return false;
+  }
+
   const orderStatus = normalizeInventoryValue(
     order.status
   );
@@ -1059,6 +1077,58 @@ async function loadPreparationOrders() {
     /* LOAD ALL ORDERS */
 
     currentOrders = await fetchAllInventoryOrders();
+
+    if (
+
+        ["localhost", "127.0.0.1"]
+            .includes(location.hostname) &&
+
+        ["5000", "5500"].includes(location.port)
+
+    ) {
+
+        try {
+
+            const testData = await inventoryRequest(
+                "/capstone/orders"
+            );
+
+            const known = new Set(
+                currentOrders.map(order =>
+                    String(order.id)
+                )
+            );
+
+            for (const order of (testData.orders || [])) {
+
+                if (
+
+                    order.is_capstone_test === true &&
+
+                    order.cashier_verified_at &&
+
+                    !known.has(String(order.id))
+
+                ) {
+
+                    currentOrders.push(order);
+
+                    known.add(String(order.id));
+                }
+            }
+
+        } catch (error) {
+
+            console.warn(
+                "TEST INVENTORY HISTORY:",
+                error.message
+            );
+
+            inventoryNotify(
+                "Regular orders loaded. Test order history unavailable."
+            );
+        }
+    }
 
 
     /* REMOVE OUTDATED CHECKLISTS */
@@ -1577,7 +1647,19 @@ function renderInventoryOrderCard(order) {
       </div>
 
 
-      <!-- CUSTOMER AND PAYMENT -->
+      <!-- TEST ORDER INFORMATION -->
+${order.is_capstone_test === true ? `
+  <p style="color:#e6c35c;font-weight:600">
+    Capstone test order ? Simulated preparation only
+  </p>
+` : ""}
+${order.cashier_verified_name ? `
+  <p>
+    <strong>Verified by:</strong>
+    ${escapeInventoryHtml(order.cashier_verified_name)}
+  </p>
+` : ""}
+<!-- CUSTOMER AND PAYMENT -->
 
       <p>
 
@@ -2229,7 +2311,9 @@ async function handlePreparationAction(
 
     await inventoryRequest(
 
-      `/orders/${encodeURIComponent(order.id)}/preparation`,
+      order.is_capstone_test === true
+        ? `/capstone/orders/${encodeURIComponent(order.id)}/preparation`
+        : `/orders/${encodeURIComponent(order.id)}/preparation`,
 
       "PATCH",
 
@@ -2261,7 +2345,9 @@ async function handlePreparationAction(
 
       action === "ready"
 
-        ? "Order marked ready for shipment."
+        ? (order.is_capstone_test === true
+          ? "Test preparation completed."
+          : "Order marked ready for shipment.")
 
         : "Order preparation started successfully."
     );

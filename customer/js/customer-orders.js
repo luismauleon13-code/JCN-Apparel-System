@@ -82,6 +82,34 @@ function checkLogin() {
 ============================================ */
 
 function setupTabs() {
+
+    const pendingTab = document.querySelector(
+        '.tab-btn[data-filter="Pending"]'
+    );
+
+    if (
+        pendingTab &&
+        !document.querySelector(
+            '.tab-btn[data-filter="PendingVerification"]'
+        )
+    ) {
+
+        const verificationTab =
+            pendingTab.cloneNode(false);
+
+        verificationTab.removeAttribute("id");
+
+        verificationTab.classList.remove("active");
+
+        verificationTab.dataset.filter =
+            "PendingVerification";
+
+        verificationTab.textContent =
+            "Pending Verification (0)";
+
+        pendingTab.after(verificationTab);
+    }
+
   document.querySelectorAll(".tab-btn").forEach(button => {
     button.addEventListener("click", () => {
       document.querySelectorAll(".tab-btn").forEach(tab => {
@@ -251,11 +279,87 @@ async function loadOrders() {
     return new Date(b.created_at) - new Date(a.created_at);
   });
 
+
+    // JCN CAPSTONE TEST ORDER HISTORY
+
+    if (
+        ["localhost", "127.0.0.1"]
+            .includes(window.location.hostname) &&
+        ["5000", "5500"].includes(window.location.port)
+    ) {
+
+        try {
+
+            const testResponse = await fetch(
+
+                `${API_URL}/api/paypal/capstone/orders`,
+
+                {
+
+                    cache: "no-store",
+
+                    headers: {
+
+                        Authorization:
+                            "Bearer " +
+                            localStorage.getItem(
+                                "customerToken"
+                            )
+                    }
+                }
+            );
+
+            if (testResponse.ok) {
+
+                const testData =
+                    await testResponse.json();
+
+                const seen = new Set(
+                    allOrders.map(order =>
+                        String(order.id)
+                    )
+                );
+
+                for (
+                    const order of
+                    (testData.orders || [])
+                ) {
+
+                    if (
+                        order.is_capstone_test === true &&
+                        String(order.user_id) ===
+                            String(customer.id) &&
+                        !seen.has(String(order.id))
+                    ) {
+
+                        allOrders.push(order);
+
+                        seen.add(String(order.id));
+                    }
+                }
+
+                allOrders.sort(
+                    (a, b) =>
+                        new Date(b.created_at) -
+                        new Date(a.created_at)
+                );
+            }
+
+        } catch (error) {
+
+            console.warn(
+                "CAPSTONE HISTORY:",
+                error.message
+            );
+        }
+    }
+
+
 // RECOVER VERIFIED PAYPAL CART CLEANUP
 
 for (const order of allOrders) {
 
-  if (isVerifiedPaid(order)) {
+  if (!order.is_capstone_test && isVerifiedPaid(order)) {
 
     await removeVerifiedPayPalCartItems(order);
 
@@ -369,6 +473,12 @@ function matchesFilter(order, filter = currentFilter) {
     case "Pending":
       return waitingPayment;
 
+    case "PendingVerification":
+      return !cancelled &&
+        !waitingPayment &&
+        status === "Pending" &&
+        !order.cashier_verified_at;
+
     case "Processing":
       return !cancelled &&
         !waitingPayment &&
@@ -408,6 +518,7 @@ function updateOrderTabCounts() {
   const labels = {
     All: "All",
     Pending: "To Pay",
+    PendingVerification: "Pending Verification",
     Processing: "Processing",
     ToShip: "To Ship",
     ToReceive: "To Receive",
@@ -613,6 +724,148 @@ function selectOrder(orderId) {
   const details = document.getElementById("orderDetails");
 
   if (!details) return;
+
+    if (order.is_capstone_test === true) {
+
+        details.innerHTML = `
+
+            <div class="jcn-order-summary">
+
+                <div class="jcn-section-title">
+
+                    <i class="fa-solid fa-bag-shopping"></i>
+
+                    <span>ORDER INFORMATION</span>
+
+                </div>
+
+                ${detailRow(
+                    "Order Number",
+                    order.order_number
+                )}
+
+                ${detailRow(
+    "Customer",
+    order.customer_name ||
+        getCurrentCustomer().full_name ||
+        getCurrentCustomer().username ||
+        "Unavailable"
+)}
+${detailRow(
+    "Email",
+    order.customer_email ||
+        getCurrentCustomer().email ||
+        "Unavailable"
+)}
+${detailRow(
+    "Phone",
+    order.customer_phone || "Not saved"
+)}
+${detailRow(
+    "Shipping Address",
+    order.shipping_address || "Not saved"
+)}
+${detailRow(
+                    "Order Date",
+                    formatDate(order.created_at)
+                )}
+
+                ${detailRow(
+                    "Order Status",
+                    order.status
+                )}
+
+                ${detailRow(
+                    "Payment Method",
+                    "PayPal"
+                )}
+
+                ${detailRow(
+                    "Payment Status",
+                    "Paid (Test)"
+                )}
+
+                ${detailRow(
+                    "Subtotal",
+                    formatCurrency(order.subtotal)
+                )}
+
+                ${detailRow(
+                    "Shipping Fee",
+                    formatCurrency(order.delivery_fee)
+                )}
+
+                ${detailRow(
+                    "Total Amount",
+                    formatCurrency(order.total_amount),
+                    true
+                )}
+
+                ${detailRow(
+                    "Actual PayPal Payment",
+                    formatCurrency(order.test_amount_paid)
+                )}
+
+                ${detailRow(
+                    "Cashier Verification",
+                    order.cashier_verified_at
+                        ? "Verified by " +
+                          (order.cashier_verified_name || "Cashier")
+                        : "Awaiting Verification"
+                )}
+
+            </div>
+
+            <div class="jcn-order-summary">
+
+                <div class="jcn-section-title">
+
+                    <i class="fa-solid fa-circle-info"></i>
+
+                    <span>CAPSTONE TEST ORDER</span>
+
+                </div>
+
+                <p>
+                    Payment verified successfully.
+                    ${order.cashier_verified_at
+                        ? "Verified by cashier. Test order is processing."
+                        : "Awaiting cashier verification."}
+                </p>
+
+                <p>
+                    This is a test transaction.
+                    Actual merchandise fulfillment
+                    is not enabled.
+                </p>
+
+            </div>
+
+        <div class="jcn-order-summary"><div class="jcn-section-title">
+    <i class="fa-solid fa-shirt"></i>
+    <span>ORDERED ITEMS</span>
+</div>
+${order.test_items?.length
+    ? order.test_items.map(item =>
+        detailRow(
+            item.title || "Product",
+            [
+                item.size,
+                item.color,
+                "Qty: " + item.quantity,
+                formatCurrency(item.price) + " / pc"
+            ].filter(Boolean).join(" ? ")
+        )
+    ).join("")
+    : "<p>Historical receipt: product details were not saved.</p>"
+}
+</div>
+`;
+
+        return;
+    }
+
+
 
   const status = normalizeStatus(order.status);
   const displayStatus = getDisplayStatus(order);
@@ -1713,7 +1966,171 @@ async function clearVerifiedAttempt(order) {
 
 }
 
+
+async function handleCapstonePaymentReturn(url) {
+
+    const requestId =
+        url.searchParams.get("capstone_request_id");
+
+    const paypalOrderId =
+        url.searchParams.get("capstone_token");
+
+    const authToken =
+        localStorage.getItem("customerToken");
+
+    try {
+
+        if (!requestId || !paypalOrderId || !authToken) {
+            throw new Error(
+                "Missing payment reference or customer session."
+            );
+        }
+
+        Swal.fire({
+
+            title: "Verifying Payment",
+
+            text: "Please do not close this page.",
+
+            allowOutsideClick: false,
+
+            allowEscapeKey: false,
+
+            showConfirmButton: false,
+
+            customClass: {
+                popup: "jcn-popup"
+            },
+
+            didOpen: () => Swal.showLoading()
+        });
+
+        const response = await fetch(
+
+            `${API_URL}/api/paypal/capstone/capture`,
+
+            {
+
+                method: "POST",
+
+                headers: {
+
+                    "Content-Type": "application/json",
+
+                    Authorization:
+                        "Bearer " + authToken
+                },
+
+                body: JSON.stringify({
+
+                    request_id: requestId,
+
+                    paypal_order_id: paypalOrderId
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (
+            !response.ok ||
+            !result.success ||
+            result.test_mode !== true ||
+            result.test_amount_paid !== 1
+        ) {
+            throw new Error(
+                result.message ||
+                "Test payment requires review."
+            );
+        }
+
+        await Swal.fire({
+
+            icon: "success",
+
+            title: "Test Payment Successful",
+
+            text:
+                "Order value: " +
+                formatCurrency(result.order_total) +
+                " | PayPal test payment: " +
+                formatCurrency(result.test_amount_paid) +
+                ". No real fulfillment was created.",
+
+            confirmButtonText: "OK",
+
+            customClass: {
+
+                popup: "jcn-popup",
+
+                confirmButton: "jcn-confirm-btn"
+            },
+
+            buttonsStyling: false
+        });
+
+        try {
+
+            await loadOrders();
+
+        } catch (error) {
+
+            console.warn(
+
+                "PAYMENT HISTORY REFRESH:",
+
+                error.message
+            );
+        }
+
+        for (const key of [
+
+            "capstone_payment",
+
+            "capstone_request_id",
+
+            "capstone_token"
+
+        ]) {
+            url.searchParams.delete(key);
+        }
+
+        history.replaceState(
+
+            {},
+
+            document.title,
+
+            url.pathname + url.search + url.hash
+        );
+
+    } catch (error) {
+
+        await showError(
+
+            error.message +
+            " Check your existing payment before paying again."
+        );
+
+        // Keep the references for safe reconciliation.
+    }
+}
+
+
 async function handlePaymentReturn() {
+
+    const capstoneUrl = new URL(window.location.href);
+
+    if (
+        capstoneUrl.searchParams.get("capstone_payment")
+            === "verify"
+    ) {
+
+        await handleCapstonePaymentReturn(capstoneUrl);
+
+        return;
+    }
+
   const url = new URL(window.location.href);
   const payment = url.searchParams.get("payment");
   if (!payment) return;
