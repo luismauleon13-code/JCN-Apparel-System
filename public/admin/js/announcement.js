@@ -13,7 +13,7 @@
 
 const API_BASE =
   isLocal && window.location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
   const LOGIN_PAGE = "admin-login.html";
 

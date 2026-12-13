@@ -9,7 +9,7 @@ const isLocal = ["localhost", "127.0.0.1"]
 
 const API_URL =
   isLocal && window.location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
 const $ = id => document.getElementById(id);

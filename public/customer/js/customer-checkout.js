@@ -11,9 +11,36 @@
 const API_URL =
   ["localhost", "127.0.0.1"].includes(location.hostname) &&
   location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
+/* =========================================================
+   REGULAR PAYPAL PRICING CONFIGURATION
+========================================================= */
+
+const JCN_REGULAR_PAYPAL_PAUSED = true;
+
+const JCN_REGULAR_PAYPAL_AMOUNT = 1.00;
+let capstoneAuthorizedToken = null;
+
+function capstoneCheckoutEnabled() {
+  return Boolean(capstoneAuthorizedToken &&
+    capstoneAuthorizedToken === localStorage.getItem("customerToken") &&
+    location.protocol === "http:" && ["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "5500");
+}
+
+async function refreshCapstoneAvailability() {
+  capstoneAuthorizedToken = null;
+  if (location.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(location.hostname) || location.port !== "5500") return;
+  const token = localStorage.getItem("customerToken");
+  if (!token) return;
+  try {
+    const response = await fetch("/api/paypal/capstone/capabilities", { cache: "no-store", headers: { Authorization: `Bearer ${token}` } });
+    const data = await response.json();
+    if (response.ok && data.success === true && data.enabled === true && data.test_mode === true && data.amount === 1 && token === localStorage.getItem("customerToken")) capstoneAuthorizedToken = token;
+  } catch { /* fail closed */ }
+  updateTotals();
+}
 
 let checkoutSubmitting = false;
 let checkoutNavigating = false;
@@ -189,6 +216,7 @@ document.addEventListener(
     setupOrderButton();
 
     await refreshCheckoutShipping();
+    await refreshCapstoneAvailability();
 
   }
 );
@@ -681,10 +709,9 @@ function updateTotals() {
 
       note.id = "jcnPayPalPricingNote";
 
-      grandTotalElement.insertAdjacentElement(
-        "afterend",
-        note
-      );
+      // Keep the amount on its own summary row.
+      const summaryRow = grandTotalElement.parentElement;
+      (summaryRow && typeof summaryRow.insertAdjacentElement === "function" ? summaryRow : grandTotalElement).insertAdjacentElement("afterend", note);
     }
 
     note.style.display =
@@ -702,11 +729,78 @@ function updateTotals() {
         ? "block"
         : "none";
 
-    note.textContent = bulkOrder
-      ? bulkCheckoutNotice(checkoutBulkPreview)
-      : "PayPal charges the verified merchandise total plus shipping.";
-  }
+       const customized =
+      cart.some(isCustomizedCheckoutItem);
 
+    note.style.whiteSpace = "pre-line";
+    note.style.lineHeight = "1.8";
+
+    if (bulkOrder) {
+
+      note.textContent =
+        bulkCheckoutNotice(checkoutBulkPreview);
+
+    } else if (!isPayPal || !quote) {
+
+      note.textContent = "";
+
+    } else if (!customized) {
+
+      if (capstoneCheckoutEnabled()) {
+        note.textContent = `Capstone demonstration only. Original order value: ₱${Number(grandTotal).toFixed(2)}. Live PayPal test charge: ₱1.00. No discount or commercial order settlement.`;
+      } else if (JCN_REGULAR_PAYPAL_PAUSED) {
+
+        note.textContent =
+          "Regular PayPal is temporarily unavailable. Check My Orders before starting another payment.";
+
+      } else if (
+        grandTotal !== null &&
+        Number.isFinite(grandTotal) &&
+        grandTotal >= JCN_REGULAR_PAYPAL_AMOUNT
+      ) {
+
+        const originalTotal =
+          Math.round(grandTotal * 100) / 100;
+
+        const actualPayable =
+          JCN_REGULAR_PAYPAL_AMOUNT;
+
+        const discount =
+          Math.round(
+            (originalTotal - actualPayable) * 100
+          ) / 100;
+
+        note.textContent = [
+
+          `Original Order Value: ₱${originalTotal.toFixed(2)}`,
+
+          `PayPal Discount: -₱${discount.toFixed(2)}`,
+
+          `Actual Payable: ₱${actualPayable.toFixed(2)}`,
+
+          "Final amount subject to server verification."
+
+        ].join("\n");
+
+      } else {
+
+        note.textContent =
+          "Please verify your order total.";
+
+      }
+
+    } else if (!studioPayPalTestEnabled()) {
+
+      note.textContent =
+        "Customized PayPal is currently unavailable on this origin.";
+
+    } else {
+
+      note.textContent =
+        "Live PayPal charges the server-verified merchandise total plus shipping. Review the amount before paying.";
+
+    }
+  }
   // CHECKOUT BUTTON
 
   const confirmButton =
@@ -717,21 +811,26 @@ function updateTotals() {
       isBulkCheckoutCandidate() ||
       Boolean(checkoutBulkPreview);
 
-    if (bulkBlocked) {
+    const customized = cart.some(isCustomizedCheckoutItem);
+    const paypalBlocked = isPayPal && !bulkBlocked && (
+      customized ? !studioPayPalTestEnabled() : (JCN_REGULAR_PAYPAL_PAUSED && !capstoneCheckoutEnabled())
+    );
 
-      confirmButton.textContent =
-        bulkReviewAvailable ? "Review Downpayment (No Payment)" : "Bulk Payment Unavailable";
-
-    } else if (
-      ["Bulk Payment Unavailable", "Review Downpayment (No Payment)"].includes(confirmButton.textContent)
-    ) {
-
-      confirmButton.textContent = isPayPal
-        ? "Pay with PayPal"
-        : "Confirm Order";
+    if (!checkoutSubmitting && !checkoutNavigating) {
+      if (bulkBlocked) {
+        confirmButton.textContent =
+          bulkReviewAvailable ? "Review Downpayment (No Payment)" : "Bulk Payment Unavailable";
+      } else if (paypalBlocked) {
+        confirmButton.textContent = "PayPal Unavailable";
+      } else {
+        confirmButton.textContent = isPayPal
+          ? "Pay with PayPal"
+          : "Confirm Order";
+      }
     }
 
     confirmButton.disabled =
+      paypalBlocked ||
       (bulkBlocked && !bulkReviewAvailable) ||
       checkoutSubmitting ||
       checkoutNavigating ||
@@ -917,6 +1016,27 @@ async function confirmOrder(event) {
     checkoutNavigating
   ) {
     return;
+  }
+
+  const selectedPayment = document.getElementById("paymentMethod")?.value;
+  const priorAttempt = getCheckoutSession()?.regularCheckoutAttempt;
+  if (priorAttempt && priorAttempt.method !== selectedPayment) {
+    await showAlert("warning", "Previous Checkout Attempt",
+      "A previous checkout attempt needs review. Check My Orders before starting a different purchase.");
+    return;
+  }
+  if (selectedPayment === "PayPal") {
+    const customized = cart.some(isCustomizedCheckoutItem);
+    if (customized && !studioPayPalTestEnabled()) {
+      await showAlert("warning", "PayPal Unavailable",
+        "Sign in at http://127.0.0.1:5000 and reopen checkout for controlled Live PayPal testing.");
+      return;
+    }
+    if (!customized && JCN_REGULAR_PAYPAL_PAUSED && !capstoneCheckoutEnabled()) {
+      await showAlert("info", "PayPal Unavailable",
+        "Regular PayPal is temporarily unavailable. Check My Orders before starting another payment.");
+      return;
+    }
   }
 
   checkoutSubmitting = true;
@@ -1214,7 +1334,7 @@ function checkoutItemSignature(items) {
 
 // Persist a regular checkout attempt in the existing customer-scoped session.
 // The server remains authoritative for pricing, stock and request ownership.
-async function persistRegularCheckoutAttempt(method, payload, preferredId = null) {
+async function persistRegularCheckoutAttempt(method, payload, preferredId = null, capstone = false) {
   const key = getCheckoutSessionKey();
   const session = getCheckoutSession();
   if (!key || !session || !["COD", "PayPal"].includes(method)) {
@@ -1232,7 +1352,8 @@ async function persistRegularCheckoutAttempt(method, payload, preferredId = null
     phone: String(payload.customer_phone || "").trim(),
     address: String(payload.shipping_address || "").trim(),
     total,
-    method
+    method,
+    ...(capstone ? { mode: "capstone-live-test" } : {})
   });
   const originalSession = JSON.stringify(session);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
@@ -1243,7 +1364,7 @@ async function persistRegularCheckoutAttempt(method, payload, preferredId = null
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const existing = session.regularCheckoutAttempt;
   if (existing) {
-    if (existing.method !== method || existing.fingerprint !== fingerprint || !uuid.test(existing.requestId || "") ||
+    if (existing.method !== method || Boolean(existing.capstone) !== capstone || existing.fingerprint !== fingerprint || !uuid.test(existing.requestId || "") ||
         (method === "COD" && !/^JCN-\d{8}-\d{6}$/.test(existing.orderNumber || ""))) {
       throw new Error("A previous checkout attempt needs review. Check My Orders before starting a different purchase.");
     }
@@ -1251,6 +1372,7 @@ async function persistRegularCheckoutAttempt(method, payload, preferredId = null
   }
   const attempt = {
     method,
+    ...(capstone ? { capstone: true } : {}),
     fingerprint,
     requestId: uuid.test(preferredId || "") ? preferredId : crypto.randomUUID(),
     ...(method === "COD" ? { orderNumber: generateOrderNumber() } : {})
@@ -1270,10 +1392,8 @@ function studioPayPalTestEnabled() {
 
     return (
         location.protocol === "http:" &&
-        location.hostname === "127.0.0.1" &&
-        location.port === "5000" &&
-        new URLSearchParams(location.search)
-            .get("studio_paypal_test") === "1"
+        ["localhost", "127.0.0.1"].includes(location.hostname) &&
+        location.port === "5000"
     );
 }
 
@@ -1281,7 +1401,8 @@ async function createCustomizedPayPalCheckout(token, user) {
 
     if (!studioPayPalTestEnabled()) {
         throw new Error(
-            "Customized PayPal checkout is not yet available."
+            "Customized PayPal checkout is not yet available on this origin. " +
+            "Sign in at http://127.0.0.1:5000 and reopen checkout."
         );
     }
 
@@ -1416,6 +1537,10 @@ async function createCustomizedPayPalCheckout(token, user) {
         items
     };
 
+    // Capture the verified session and quote before asynchronous work.
+    const sessionSnapshot = JSON.stringify(session);
+    const quoteSnapshot = JSON.stringify(checkoutShippingQuote);
+
     // Preserve checkout identity before network submission.
 
     const digest = await crypto.subtle.digest(
@@ -1445,11 +1570,37 @@ async function createCustomizedPayPalCheckout(token, user) {
         );
     }
 
+    // Explicit user consent replaces the manually typed test URL parameter.
+    // This is Live PayPal; no reservation or provider call occurs on Cancel.
+    const confirmation = await Swal.fire({
+        icon: "warning",
+        title: "Continue to Live PayPal?",
+        text: `You are about to create an order for PHP ${total.toFixed(2)}, including shipping. ` +
+            "This may reserve real stock. Review the merchant and amount on PayPal before approving payment.",
+        showCancelButton: true,
+        confirmButtonText: "Continue to PayPal",
+        cancelButtonText: "Not now",
+        customClass: {
+            popup: "jcn-popup",
+            title: "jcn-warning-title",
+            confirmButton: "jcn-confirm-btn",
+            cancelButton: "jcn-cancel-btn"
+        },
+        buttonsStyling: false
+    });
+
+    if (!confirmation.isConfirmed) return;
+
     if (
+        !studioPayPalTestEnabled() ||
         localStorage.getItem("customerToken") !== token ||
         getCheckoutCustomer().id !== user.id ||
-        JSON.stringify(getCheckoutSession()) !==
-            JSON.stringify(session)
+        JSON.stringify(getCheckoutSession()) !== sessionSnapshot ||
+        JSON.stringify(checkoutShippingQuote) !== quoteSnapshot ||
+        localStorage.getItem(key) !== raw ||
+        (document.getElementById("paymentMethod")?.value || "PayPal") !== "PayPal" ||
+        (document.getElementById("address")?.value || user.address || "").trim() !== address ||
+        (document.getElementById("phone")?.value || user.phone || "").trim() !== phone
     ) {
         throw new Error(
             "Checkout session changed. Review your cart."
@@ -1559,40 +1710,489 @@ async function createCustomizedPayPalCheckout(token, user) {
     location.assign(destination);
 }
 
+
+/* =========================================================
+   REGULAR PAYPAL CHECKOUT
+========================================================= */
+
 async function createPayPalOrder() {
+
   try {
-    const token = localStorage.getItem("customerToken");
-    const user = JSON.parse(localStorage.getItem("customerUser") || "null");
-    if (!token || !user?.id) throw new Error("Please sign in again.");
-    if (cart.some(isCustomizedCheckoutItem)) {
-      return await createCustomizedPayPalCheckout(token, user);
-    }
-    const signature = checkoutItemSignature(cart);
-    if (!signature) throw new Error("Please review your checkout items.");
-    const address = (document.getElementById("address")?.value || user.address || "").trim();
-    const phone = (document.getElementById("phone")?.value || user.phone || "").trim();
-    if (!address || !phone) throw new Error("Shipping address and contact number are required.");
-    const payload = { shipping_address: address, customer_phone: phone, items: cart,
-      total_amount: Math.round((calculateSubtotal() + Number(checkoutShippingQuote.delivery_fee)) * 100) / 100 };
-    const key = `jcnDirectPayPal_${user.id}`;
-    const fingerprint = JSON.stringify(payload);
-    const saved = readCheckoutStorage(sessionStorage, key);
-    const attempt = await persistRegularCheckoutAttempt(
-      "PayPal", payload,
-      saved?.fingerprint === fingerprint ? saved.requestId : null
+
+    /* =====================================================
+       01. CUSTOMER AUTHENTICATION
+    ===================================================== */
+
+    const token =
+      localStorage.getItem("customerToken");
+
+    const user = JSON.parse(
+      localStorage.getItem("customerUser") || "null"
     );
-    const previous = { fingerprint, requestId: attempt.requestId };
-    // Keep the existing PayPal callback/cart cleanup contract.
-    sessionStorage.setItem(key, JSON.stringify(previous));
-    payload.request_id = previous.requestId;
 
-    // =========================================
-    // SAVE PAYPAL CART SNAPSHOT
-    // =========================================
+    if (!token || !user?.id) {
+      throw new Error("Please sign in again.");
+    }
 
-    const checkoutSession = getCheckoutSession();
+    /* =====================================================
+       02. CUSTOMIZED PAYPAL CHECKOUT
+    ===================================================== */
 
-    if (checkoutSession?.source === "cart") {
+    if (cart.some(isCustomizedCheckoutItem)) {
+
+      return await createCustomizedPayPalCheckout(
+        token,
+        user
+      );
+
+    }
+
+    /* =====================================================
+       03. REGULAR PAYPAL AVAILABILITY
+    ===================================================== */
+
+    const priorAttempt = getCheckoutSession()?.regularCheckoutAttempt;
+    if (priorAttempt && priorAttempt.method !== "PayPal") {
+      throw new Error("A previous checkout attempt needs review. Check My Orders before starting a different purchase.");
+    }
+
+    const capstone = capstoneCheckoutEnabled();
+    if (JCN_REGULAR_PAYPAL_PAUSED && !capstone) {
+
+      throw new Error(
+        "Regular PayPal is temporarily unavailable. " +
+        "Check My Orders before starting another payment."
+      );
+
+    }
+
+    if (
+      isBulkCheckoutCandidate() ||
+      checkoutBulkPreview
+    ) {
+
+      throw new Error(
+        "Use the dedicated bulk payment workflow."
+      );
+
+    }
+
+    /* =====================================================
+       04. VALIDATE CHECKOUT SESSION
+    ===================================================== */
+
+    const checkoutSession =
+      getCheckoutSession();
+
+    const signature =
+      checkoutItemSignature(cart);
+
+    if (
+      !checkoutSession ||
+      !signature ||
+      !checkoutShippingQuote ||
+      checkoutShippingLoading
+    ) {
+
+      throw new Error(
+        "Please review your checkout items."
+      );
+
+    }
+
+    const sessionSnapshot =
+      JSON.stringify(checkoutSession);
+
+    const cartSnapshot =
+      JSON.stringify(cart);
+
+    const quoteSnapshot =
+      JSON.stringify(checkoutShippingQuote);
+
+    if (
+      JSON.stringify(getCheckoutItems()) !==
+      cartSnapshot
+    ) {
+
+      throw new Error(
+        "Checkout items changed. Please review your order."
+      );
+
+    }
+
+    /* =====================================================
+       05. CUSTOMER CONTACT AND SHIPPING INFORMATION
+    ===================================================== */
+
+    const address = (
+      document.getElementById("address")?.value ||
+      user.address ||
+      ""
+    ).trim();
+
+    const phone = (
+      document.getElementById("phone")?.value ||
+      user.phone ||
+      ""
+    ).trim();
+
+    if (
+      !address ||
+      !/^09[0-9]{9}$/.test(phone)
+    ) {
+
+      throw new Error(
+        "Valid shipping address and contact number are required."
+      );
+
+    }
+
+    if (
+      address !== checkoutShippingQuote.address
+    ) {
+
+      throw new Error(
+        "Shipping address changed. Please verify your delivery fee."
+      );
+
+    }
+
+    /* =====================================================
+       06. CALCULATE ORIGINAL ORDER PRICE
+    ===================================================== */
+
+    const subtotal =
+      calculateSubtotal();
+
+    const deliveryFee =
+      Number(checkoutShippingQuote.delivery_fee);
+
+    const originalTotal = Math.round(
+      (subtotal + deliveryFee) * 100
+    ) / 100;
+
+    const actualPayable =
+      JCN_REGULAR_PAYPAL_AMOUNT;
+
+    if (
+      !Number.isFinite(subtotal) ||
+
+      subtotal <= 0 ||
+
+      !Number.isFinite(deliveryFee) ||
+
+      deliveryFee < 0 ||
+
+      !Number.isFinite(originalTotal) ||
+
+      actualPayable !== 1 ||
+
+      originalTotal < actualPayable
+    ) {
+
+      throw new Error(
+        "Invalid checkout total."
+      );
+
+    }
+
+    const discount = Math.round(
+      (originalTotal - actualPayable) * 100
+    ) / 100;
+
+    /* =====================================================
+       07. PAYPAL PAYMENT CONFIRMATION
+    ===================================================== */
+
+    const confirmation = await Swal.fire({
+
+      title: capstone ? "Live ₱1 Capstone Test?" : "Continue to PayPal?",
+
+      icon: "question",
+
+      html: capstone ? `<div style="text-align:left;line-height:1.8">Original order value: <strong>₱${originalTotal.toFixed(2)}</strong><br>Live test charge: <strong>₱1.00</strong><br>No discount. This is a real-money demonstration receipt, not a fully paid commercial order. No actual stock reservation or fulfillment.</div>` : `
+
+        <div style="
+          text-align: left;
+          line-height: 1.9;
+          font-size: 15px;
+        ">
+
+          <div style="
+            display: flex;
+            justify-content: space-between;
+          ">
+            <span>Merchandise</span>
+
+            <strong>
+              ₱${subtotal.toFixed(2)}
+            </strong>
+          </div>
+
+          <div style="
+            display: flex;
+            justify-content: space-between;
+          ">
+            <span>Delivery Fee</span>
+
+            <strong>
+              ₱${deliveryFee.toFixed(2)}
+            </strong>
+          </div>
+
+          <hr>
+
+          <div style="
+            display: flex;
+            justify-content: space-between;
+          ">
+            <span>Original Order Value</span>
+
+            <strong>
+              ₱${originalTotal.toFixed(2)}
+            </strong>
+          </div>
+
+          <div style="
+            display: flex;
+            justify-content: space-between;
+          ">
+            <span>PayPal Discount</span>
+
+            <strong style="color: #22c55e;">
+              -₱${discount.toFixed(2)}
+            </strong>
+          </div>
+
+          <hr>
+
+          <div style="
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 19px;
+          ">
+
+            <strong>Actual Payable</strong>
+
+            <strong style="color: #d4af37;">
+              ₱${actualPayable.toFixed(2)}
+            </strong>
+
+          </div>
+
+          <p style="
+            font-size: 13px;
+            margin-top: 16px;
+            text-align: center;
+          ">
+
+            You will be redirected to Live PayPal
+            to complete your payment.
+
+            The final amount will be verified
+            by the server.
+
+          </p>
+
+        </div>
+      `,
+
+      showCancelButton: true,
+
+      confirmButtonText:
+        "Continue to PayPal",
+
+      cancelButtonText:
+        "Cancel",
+
+      customClass: {
+
+        popup: "jcn-popup",
+
+        title: "jcn-title",
+
+        confirmButton: "jcn-confirm-btn",
+
+        cancelButton: "jcn-cancel-btn"
+      },
+
+      buttonsStyling: false
+
+    });
+
+    if (!confirmation.isConfirmed) {
+
+      return;
+
+    }
+
+    /* =====================================================
+       08. VERIFY CHECKOUT INFORMATION DID NOT CHANGE
+    ===================================================== */
+
+    function verifyCheckoutUnchanged() {
+
+      const currentUser =
+        getCheckoutCustomer();
+
+      const currentAddress = (
+        document.getElementById("address")?.value ||
+        currentUser?.address ||
+        ""
+      ).trim();
+
+      const currentPhone = (
+        document.getElementById("phone")?.value ||
+        currentUser?.phone ||
+        ""
+      ).trim();
+
+      if (
+
+        localStorage.getItem("customerToken") !==
+          token ||
+
+        String(currentUser?.id) !==
+          String(user.id) ||
+
+        JSON.stringify(cart) !==
+          cartSnapshot ||
+
+        JSON.stringify(getCheckoutItems()) !==
+          cartSnapshot ||
+
+        JSON.stringify(checkoutShippingQuote) !==
+          quoteSnapshot ||
+
+        currentAddress !== address ||
+
+        currentPhone !== phone ||
+
+        document.getElementById("paymentMethod")?.value !==
+          "PayPal" ||
+
+        checkoutShippingLoading ||
+
+        (capstone ? !capstoneCheckoutEnabled() : JCN_REGULAR_PAYPAL_PAUSED)
+
+      ) {
+
+        throw new Error(
+          "Checkout information changed. " +
+          "Please review your order again."
+        );
+
+      }
+    }
+
+    verifyCheckoutUnchanged();
+
+    if (
+      JSON.stringify(getCheckoutSession()) !==
+      sessionSnapshot
+    ) {
+
+      throw new Error(
+        "Checkout session changed. Please review your order."
+      );
+
+    }
+
+    /* =====================================================
+       09. PREPARE CHECKOUT PAYLOAD
+    ===================================================== */
+
+    // Preserve original order total.
+    // The backend calculates the authorized PayPal discount.
+
+    const payload = {
+
+      shipping_address: address,
+
+      customer_phone: phone,
+
+      items: JSON.parse(cartSnapshot),
+
+      total_amount: originalTotal
+
+    };
+
+    /* =====================================================
+       10. DUPLICATE CHECKOUT PROTECTION
+    ===================================================== */
+
+    const key =
+      capstone ? `jcnCapstonePayPal_${user.id}` : `jcnDirectPayPal_${user.id}`;
+
+    const fingerprint =
+      JSON.stringify(payload);
+
+    const saved =
+      readCheckoutStorage(
+        sessionStorage,
+        key
+      );
+
+    const attempt =
+      await persistRegularCheckoutAttempt(
+
+        "PayPal",
+
+        payload,
+
+        saved?.fingerprint === fingerprint
+          ? saved.requestId
+          : null,
+        capstone
+
+      );
+
+    verifyCheckoutUnchanged();
+
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    const currentSession =
+      getCheckoutSession();
+
+    if (
+      !uuid.test(attempt?.requestId || "") ||
+
+      currentSession?.regularCheckoutAttempt?.requestId !==
+        attempt.requestId ||
+
+      currentSession?.regularCheckoutAttempt?.method !==
+        "PayPal"
+    ) {
+
+      throw new Error(
+        "Payment attempt could not be verified."
+      );
+
+    }
+
+    const previous = {
+
+      fingerprint,
+
+      requestId: attempt.requestId
+
+    };
+
+    sessionStorage.setItem(
+      key,
+      JSON.stringify(previous)
+    );
+
+    payload.request_id =
+      previous.requestId;
+
+    /* =====================================================
+       11. SAVE PAYPAL CART SNAPSHOT
+    ===================================================== */
+
+    if (!capstone && checkoutSession.source === "cart") {
 
       const snapshotKey =
         `jcnPayPalCart_${user.id}_${previous.requestId}`;
@@ -1610,84 +2210,128 @@ async function createPayPalOrder() {
 
           source: "cart",
 
-          items: cart.map(item => ({
-            cartKey: item.cartKey ||
+          items: payload.items.map(item => ({
+
+            cartKey:
+
+              item.cartKey ||
+
               `${item.product_id || item.id}-${item.size}-${item.color}`,
 
-            product_id: item.product_id || item.id,
+            product_id:
+              item.product_id || item.id,
 
-            size: item.size,
+            size:
+              item.size,
 
-            color: item.color,
+            color:
+              item.color,
 
-            quantity: Number(item.quantity || 1)
+            quantity:
+              Number(item.quantity || 1)
+
           })),
 
-          created_at: new Date().toISOString()
+          created_at:
+            new Date().toISOString()
 
         };
 
         localStorage.setItem(
+
           snapshotKey,
+
           JSON.stringify(snapshot)
+
         );
 
       }
 
     }
 
-    // =========================================
-    // DIRECT PAYPAL FORM SUBMISSION
-    // =========================================
+    /* =====================================================
+       12. DIRECT PAYPAL FORM SUBMISSION
+    ===================================================== */
 
-    const form = document.createElement("form");
+    const form =
+      document.createElement("form");
 
     form.method = "POST";
 
-    form.action = `${API_URL}/api/paypal/checkout`;
+    form.action =
+      capstone ? "/api/paypal/capstone/checkout" : `${API_URL}/api/paypal/checkout`;
 
     form.hidden = true;
 
     for (
       const [name, value] of Object.entries({
+
         customer_token: token,
+
         payload: JSON.stringify(payload)
+
       })
     ) {
 
-      const input = document.createElement("input");
+      const input =
+        document.createElement("input");
 
       input.type = "hidden";
+
       input.name = name;
+
       input.value = value;
 
       form.appendChild(input);
 
     }
 
+    /* =====================================================
+       13. REDIRECT CUSTOMER TO LIVE PAYPAL
+    ===================================================== */
+
     document.body.appendChild(form);
 
     checkoutNavigating = true;
 
     setCheckoutLoading(
+
       true,
+
       "Connecting to PayPal..."
+
     );
 
     form.submit();
 
   } catch (error) {
 
+    /* =====================================================
+       14. HANDLE CHECKOUT ERRORS
+    ===================================================== */
+
     checkoutNavigating = false;
 
-    await showAlert(
-      "error",
-      "PayPal Error",
+    console.error(
+      "PAYPAL CHECKOUT ERROR",
       error.message
+    );
+
+    await showAlert(
+
+      "error",
+
+      "PayPal Error",
+
+      error.message ||
+        "Unable to connect to PayPal."
+
     );
 
   }
 }
+
+
 
 /* Existing COD order creation */
 async function createSystemOrder(
@@ -2356,15 +3000,8 @@ function setCheckoutLoading(
     button.textContent = text;
 
   } else {
-    button.disabled = false;
-
-    const paymentMethod =
-      document.getElementById("paymentMethod")?.value;
-
-    button.textContent =
-      paymentMethod === "PayPal"
-        ? "Pay with PayPal"
-        : "Confirm Order";
+    // Re-evaluate all quote, origin and bulk guards after an attempt.
+    updateTotals();
   }
 }
 

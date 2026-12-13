@@ -1,22 +1,15 @@
 
 (() => {
 
-  const $ = id => document.getElementById(id);
+ const $ = id => document.getElementById(id);
 
-  const form = $("userRegisterForm");
+const form = $("userRegisterForm");
 
-  if (!form) return;
+if (!form) return;
 
-  const PSGC_API = "https://psgc.gitlab.io/api";
+const PSGC_API = "https://psgc.gitlab.io/api";
 
-  const isLocal = ["localhost", "127.0.0.1"]
-    .includes(window.location.hostname);
-
-  const API_ROOT =
-    isLocal && window.location.port === "5500"
-      ? "http://localhost:5000/api"
-      : "/api";
-
+const API_ROOT = "/api";
 
   /* =========================================
      ELEMENTS

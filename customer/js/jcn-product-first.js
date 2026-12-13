@@ -5,12 +5,7 @@
   window.__jcnProductFirstLoaded = true;
   const $ = id => document.getElementById(id);
   
-const API =
-  (location.hostname === "localhost" ||
-   location.hostname === "127.0.0.1") &&
-  location.port === "5500"
-    ? "http://127.0.0.1:5000"
-    : "";
+const API = "";
 
   const HEX = {
     black:'#161616',white:'#F5F5F2',cream:'#E5DDC8',navy:'#24374C',

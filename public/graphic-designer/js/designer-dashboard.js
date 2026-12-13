@@ -16,7 +16,7 @@
 const API_ROOT =
   ["localhost", "127.0.0.1"].includes(location.hostname) &&
   location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
 const API = `${API_ROOT}/api/graphic-designer`;
@@ -161,7 +161,14 @@ function auth() {
     role
   );
 
-  if (!token || role !== "graphic_designer") {
+  if (
+  !token ||
+  !["graphic_designer", "admin"].includes(role) ||
+  (
+    user.status &&
+    String(user.status).trim().toLowerCase() !== "active"
+  )
+) {
 
     console.warn(
       "Graphic Designer access denied."
@@ -1799,11 +1806,22 @@ async function saveReview() {
 }
 
 
+
 /* =========================================================
    27. STAFF LOGOUT
 ========================================================= */
 
 async function logout() {
+
+  /* ADMINISTRATOR LOGOUT */
+
+  if (window.JCNAdminOperations) {
+
+    return window.JCNAdminOperations.logout();
+
+  }
+
+  /* GRAPHIC DESIGNER STAFF LOGOUT */
 
   if (window.JCNStaffPresence) {
 
@@ -1824,7 +1842,9 @@ async function logout() {
     window.location.replace(
       STAFF_LOGIN_URL
     );
+
   }
+
 }
 
 
@@ -2034,17 +2054,30 @@ function setupDesignerLogout() {
    29. PAGE INITIALIZATION
 ========================================================= */
 
+
 document.addEventListener(
 
   "DOMContentLoaded",
 
-  () => {
+  async () => {
+
+    /* ADMIN OPERATIONS SESSION VERIFICATION */
+
+    if (
+      document.documentElement?.hasAttribute?.(
+        "data-jcn-admin-operations"
+      ) &&
+      !(await window.JCNAdminOperations?.ready)
+    ) {
+
+      return;
+
+    }
 
     /* VERIFY STAFF SESSION */
 
     if (!auth()) return;
-
-
+    
     /* REFRESH REQUESTS */
 
     $("refreshBtn").addEventListener(

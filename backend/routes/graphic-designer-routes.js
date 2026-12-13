@@ -344,16 +344,19 @@ module.exports = function registerGraphicDesignerRoutes({
   ];
 
 
-  /* =====================================================
-     08. GRAPHIC DESIGNER AUTHORIZATION
-  ===================================================== */
+  
+/* =====================================================
+   08. GRAPHIC DESIGNER AND ADMIN AUTHORIZATION
+===================================================== */
 
-  const staffAuth = [
+const staffAuth = [
 
-    verifyStaffToken,
+  verifyStaffToken,
 
-    allowRoles("graphic_designer")
-  ];
+  allowRoles("graphic_designer", "admin")
+
+];
+
 
 
   /* =====================================================

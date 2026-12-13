@@ -12,7 +12,7 @@
     window.location.port === '5500';
 
   const API_BASE = IS_LOCAL_LIVE_SERVER
-    ? 'http://localhost:5000'
+    ? (window.location.origin + "")
     : '';
 
   const SESSION_URL = `${API_BASE}/api/customer/studio/session`;

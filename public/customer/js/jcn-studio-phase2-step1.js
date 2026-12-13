@@ -10,9 +10,7 @@
   let products = [];
   let catalogLoading = true;
   let catalogError = null;
-  const LOCAL_BACKEND = ['localhost','127.0.0.1'].includes(location.hostname)
-    && location.port !== '5000';
-  const API_BASE = LOCAL_BACKEND ? 'http://127.0.0.1:5000' : '';
+  const API_BASE = "";
   const fallbackImage = '../assets/phase1/white-shirt.svg';
   function canonicalCategory(value) {
     const v = String(value || '').toLowerCase().replace(/[ _-]+/g,' ').trim();

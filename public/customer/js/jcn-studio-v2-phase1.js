@@ -2,8 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   if (!$('shirtPanel') || !window.JCNStudio3DBridge) return;
-  const API = ['127.0.0.1','localhost'].includes(location.hostname) && location.port === '5500'
-    ? 'http://127.0.0.1:5000' : '';
+ const API = "";
   const money = x => new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).format(x);
   const ui = document.createElement('section');
   ui.className = 'jcn-v2-selection';

@@ -6,7 +6,7 @@
 const API_URL =
   ["localhost", "127.0.0.1"].includes(window.location.hostname) &&
   window.location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
 let allOrders = [];
@@ -1056,6 +1056,14 @@ ${order.test_items?.length
 
     </div>
 
+    ${regularPayPalPricing(order) ? `<div class="jcn-order-summary">
+      <div class="jcn-section-title"><span>REGULAR PAYPAL PAYMENT SUMMARY</span></div>
+      ${detailRow("Original Order Value", formatCurrency(regularPayPalPricing(order).original / 100))}
+      ${detailRow("PayPal Discount", formatCurrency(regularPayPalPricing(order).discount / 100))}
+      ${detailRow("Net Payable", formatCurrency(regularPayPalPricing(order).payable / 100), true)}
+      ${detailRow("Verified Amount Paid", isVerifiedPaid(order) ? formatCurrency(1) : "Not verified")}
+      ${detailRow("Remaining Balance", isVerifiedPaid(order) ? formatCurrency(0) : "Pending verification")}
+    </div>` : ""}
     ${bulkPaymentOrder ? `<div id="bulkLedgerSummary">${bulkOrderPaymentSummary(order)}</div>` : ""}
 
     <!-- J&T TRACKING -->
@@ -1112,7 +1120,8 @@ ${order.test_items?.length
         : ''}
 
       ${
-        waitingPayment && !bulkPaymentOrder
+        waitingPayment && !bulkPaymentOrder &&
+          (isStudioPayPalOrder(order) || (regularPayPalPricing(order) && order.paypal_order_id))
           ? `
             <button
               type="button"
@@ -1120,7 +1129,7 @@ ${order.test_items?.length
               data-action="${isStudioPayPalOrder(order) && isLocalStudioPaymentPage() && !order.paypal_capture_started_at && !order.paypal_capture_id ? "pay" : (order.paypal_order_id || order.paypal_capture_id ? "verify-payment" : "pay")}"
             >
               <i class="fa-brands fa-paypal"></i>
-              Continue to Pay
+               ${isRegularPayPalOrder(order) ? "Verify Existing Payment" : "Continue to Pay"}
             </button>
           `
           : ""
@@ -2023,10 +2032,35 @@ async function fetchFreshPaymentOrder(orderId) {
   return order;
 }
 
+function isRegularPayPalOrder(order) {
+  return Boolean(order && order.payment_method === "PayPal" &&
+    !order.is_capstone_test && !isStudioPayPalOrder(order) &&
+    !isBulkStudioPaymentOrder(order) &&
+    order.paypal_pricing_policy === "regular-paypal-one-peso-v1");
+}
+
+function regularPayPalPricing(order) {
+  if (!isRegularPayPalOrder(order)) return null;
+  const original = Math.round(Number(order.total_amount) * 100);
+  const discount = Number(order.paypal_discount_minor);
+  const payable = Number(order.paypal_payable_minor);
+  if (!Number.isSafeInteger(original) || original < 100 ||
+      order.paypal_discount_minor == null ||
+      !Number.isSafeInteger(discount) || discount < 0 ||
+      payable !== 100 || discount + payable !== original) return null;
+  return { original, discount, payable };
+}
+
 function isVerifiedPaid(order) {
-  return String(order.payment_method).toLowerCase() === "paypal" &&
-    order.payment_status === "Paid" && Boolean(order.paypal_capture_id) && !isCancelledOrder(order) &&
-    (!isStudioPayPalOrder(order) || isStudioPaymentVerified(order));
+  if (!order || order.payment_method !== "PayPal" ||
+      order.payment_status !== "Paid" || !order.paypal_capture_id ||
+      isCancelledOrder(order)) return false;
+  if (isStudioPayPalOrder(order)) return isStudioPaymentVerified(order);
+  const pricing = regularPayPalPricing(order);
+  return Boolean(pricing && order.paypal_environment === "live" &&
+    Number(order.paypal_amount_minor) === pricing.payable &&
+    order.paypal_verified_at && order.paypal_order_id &&
+    order.stock_reserved_at && order.checkout_request_id);
 }
 
 /* ============================================
@@ -2476,6 +2510,21 @@ async function handleCapstonePaymentReturn(url) {
             );
         }
 
+        // Clear only the matching capstone attempt after verified capture. Never debit the cart.
+        if (localStorage.getItem("customerToken") === authToken) {
+            try {
+                const customer = JSON.parse(localStorage.getItem("customerUser") || "null");
+                const key = `checkoutSession_${customer?.id}`;
+                const session = JSON.parse(sessionStorage.getItem(key) || "null");
+                if (customer?.id && String(session?.customer_id) === String(customer.id) && session?.regularCheckoutAttempt?.capstone === true && session.regularCheckoutAttempt.requestId === requestId) {
+                    delete session.regularCheckoutAttempt;
+                    sessionStorage.setItem(key, JSON.stringify(session));
+                    const attemptKey = `jcnCapstonePayPal_${customer.id}`;
+                    if (JSON.parse(sessionStorage.getItem(attemptKey) || "null")?.requestId === requestId) sessionStorage.removeItem(attemptKey);
+                }
+            } catch { /* capture is verified; leave uncertain client state for review */ }
+        }
+
         await Swal.fire({
 
             icon: "success",
@@ -2786,7 +2835,95 @@ async function handleStudioPayPalReturn(url) {
     }
 }
 
+/* ============================================
+   REGULAR PAYPAL RETURN VERIFICATION
+============================================ */
+
+async function handleRegularPayPalReturn(url) {
+  const state = url.searchParams.get("regular_paypal");
+  if (!state) return false;
+  if (paymentBusy) return true;
+  paymentBusy = true;
+
+  try {
+    if (state === "cancelled") {
+      await Swal.fire({ icon: "info", title: "Returned from PayPal",
+        text: "Payment was not confirmed. Check your existing order before paying again." });
+      return true;
+    }
+    if (state !== "returned") throw new Error("Invalid PayPal return.");
+    const orderId = url.searchParams.get("order_id");
+    const paypalId = url.searchParams.get("paypal_order_id");
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuid.test(orderId || "") || !/^[A-Za-z0-9_-]{1,64}$/.test(paypalId || "")) {
+      throw new Error("Invalid payment reference.");
+    }
+    const token = localStorage.getItem("customerToken");
+    const customer = getCurrentCustomer();
+    if (!token || !customer?.id) throw new Error("Please sign in again.");
+    const checkSession = () => {
+      if (localStorage.getItem("customerToken") !== token ||
+          String(getCurrentCustomer().id) !== String(customer.id)) {
+        throw new Error("Customer session changed.");
+      }
+    };
+    const checkOrder = order => {
+      if (!regularPayPalPricing(order) || String(order.id) !== orderId ||
+          String(order.user_id) !== String(customer.id) || order.paypal_order_id !== paypalId) {
+        throw new Error("Payment reference does not match your order.");
+      }
+    };
+    let order = await fetchFreshPaymentOrder(orderId);
+    checkSession();
+    checkOrder(order);
+    if (!isVerifiedPaid(order)) {
+      if (!isWaitingPayment(order)) throw new Error("Payment requires reconciliation.");
+      const attempt = JSON.parse(sessionStorage.getItem(`jcnDirectPayPal_${customer.id}`) || "null");
+      if (!order.checkout_request_id || attempt?.requestId !== order.checkout_request_id) {
+        throw new Error("Open your order and select Verify Existing Payment.");
+      }
+      checkSession();
+      const response = await fetch(`${API_URL}/api/paypal/capture-order`, {
+        method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ system_order_id: orderId, paypal_order_id: paypalId })
+      });
+      const data = await response.json();
+      if (!response.ok || data.success !== true || String(data.order_id) !== orderId ||
+          !data.paypal_capture_id || Number(data.paid_amount) !== 1) {
+        throw new Error("Payment needs review. Do not pay again.");
+      }
+      checkSession();
+      order = await fetchFreshPaymentOrder(orderId);
+      checkSession();
+      checkOrder(order);
+      if (order.paypal_capture_id !== data.paypal_capture_id || !isVerifiedPaid(order)) {
+        throw new Error("Payment is not yet confirmed in JCN.");
+      }
+    }
+    checkSession();
+    await clearVerifiedAttempt(order);
+    await loadOrders();
+    checkSession();
+    selectOrder(order.id);
+    await Swal.fire({ icon: "success", title: "Payment Verified!",
+      text: "Your ₱1.00 PayPal payment has been successfully verified.",
+      confirmButtonText: "View Order", customClass: { popup: "jcn-popup",
+        title: "jcn-success-title", confirmButton: "jcn-confirm-btn" }, buttonsStyling: false });
+    return true;
+  } catch (error) {
+    await showError(error.message);
+    return true;
+  } finally {
+    paymentBusy = false;
+    for (const key of ["regular_paypal", "order_id", "paypal_order_id"]) url.searchParams.delete(key);
+    history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+  }
+}
+
 async function handlePaymentReturn() {
+    if (await handleRegularPayPalReturn(new URL(window.location.href))) return;
+
 
     if (
         await handleStudioPayPalReturn(
@@ -2832,16 +2969,40 @@ async function verifyExistingPayment(orderId) {
   if (paymentBusy) return;
   paymentBusy = true;
   try {
+    const token = localStorage.getItem("customerToken");
+    const customer = getCurrentCustomer();
+    if (!token || !customer?.id) throw new Error("Please sign in again.");
+    const checkSession = () => {
+      if (localStorage.getItem("customerToken") !== token ||
+          String(getCurrentCustomer().id) !== String(customer.id)) throw new Error("Customer session changed.");
+    };
     const order = await fetchFreshPaymentOrder(orderId);
+    checkSession();
     if (isVerifiedPaid(order)) { await clearVerifiedAttempt(order); showSuccess("Payment already verified."); await loadOrders(); return; }
-    if (!isWaitingPayment(order) || !order.paypal_order_id) throw new Error("Payment needs manual review. Contact JCN support.");
-    const result = await Swal.fire({ icon: "question", title: "Verify Existing PayPal Payment", text: "Check the existing transaction. If already approved for the full amount, the server may complete its capture. No new PayPal order will be created.", showCancelButton: true, confirmButtonText: "Verify Existing Payment", cancelButtonText: "Cancel" });
+    if (isBulkStudioPaymentOrder(order) || (!isStudioPayPalOrder(order) && !regularPayPalPricing(order)) ||
+        !isWaitingPayment(order) || !order.paypal_order_id) throw new Error("Payment needs manual review. Contact JCN support.");
+    const amount = isRegularPayPalOrder(order) ? 1 : Number(order.total_amount);
+    const result = await Swal.fire({ icon: "question", title: "Verify Existing PayPal Payment",
+      text: `Check the existing ${formatCurrency(amount)} transaction. If already approved, the server may complete its capture. No new PayPal order will be created.`,
+      showCancelButton: true, confirmButtonText: "Verify Existing Payment", cancelButtonText: "Cancel" });
     if (!result.isConfirmed) return;
-    const response = await fetch(`${API_URL}${studioPaymentCaptureEndpoint(order)}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("customerToken")}` }, body: JSON.stringify({ system_order_id: order.id, paypal_order_id: order.paypal_order_id }) });
+    checkSession();
+    const response = await fetch(`${API_URL}${studioPaymentCaptureEndpoint(order)}`, {
+      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ system_order_id: order.id, paypal_order_id: order.paypal_order_id }) });
     const data = await response.json();
-    if (!response.ok || !data.success) throw new Error(data.message || "Payment needs review. Do not pay again.");
+    if (!response.ok || !data.success || !data.paypal_capture_id ||
+        (isRegularPayPalOrder(order) && (String(data.order_id) !== String(order.id) || Number(data.paid_amount) !== 1))) {
+      throw new Error("Payment needs review. Do not pay again.");
+    }
+    checkSession();
     const updated = await fetchFreshPaymentOrder(order.id);
-    if (!isVerifiedPaid(updated)) throw new Error("Payment is not yet confirmed. Contact JCN support.");
+    checkSession();
+    if (!isVerifiedPaid(updated) || updated.paypal_order_id !== order.paypal_order_id ||
+        updated.paypal_capture_id !== data.paypal_capture_id ||
+        (isRegularPayPalOrder(order) && !isRegularPayPalOrder(updated))) {
+      throw new Error("Payment is not yet confirmed. Contact JCN support.");
+    }
     await clearVerifiedAttempt(updated);
     await loadOrders();
     showSuccess("Payment verified successfully.");
@@ -2860,19 +3021,8 @@ async function continueToPay(orderId) {
     if (isStudioPayPalOrder(order)) {
         return await resumeStudioPayment(order);
     }
-    if (order.paypal_order_id || order.paypal_capture_id) throw new Error("Existing payment attempt. Refresh My Orders and use Verify Existing Payment.");
-    const result = await Swal.fire({ icon: "question", title: "Continue to PayPal", text: `Pay ${formatCurrency(order.total_amount)} only if you have not already paid this order. Check PayPal activity first.`, showCancelButton: true, confirmButtonText: "Continue", cancelButtonText: "Cancel" });
-    if (!result.isConfirmed) return;
-    const response = await fetch(`${API_URL}/api/paypal/create-redirect-order`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("customerToken")}` }, body: JSON.stringify({ system_order_id: order.id }) });
-    const data = await response.json();
-    if (!response.ok || !data.success || !data.approve_url) throw new Error(data.message || "Unable to continue payment.");
-    const url = new URL(data.approve_url);
-    if (url.protocol !== "https:" || !["www.paypal.com", "paypal.com"].includes(url.hostname) || url.username || url.password) throw new Error("Invalid PayPal approval URL.");
-    const customer = getCurrentCustomer();
-    localStorage.setItem(`jcnPendingPayPal_${customer.id}`, JSON.stringify({ orderId: String(order.id), orderNumber: order.order_number || null, paypalOrderId: data.paypal_order_id || null }));
-    localStorage.setItem("lastOrderId", String(order.id));
-    if (data.paypal_order_id) localStorage.setItem("paypalOrderId", data.paypal_order_id);
-    window.location.assign(url.href);
+    if (!isRegularPayPalOrder(order)) throw new Error("Historical PayPal order requires support review.");
+    throw new Error("Regular PayPal resume is not yet available. Check your existing payment before retrying.");
   } catch (error) { await showError(error.message); await loadOrders(); }
   finally { paymentBusy = false; }
 }

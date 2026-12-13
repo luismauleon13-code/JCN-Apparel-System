@@ -91,111 +91,197 @@
 
         </h2>
 
-        <nav class="dashboard-menu" aria-label="Admin menu">
+       
+            <nav class="dashboard-menu" aria-label="Admin menu">
 
-          <!-- OVERVIEW -->
+              <!-- =========================================
+                  ADMINISTRATION
+              ========================================== -->
 
-          <a href="admin-dashboard.html">
+              <a href="admin-dashboard.html">
 
-            <i
-              class="fa-solid fa-chart-line"
-              aria-hidden="true"
-            ></i>
+                <i
+                  class="fa-solid fa-chart-line"
+                  aria-hidden="true"
+                ></i>
 
-            Overview
+                Overview
 
-          </a>
+              </a>
 
-          <!-- MANAGE CUSTOMERS -->
+              <a href="manage-user.html">
 
-          <a href="manage-user.html">
+                <i
+                  class="fa-solid fa-users"
+                  aria-hidden="true"
+                ></i>
 
-            <i
-              class="fa-solid fa-users"
-              aria-hidden="true"
-            ></i>
+                Manage Customers
 
-            Manage Customers
+              </a>
 
-          </a>
+              <a href="manage-staff.html">
 
-          <!-- MANAGE STAFF -->
+                <i
+                  class="fa-solid fa-user-tie"
+                  aria-hidden="true"
+                ></i>
 
-          <a href="manage-staff.html">
+                Manage Staff
 
-            <i
-              class="fa-solid fa-user-tie"
-              aria-hidden="true"
-            ></i>
+              </a>
 
-            Manage Staff
+              <!-- =========================================
+                  CASHIER OPERATIONS
+              ========================================== -->
 
-          </a>
+              <a href="admin-operations-cashier.html">
 
-          <!-- ANNOUNCEMENTS -->
+                <i
+                  class="fa-solid fa-wallet"
+                  aria-hidden="true"
+                ></i>
 
-          <a
-            href="announcement.html"
-            class="active"
-            aria-current="page"
-          >
+                Orders &amp; Payments
 
-            <i
-              class="fa-solid fa-bullhorn"
-              aria-hidden="true"
-            ></i>
+              </a>
 
-            Announcements
+              <a href="admin-operations-cashier.html?view=records">
 
-          </a>
+                <i
+                  class="fa-solid fa-receipt"
+                  aria-hidden="true"
+                ></i>
 
-          <!-- REPORTS -->
+                Payment Records
 
-          <a href="reports.html">
+              </a>
 
-            <i
-              class="fa-solid fa-file-lines"
-              aria-hidden="true"
-            ></i>
+              <!-- =========================================
+                  INVENTORY OPERATIONS
+              ========================================== -->
 
-            Reports
+              <a href="admin-operations-products.html">
 
-          </a>
+                <i
+                  class="fa-solid fa-shirt"
+                  aria-hidden="true"
+                ></i>
 
-          <!-- SETTINGS -->
+                Manage Products
 
-          <a href="admin-dashboard.html?view=reviews"><i class="fa-solid fa-star me-2" aria-hidden="true"></i> Product Reviews</a>
-          <a href="admin-dashboard.html?view=stock-history"><i class="fa-solid fa-boxes-stacked me-2" aria-hidden="true"></i> Stock History</a>
+              </a>
 
-          <a href="settings.html">
+              <a href="admin-operations-preparation.html">
 
-            <i
-              class="fa-solid fa-gear"
-              aria-hidden="true"
-            ></i>
+                <i
+                  class="fa-solid fa-box-open"
+                  aria-hidden="true"
+                ></i>
 
-            Settings
+                Order Preparation
 
-          </a>
+              </a>
 
-          <!-- LOGOUT -->
+              <a href="admin-operations-stock.html">
 
-          <button
-            id="adminLogoutBtn"
-            class="btn btn-gold"
-            type="button"
-          >
+                <i
+                  class="fa-solid fa-boxes-stacked"
+                  aria-hidden="true"
+                ></i>
 
-            <i
-              class="fa-solid fa-right-from-bracket"
-              aria-hidden="true"
-            ></i>
+                Stock History
 
-            Logout
+              </a>
 
-          </button>
+              <!-- =========================================
+                  GRAPHIC DESIGNER OPERATIONS
+              ========================================== -->
 
-        </nav>
+              <a href="admin-operations-design.html">
+
+                <i
+                  class="fa-solid fa-palette"
+                  aria-hidden="true"
+                ></i>
+
+                Design Requests
+
+              </a>
+
+              <!-- =========================================
+                  GENERAL MANAGEMENT
+              ========================================== -->
+
+              <a
+                href="announcement.html"
+                class="active"
+                aria-current="page"
+              >
+
+                <i
+                  class="fa-solid fa-bullhorn"
+                  aria-hidden="true"
+                ></i>
+
+                Announcements
+
+              </a>
+
+              <a href="reports.html">
+
+                <i
+                  class="fa-solid fa-file-lines"
+                  aria-hidden="true"
+                ></i>
+
+                Reports
+
+              </a>
+
+              <a href="admin-dashboard.html?view=reviews">
+
+                <i
+                  class="fa-solid fa-star"
+                  aria-hidden="true"
+                ></i>
+
+                Product Reviews
+
+              </a>
+
+              <a href="settings.html">
+
+                <i
+                  class="fa-solid fa-gear"
+                  aria-hidden="true"
+                ></i>
+
+                Settings
+
+              </a>
+
+              <!-- =========================================
+                  ADMIN LOGOUT
+              ========================================== -->
+
+              <button
+                id="adminLogoutBtn"
+                class="btn btn-gold"
+                type="button"
+              >
+
+                <i
+                  class="fa-solid fa-right-from-bracket"
+                  aria-hidden="true"
+                ></i>
+
+                Logout
+
+              </button>
+
+            </nav>
+
 
       </aside>
 

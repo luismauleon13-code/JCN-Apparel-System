@@ -24,7 +24,7 @@
 const SERVER_API =
   ["localhost", "127.0.0.1"].includes(location.hostname) &&
   location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
 const INVENTORY_API = `${SERVER_API}/api/inventory`;
@@ -178,18 +178,26 @@ async function inventoryRequest(
     );
   }
 
-
   /* EXPIRED SESSION */
 
-  if (response.status === 401) {
-    localStorage.removeItem("staffToken");
-    localStorage.removeItem("staffUser");
+    if (response.status === 401) {
 
-    window.location.replace(STAFF_LOGIN);
+      if (window.JCNAdminOperations) {
 
-    throw new Error("Session expired.");
-  }
+        window.JCNAdminOperations.logout();
 
+        throw new Error("Session expired.");
+
+      }
+
+      localStorage.removeItem("staffToken");
+      localStorage.removeItem("staffUser");
+
+      window.location.replace(STAFF_LOGIN);
+
+      throw new Error("Session expired.");
+
+    }
 
   /* READ SERVER RESPONSE */
 
@@ -233,11 +241,28 @@ async function inventoryRequest(
    07. PAGE INITIALIZATION
 ========================================================= */
 
-document.addEventListener("DOMContentLoaded", () => {
+/* =========================================================
+   07. PAGE INITIALIZATION
+========================================================= */
+
+document.addEventListener("DOMContentLoaded", async () => {
+
+  /* ADMIN OPERATIONS SESSION VERIFICATION */
+
+  if (
+    document.documentElement?.hasAttribute?.(
+      "data-jcn-admin-operations"
+    ) &&
+    !(await window.JCNAdminOperations?.ready)
+  ) {
+
+    return;
+
+  }
+
   const user = checkInventorySession();
 
   if (!user) return;
-
 
   /* DISPLAY STAFF NAME */
 
@@ -324,7 +349,32 @@ function isCashierVerified(order) {
    11. PAYMENT ELIGIBILITY
 ========================================================= */
 
+function inventoryRegularPaymentSummary(order) {
+  if (order?.regular_paypal != null) return order.regular_paypal;
+  if (order?.paypal_pricing_policy == null) return null;
+  const gross = Math.round(Number(order.total_amount) * 100);
+  const discount = Number(order.paypal_discount_minor);
+  const valid = order.paypal_pricing_policy === "regular-paypal-one-peso-v1" &&
+    order.payment_method === "PayPal" && order.paypal_discount_minor != null &&
+    Number.isSafeInteger(gross) && gross >= 100 &&
+    Number.isSafeInteger(discount) && discount >= 0 && discount + 100 === gross &&
+    Number(order.paypal_payable_minor) === 100;
+  // Display fallback only; never authorize a staff mutation without server proof.
+  return {valid, verified: false, original_amount: valid ? gross / 100 : null,
+    discount_amount: valid ? discount / 100 : null, payable_amount: valid ? 1 : null,
+    paid_amount: null, outstanding_balance: null};
+}
+
+function inventoryPaymentMoney(value) {
+  return value != null && Number.isFinite(Number(value))
+    ? new Intl.NumberFormat("en-PH", {style: "currency", currency: "PHP"}).format(Number(value)) : "—";
+}
+
 function isInventoryPaymentEligible(order) {
+  if (order.staff_payment_eligible === false || order.payment_eligible === false) return false;
+  const regular = inventoryRegularPaymentSummary(order);
+  if (regular) return regular.valid === true && regular.verified === true &&
+    regular.paid_amount === 1 && regular.outstanding_balance === 0;
 
   if (order.is_capstone_test === true) {
 
@@ -1681,6 +1731,15 @@ ${order.cashier_verified_name ? `
 
       </p>
 
+
+      ${inventoryRegularPaymentSummary(order) ? (() => {
+        const summary = inventoryRegularPaymentSummary(order);
+        return `<p><strong>Original order value:</strong> ${escapeInventoryHtml(inventoryPaymentMoney(summary.original_amount))}</p>
+          <p><strong>PayPal discount:</strong> ${escapeInventoryHtml(inventoryPaymentMoney(summary.discount_amount))}</p>
+          <p><strong>Net payable:</strong> ${escapeInventoryHtml(inventoryPaymentMoney(summary.payable_amount))}</p>
+          <p><strong>Verified paid:</strong> ${escapeInventoryHtml(inventoryPaymentMoney(summary.paid_amount))}</p>
+          <p><strong>Payment verification:</strong> ${summary.verified === true ? "Verified" : "Needs verification"}</p>`;
+      })() : ""}
 
       <!-- ORDER STATUS -->
 
@@ -3129,13 +3188,19 @@ function setupInventoryLogout() {
 
     /* AUTOMATIC STAFF PRESENCE LOGOUT */
 
-    if (window.JCNStaffPresence) {
+    /* AUTOMATIC STAFF PRESENCE LOGOUT */
 
-      await window.JCNStaffPresence.logout(
-        STAFF_LOGIN
-      );
+      if (window.JCNAdminOperations) {
 
-    } else {
+        window.JCNAdminOperations.logout();
+
+      } else if (window.JCNStaffPresence) {
+
+        await window.JCNStaffPresence.logout(
+          STAFF_LOGIN
+        );
+
+      } else {
 
       localStorage.removeItem("staffToken");
 

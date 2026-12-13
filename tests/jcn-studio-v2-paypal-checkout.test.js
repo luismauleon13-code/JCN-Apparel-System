@@ -36,7 +36,7 @@ const PRODUCT =
 const ORDER =
     "44444444-4444-4444-8444-444444444444";
 
-function fixture() {
+function fixture({confirm = true, onConfirm = () => {}} = {}) {
 
     const calls = [];
     const destinations = [];
@@ -74,11 +74,12 @@ function fixture() {
         paypal_order_id: "FIXTURE-PAYPAL",
         actual_amount: "385.00",
         approve_url:
-            "https://www.paypal.com/checkoutnow"
+            "https://www.paypal.com/checkoutnow?token=FIXTURE-PAYPAL"
     };
 
     const context = vm.createContext({
 
+        Swal: {fire: async () => { onConfirm(); return {isConfirmed: confirm}; }},
         cart,
         URL,
         URLSearchParams,
@@ -190,14 +191,26 @@ test("hosted environment blocks customized payment", async () => {
     assert.equal(f.calls.length, 0);
 });
 
-test("local checkout requires explicit test opt-in", async () => {
-
-    const f = fixture();
-
+test("local checkout requires explicit confirmation, without a URL test parameter", async () => {
+    const f = fixture({confirm:false});
     f.context.location.search = "";
+    await f.run();
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.destinations.length, 0);
+    assert.equal(f.storage.size, 1);
+});
 
-    await assert.rejects(f.run(), /not yet available/);
+test("local checkout without URL opt-in can proceed after consent", async () => {
+    const f = fixture();
+    f.context.location.search = "";
+    await f.run();
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.destinations.length, 1);
+});
 
+test("changed quote during confirmation blocks checkout", async () => {
+    const f = fixture({onConfirm:()=>{f.context.checkoutShippingQuote.delivery_fee=99;}});
+    await assert.rejects(f.run(), /session changed/);
     assert.equal(f.calls.length, 0);
 });
 

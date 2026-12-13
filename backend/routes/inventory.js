@@ -2,7 +2,8 @@
 const express = require("express");
 
 const {
-    staffPaymentEligible
+    staffPaymentEligible,
+    regularPayPalSummary
 } = require("../services/unified-order-policy");
 
 /* ==========================================
@@ -535,6 +536,11 @@ router.get(
           "subtotal",
           "delivery_fee",
           "total_amount",
+          "paypal_pricing_policy",
+          "paypal_discount_minor",
+          "paypal_payable_minor",
+          "checkout_request_id",
+          "paypal_capture_started_at",
           "paypal_environment",
           "paypal_amount_minor",
           "paypal_order_id",
@@ -895,6 +901,10 @@ router.get(
         cashier_verified:
           cashierVerified,
 
+        regular_paypal: regularPayPalSummary(order),
+
+        staff_payment_eligible: paymentEligible,
+
         payment_eligible:
           paymentEligible,
 
@@ -1048,6 +1058,11 @@ router.patch(
           "subtotal",
           "delivery_fee",
           "total_amount",
+          "paypal_pricing_policy",
+          "paypal_discount_minor",
+          "paypal_payable_minor",
+          "checkout_request_id",
+          "paypal_capture_started_at",
           "paypal_environment",
           "paypal_amount_minor",
           "paypal_order_id",

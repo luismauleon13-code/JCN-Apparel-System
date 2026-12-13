@@ -3,6 +3,7 @@
 <html lang="en">
 
 <head>
+
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
@@ -20,10 +21,11 @@
     href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
   >
 
+  <!-- GLOBAL LOADING -->
   <link rel="stylesheet" href="../../shared/css/global-loading.css">
 
-<script src="../../shared/js/global-loading.js"></script>
-<script src="../../shared/js/global-timezone.js"></script>
+  <script src="../../shared/js/global-loading.js"></script>
+  <script src="../../shared/js/global-timezone.js"></script>
 
   <!-- JCN CSS -->
   <link rel="stylesheet" href="../css/style.css?v=admin-menu-v1">
@@ -32,24 +34,44 @@
   <link rel="stylesheet" href="../css/admin-theme.css">
   <script src="../js/admin-theme.js"></script>
 
-<script>
-  (() => {
-    const requested = new URLSearchParams(location.search).get("view");
-    document.documentElement.dataset.jcnAdminView =
-      ["reviews", "stock-history"].includes(requested) ? requested : "overview";
-  })();
-</script>
-<script defer src="../../shared/js/jcn-variant-history-ui.js?v=admin-menu-v1" data-jcn-portal="admin"></script>
-<script defer src="../js/jcn-review-moderation.js?v=production-review-v1"></script>
+  <!-- ADMIN VIEW CONFIGURATION -->
+  <script>
+    (() => {
+      const requested =
+        new URLSearchParams(location.search).get("view");
+
+      document.documentElement.dataset.jcnAdminView =
+        ["reviews", "stock-history"].includes(requested)
+          ? requested
+          : "overview";
+    })();
+  </script>
+
+  <script
+    defer
+    src="../../shared/js/jcn-variant-history-ui.js?v=admin-menu-v1"
+    data-jcn-portal="admin"
+  ></script>
+
+  <script
+    defer
+    src="../js/jcn-review-moderation.js?v=production-review-v1"
+  ></script>
+
 </head>
 
 <body class="dashboard-body">
 
   <div class="container-fluid py-4">
 
-    <div class="dashboard-wrapper mx-auto" data-jcn-admin-dashboard>
+    <div
+      class="dashboard-wrapper mx-auto"
+      data-jcn-admin-dashboard
+    >
 
-      <!-- WELCOME HEADER -->
+      <!-- =========================================
+           01. WELCOME HEADER
+      ========================================== -->
 
       <section class="mb-4">
 
@@ -66,10 +88,17 @@
               </p>
 
               <h2 class="text-light fw-bold mb-1">
-                <span id="jcnAdminViewTitle">Administrator Overview</span>
+
+                <span id="jcnAdminViewTitle">
+                  Administrator Overview
+                </span>
+
               </h2>
 
-              <p id="jcnAdminViewDescription" class="text-secondary-light mb-0">
+              <p
+                id="jcnAdminViewDescription"
+                class="text-secondary-light mb-0"
+              >
                 Monitor customers, staff accounts, orders,
                 sales and system activity.
               </p>
@@ -86,8 +115,11 @@
                   border: 1px solid rgba(242, 193, 78, 0.35);
                 "
               >
+
                 <i class="fa-solid fa-circle-check me-1"></i>
+
                 Administrator
+
               </span>
 
             </div>
@@ -98,7 +130,9 @@
 
       </section>
 
-      <!-- DASHBOARD CARDS -->
+      <!-- =========================================
+           02. DASHBOARD CARDS
+      ========================================== -->
 
       <section class="row g-4 mb-4" data-jcn-overview-only>
 
@@ -204,7 +238,9 @@
 
       </section>
 
-      <!-- ADMIN MENU AND RECENT ACTIVITY -->
+      <!-- =========================================
+           03. ADMIN MENU AND RECENT ACTIVITY
+      ========================================== -->
 
       <section class="row g-4 mb-4">
 
@@ -215,11 +251,16 @@
           <div class="dashboard-card p-4 h-100">
 
             <h4 class="text-light mb-4">
+
               <i class="fa-solid fa-bars text-gold me-2"></i>
+
               Admin Menu
+
             </h4>
 
             <div class="list-group dashboard-menu">
+
+              <!-- ADMINISTRATION -->
 
               <a
                 href="admin-dashboard.html"
@@ -245,6 +286,62 @@
                 Manage Staff
               </a>
 
+              <!-- CASHIER OPERATIONS -->
+
+              <a
+                href="admin-operations-cashier.html"
+                class="list-group-item list-group-item-action"
+              >
+                <i class="fa-solid fa-wallet me-2"></i>
+                Orders &amp; Payments
+              </a>
+
+              <a
+                href="admin-operations-cashier.html?view=records"
+                class="list-group-item list-group-item-action"
+              >
+                <i class="fa-solid fa-receipt me-2"></i>
+                Payment Records
+              </a>
+
+              <!-- INVENTORY OPERATIONS -->
+
+              <a
+                href="admin-operations-products.html"
+                class="list-group-item list-group-item-action"
+              >
+                <i class="fa-solid fa-shirt me-2"></i>
+                Manage Products
+              </a>
+
+              <a
+                href="admin-operations-preparation.html"
+                class="list-group-item list-group-item-action"
+              >
+                <i class="fa-solid fa-box-open me-2"></i>
+                Order Preparation
+              </a>
+
+              <a
+                href="admin-operations-stock.html"
+                class="list-group-item list-group-item-action"
+              >
+                <i class="fa-solid fa-boxes-stacked me-2"></i>
+                Stock History
+              </a>
+
+              <!-- GRAPHIC DESIGNER OPERATIONS -->
+
+              <a
+                href="admin-operations-design.html"
+                class="list-group-item list-group-item-action"
+              >
+                <i class="fa-solid fa-palette me-2"></i>
+                Design Requests
+              </a>
+
+              <!-- GENERAL MANAGEMENT -->
+
               <a
                 href="announcement.html"
                 class="list-group-item list-group-item-action"
@@ -261,8 +358,16 @@
                 Reports
               </a>
 
-              <a href="admin-dashboard.html?view=reviews" class="list-group-item list-group-item-action"><i class="fa-solid fa-star me-2" aria-hidden="true"></i> Product Reviews</a>
-              <a href="admin-dashboard.html?view=stock-history" class="list-group-item list-group-item-action"><i class="fa-solid fa-boxes-stacked me-2" aria-hidden="true"></i> Stock History</a>
+              <a
+                href="admin-dashboard.html?view=reviews"
+                class="list-group-item list-group-item-action"
+              >
+                <i
+                  class="fa-solid fa-star me-2"
+                  aria-hidden="true"
+                ></i>
+                Product Reviews
+              </a>
 
               <a
                 href="settings.html"
@@ -271,6 +376,8 @@
                 <i class="fa-solid fa-gear me-2"></i>
                 Settings
               </a>
+
+              <!-- ADMIN LOGOUT -->
 
               <button
                 id="adminLogoutBtn"
@@ -288,19 +395,26 @@
         </div>
 
         <!-- =========================================
-             UPDATED RECENT ACTIVITY
+             04. RECENT ACTIVITY
         ========================================== -->
 
         <div class="col-lg-8" id="jcnAdminContentColumn">
 
           <div id="jcnAdminModuleHost" hidden></div>
-          <div class="dashboard-card p-4 h-100" data-jcn-overview-only>
+
+          <div
+            class="dashboard-card p-4 h-100"
+            data-jcn-overview-only
+          >
 
             <div class="recent-activity-header">
 
               <h4 class="text-light mb-0">
+
                 <i class="fa-solid fa-clock-rotate-left text-gold me-2"></i>
+
                 Recent Activity
+
               </h4>
 
               <button
@@ -365,7 +479,9 @@
 
       </section>
 
-      <!-- SALES SUMMARY -->
+      <!-- =========================================
+           05. SALES SUMMARY
+      ========================================== -->
 
       <section class="row g-4" data-jcn-overview-only>
 
@@ -379,6 +495,7 @@
               <h4 class="text-light mb-0">
 
                 <i class="fa-solid fa-chart-column text-gold me-2"></i>
+
                 Sales Summary
 
               </h4>
@@ -483,7 +600,7 @@
   </div>
 
   <!-- =========================================
-       ACTIVITY HISTORY MODAL
+       06. ACTIVITY HISTORY MODAL
   ========================================== -->
 
   <div
@@ -508,8 +625,11 @@
             id="activityHistoryTitle"
             class="text-light mb-0"
           >
+
             <i class="fa-solid fa-clock-rotate-left text-gold me-2"></i>
+
             Activity History
+
           </h4>
 
           <button
@@ -559,7 +679,7 @@
 
         </div>
 
-        <!-- SCROLLABLE ACTIVITY LIST -->
+        <!-- ACTIVITY LIST -->
 
         <div class="modal-body">
 
@@ -592,7 +712,9 @@
 
   </div>
 
-  <!-- ADMIN LOGOUT MODAL -->
+  <!-- =========================================
+       07. ADMIN LOGOUT MODAL
+  ========================================== -->
 
   <div id="adminLogoutModal" class="hidden">
 
@@ -637,124 +759,128 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
-  <!-- ADMIN DASHBOARD JAVASCRIPT -->
+  <!-- =========================================
+       08. ADMIN DASHBOARD JAVASCRIPT
+  ========================================== -->
 
   <script>
 
-    /* =====================================================
-   ADMIN DASHBOARD API CONFIGURATION
-   LOCALHOST AND VERCEL COMPATIBLE
-===================================================== */
+    /* =========================================
+       API CONFIGURATION
+       LOCALHOST 5500 AND VERCEL COMPATIBLE
+    ========================================== */
 
-const isLocal = ["localhost", "127.0.0.1"]
-  .includes(window.location.hostname);
+    const API_URL = "/api/admin";
 
-const API_URL =
-  isLocal && window.location.port === "5500"
-    ? "http://localhost:5000/api/admin"
-    : "/api/admin";
-
-    // =========================================
-    // FORMAT PHILIPPINE PESO
-    // =========================================
+    /* =========================================
+       FORMAT PHILIPPINE PESO
+    ========================================== */
 
     function peso(value) {
-      return "₱" + Number(value || 0).toLocaleString("en-PH");
+
+      return "₱" +
+        Number(value || 0).toLocaleString("en-PH");
+
     }
 
-    // =========================================
-    // RECENT ACTIVITY CONFIGURATION
-    // =========================================
+    /* =========================================
+       RECENT ACTIVITY CONFIGURATION
+    ========================================== */
 
     let allActivities = [];
+
     let activeActivityFilter = "all";
 
     const ACTIVITY_TIMEZONE = "Asia/Manila";
+
     const ACTIVITY_LIMIT = 3;
 
-    // =========================================
-    // PHILIPPINE DATE
-    // =========================================
+    /* =========================================
+       PHILIPPINE DATE
+    ========================================== */
 
     function getActivityDateKey(value) {
-  if (!value) return "";
 
-  return JCNTime.dateKey(value) || "";
-}
+      if (!value) return "";
 
-    // =========================================
-    // CREATE ACTIVITY CARD
-    // =========================================
-function createActivityCard(item, history = false) {
+      return JCNTime.dateKey(value) || "";
 
-  let icon = "fa-circle-info";
+    }
 
-  if (item.type === "announcement") {
-    icon = "fa-bullhorn";
-  }
+    /* =========================================
+       CREATE ACTIVITY CARD
+    ========================================== */
 
-  if (item.type === "order") {
-    icon = "fa-cart-shopping";
-  }
+    function createActivityCard(item, history = false) {
 
-  const activity = document.createElement("div");
+      let icon = "fa-circle-info";
 
-  activity.className = "inner-panel activity-entry";
+      if (item.type === "announcement") {
 
-  activity.innerHTML = `
+        icon = "fa-bullhorn";
 
-    <div class="activity-icon">
-      <i class="fa-solid ${icon}"></i>
-    </div>
+      }
 
-    <div class="activity-content">
+      if (item.type === "order") {
 
-      <p class="activity-title text-light mb-1 fw-semibold"></p>
+        icon = "fa-cart-shopping";
 
-      <small class="activity-message text-secondary-light"></small>
+      }
 
-    </div>
+      const activity = document.createElement("div");
 
-    <small class="activity-date text-secondary-light"></small>
+      activity.className = "inner-panel activity-entry";
 
-  `;
+      activity.innerHTML = `
 
-  activity.querySelector(".activity-title").textContent =
-    item.title || "";
+        <div class="activity-icon">
+          <i class="fa-solid ${icon}"></i>
+        </div>
 
-  activity.querySelector(".activity-message").textContent =
-    item.message || "";
+        <div class="activity-content">
 
+          <p class="activity-title text-light mb-1 fw-semibold"></p>
 
-  // =========================================
-  // CORRECT PHILIPPINE DATE AND TIME
-  // =========================================
+          <small class="activity-message text-secondary-light"></small>
 
-  const dateElement =
-    activity.querySelector(".activity-date");
+        </div>
 
-  const date = JCNTime.parse(item.date);
+        <small class="activity-date text-secondary-light"></small>
 
-  if (date) {
+      `;
 
-    dateElement.textContent = history
-      ? JCNTime.dateTime(date)
-      : JCNTime.time(date);
+      activity.querySelector(".activity-title").textContent =
+        item.title || "";
 
-    dateElement.title = JCNTime.dateTime(date);
+      activity.querySelector(".activity-message").textContent =
+        item.message || "";
 
-  } else {
+      const dateElement =
+        activity.querySelector(".activity-date");
 
-    dateElement.textContent = "—";
+      const date = JCNTime.parse(item.date);
 
-  }
+      if (date) {
 
-  return activity;
+        dateElement.textContent = history
+          ? JCNTime.dateTime(date)
+          : JCNTime.time(date);
 
-}
-    // =========================================
-    // TODAY'S RECENT ACTIVITIES
-    // =========================================
+        dateElement.title = JCNTime.dateTime(date);
+
+      } else {
+
+        dateElement.textContent = "—";
+
+      }
+
+      return activity;
+
+    }
+
+    /* =========================================
+       TODAY'S RECENT ACTIVITIES
+    ========================================== */
 
     function renderTodayActivities() {
 
@@ -767,26 +893,29 @@ function createActivityCard(item, history = false) {
       const dateLabel =
         document.getElementById("todayActivityDate");
 
-      const today = getActivityDateKey(new Date());
+      const today =
+        getActivityDateKey(new Date());
 
       dateLabel.textContent =
         new Date().toLocaleDateString("en-PH", {
+
           timeZone: ACTIVITY_TIMEZONE,
           month: "short",
           day: "numeric",
           year: "numeric"
+
         });
 
       container.innerHTML = "";
+
       count.textContent = "";
 
-      const todayActivities = allActivities.filter(item => {
+      const todayActivities =
+        allActivities.filter(item => {
 
-        return getActivityDateKey(item.date) === today;
+          return getActivityDateKey(item.date) === today;
 
-      });
-
-      // EMPTY ACTIVITY
+        });
 
       if (todayActivities.length === 0) {
 
@@ -812,8 +941,6 @@ function createActivityCard(item, history = false) {
 
       }
 
-      // SHOW ONLY LATEST 3
-
       todayActivities
         .slice(0, ACTIVITY_LIMIT)
         .forEach(item => {
@@ -830,9 +957,9 @@ function createActivityCard(item, history = false) {
 
     }
 
-    // =========================================
-    // ALL AVAILABLE ACTIVITY HISTORY
-    // =========================================
+    /* =========================================
+       ALL AVAILABLE ACTIVITY HISTORY
+    ========================================== */
 
     function renderActivityHistory() {
 
@@ -844,12 +971,13 @@ function createActivityCard(item, history = false) {
 
       container.innerHTML = "";
 
-      const filteredActivities = allActivities.filter(item => {
+      const filteredActivities =
+        allActivities.filter(item => {
 
-        return activeActivityFilter === "all" ||
-          item.type === activeActivityFilter;
+          return activeActivityFilter === "all" ||
+            item.type === activeActivityFilter;
 
-      });
+        });
 
       count.textContent =
         `${filteredActivities.length} available activities`;
@@ -888,9 +1016,9 @@ function createActivityCard(item, history = false) {
 
     }
 
-    // =========================================
-    // ACTIVITY FILTERS
-    // =========================================
+    /* =========================================
+       ACTIVITY FILTERS
+    ========================================== */
 
     document
       .querySelectorAll("#activityFilters [data-activity-filter]")
@@ -907,7 +1035,10 @@ function createActivityCard(item, history = false) {
 
               const isActive = item === button;
 
-              item.classList.toggle("active", isActive);
+              item.classList.toggle(
+                "active",
+                isActive
+              );
 
               item.setAttribute(
                 "aria-pressed",
@@ -922,9 +1053,9 @@ function createActivityCard(item, history = false) {
 
       });
 
-    // =========================================
-    // OPEN ACTIVITY HISTORY
-    // =========================================
+    /* =========================================
+       OPEN ACTIVITY HISTORY
+    ========================================== */
 
     document
       .getElementById("activityHistoryModal")
@@ -939,7 +1070,10 @@ function createActivityCard(item, history = false) {
             const isActive =
               button.dataset.activityFilter === "all";
 
-            button.classList.toggle("active", isActive);
+            button.classList.toggle(
+              "active",
+              isActive
+            );
 
             button.setAttribute(
               "aria-pressed",
@@ -952,18 +1086,20 @@ function createActivityCard(item, history = false) {
 
       });
 
-    // =========================================
-    // LOAD ADMIN OVERVIEW
-    // =========================================
+    /* =========================================
+       LOAD ADMIN OVERVIEW
+    ========================================== */
 
     async function loadOverview() {
 
       try {
 
         const res = await fetch(`${API_URL}/overview`, {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${localStorage.getItem("adminToken") || ""}` }
-        });
+  cache: "no-store",
+  headers: {
+    Authorization: `Bearer ${localStorage.getItem("adminToken") || ""}`
+  }
+});
 
         if (!res.ok) {
 
@@ -975,7 +1111,7 @@ function createActivityCard(item, history = false) {
 
         const data = await res.json();
 
-        // DASHBOARD CARDS
+        /* DASHBOARD CARDS */
 
         document.getElementById("totalUsers").textContent =
           data.totalUsers || 0;
@@ -989,11 +1125,9 @@ function createActivityCard(item, history = false) {
         document.getElementById("revenue").textContent =
           peso(data.revenue);
 
-        // RECENT ACTIVITIES
+        /* RECENT ACTIVITIES */
 
         const activities = [
-
-          // ANNOUNCEMENTS
 
           ...(data.recentAnnouncements || []).map(item => ({
 
@@ -1004,13 +1138,12 @@ function createActivityCard(item, history = false) {
 
           })),
 
-          // ORDERS
-
           ...(data.recentOrders || []).map(order => ({
 
             type: "order",
 
-            title: `Order #${String(order.id).slice(0, 8)}`,
+            title:
+              `Order #${String(order.id).slice(0, 8)}`,
 
             message:
               `Status: ${order.status} | ` +
@@ -1023,22 +1156,15 @@ function createActivityCard(item, history = false) {
 
         ];
 
-        // SORT NEWEST FIRST
-
         activities.sort(
           (a, b) => new Date(b.date) - new Date(a.date)
         );
 
-        // STORE ACTIVITIES
-
         allActivities = activities;
 
-        // RENDER ACTIVITIES
-
         renderTodayActivities();
-        renderActivityHistory();
 
-        // ENABLE VIEW ALL
+        renderActivityHistory();
 
         document.getElementById("viewAllActivityBtn").disabled =
           false;
@@ -1078,18 +1204,20 @@ function createActivityCard(item, history = false) {
 
     }
 
-    // =========================================
-    // LOAD SALES SUMMARY
-    // =========================================
+    /* =========================================
+       LOAD SALES SUMMARY
+    ========================================== */
 
     async function loadSalesSummary() {
 
       try {
 
         const res = await fetch(`${API_URL}/sales-summary`, {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${localStorage.getItem("adminToken") || ""}` }
-        });
+  cache: "no-store",
+  headers: {
+    Authorization: `Bearer ${localStorage.getItem("adminToken") || ""}`
+  }
+});
 
         if (!res.ok) {
 
@@ -1124,9 +1252,9 @@ function createActivityCard(item, history = false) {
 
     }
 
-    // =========================================
-    // ADMIN LOGOUT
-    // =========================================
+    /* =========================================
+       ADMIN LOGOUT
+    ========================================== */
 
     const adminLogoutBtn =
       document.getElementById("adminLogoutBtn");
@@ -1143,7 +1271,7 @@ function createActivityCard(item, history = false) {
     const logoutBackdrop =
       document.querySelector(".logout-backdrop");
 
-    // OPEN LOGOUT MODAL
+    /* OPEN LOGOUT MODAL */
 
     adminLogoutBtn?.addEventListener("click", () => {
 
@@ -1151,7 +1279,7 @@ function createActivityCard(item, history = false) {
 
     });
 
-    // CANCEL LOGOUT
+    /* CANCEL LOGOUT */
 
     adminCancelLogout?.addEventListener("click", () => {
 
@@ -1159,7 +1287,7 @@ function createActivityCard(item, history = false) {
 
     });
 
-    // CLICK BACKDROP TO CLOSE
+    /* CLICK BACKDROP TO CLOSE */
 
     logoutBackdrop?.addEventListener("click", () => {
 
@@ -1167,52 +1295,95 @@ function createActivityCard(item, history = false) {
 
     });
 
-    // CONFIRM LOGOUT
+    /* CONFIRM LOGOUT */
 
     adminConfirmLogout?.addEventListener("click", () => {
 
-  [
-    "admin",
-    "adminToken",
-    "adminUser",
-    "staffUser",
-    "staffToken"
-  ].forEach(key => {
+      [
 
-    localStorage.removeItem(key);
+        "admin",
+        "adminToken",
+        "adminUser",
+        "staffUser",
+        "staffToken"
 
-  });
+      ].forEach(key => {
 
-  window.location.replace("admin-login.html");
+        localStorage.removeItem(key);
 
-});
+      });
 
-    // =========================================
-    // INITIAL LOAD
-    // =========================================
+      window.location.replace("admin-login.html");
+
+    });
+
+    /* =========================================
+       INITIAL LOAD
+    ========================================== */
 
     document.addEventListener("DOMContentLoaded", () => {
 
-      const view = document.documentElement.dataset.jcnAdminView;
+      const view =
+        document.documentElement.dataset.jcnAdminView;
+
       if (view === "overview") {
+
         loadOverview();
+
         loadSalesSummary();
+
         return;
+
       }
+
       const reviews = view === "reviews";
-      const title = reviews ? "Product Review Management" : "Variant Stock History";
-      document.title = "JCN | " + title;
-      document.getElementById("jcnAdminViewTitle").textContent = title;
-      document.getElementById("jcnAdminViewDescription").textContent = reviews
-        ? "Review and moderate customer product feedback."
-        : "Monitor exact size and color stock movements.";
-      document.querySelectorAll(".dashboard-menu a").forEach(link => {
-        const selected = new URL(link.href).searchParams.get("view") === view;
-        link.classList.toggle("active-menu", selected);
-        if (selected) link.setAttribute("aria-current", "page");
-        else link.removeAttribute("aria-current");
-      });
-      document.getElementById("jcnAdminModuleHost").hidden = false;
+
+      const title = reviews
+        ? "Product Review Management"
+        : "Variant Stock History";
+
+      document.title =
+        "JCN | " + title;
+
+      document.getElementById("jcnAdminViewTitle").textContent =
+        title;
+
+      document.getElementById("jcnAdminViewDescription").textContent =
+        reviews
+          ? "Review and moderate customer product feedback."
+          : "Monitor exact size and color stock movements.";
+
+      document
+        .querySelectorAll(".dashboard-menu a")
+        .forEach(link => {
+
+          const selected =
+            new URL(link.href).searchParams.get("view") === view;
+
+          link.classList.toggle(
+            "active-menu",
+            selected
+          );
+
+          if (selected) {
+
+            link.setAttribute(
+              "aria-current",
+              "page"
+            );
+
+          } else {
+
+            link.removeAttribute(
+              "aria-current"
+            );
+
+          }
+
+        });
+
+      document.getElementById("jcnAdminModuleHost").hidden =
+        false;
 
     });
 

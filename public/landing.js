@@ -14,15 +14,7 @@
    API CONFIGURATION - LOCAL TESTING AND LIVE DOMAIN
 ========================================================== */
 
-const isLocalServer =
-  ["localhost", "127.0.0.1"].includes(window.location.hostname) &&
-  window.location.port === "5500";
-
-const API_BASE = isLocalServer
-  ? "http://localhost:5000"
-  : window.location.origin;
-
-const API_URL = `${API_BASE}/api/public/shop-info`;
+const API_URL = "/api/public/shop-info";
 
   const DEFAULT_SHOP_INFO = {
     shop_name: "JCN Apparel Printing Services",

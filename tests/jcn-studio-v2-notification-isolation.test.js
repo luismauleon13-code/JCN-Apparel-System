@@ -73,12 +73,12 @@ test(
 ========================================================= */
 
 test(
-  'designer review still requires staff role middleware',
+  'designer review requires Graphic Designer or Admin authorization',
   () => {
 
     assert.match(
       designer,
-      /const staffAuth\s*=\s*\[\s*verifyStaffToken\s*,\s*allowRoles\(["']graphic_designer["']\)/
+      /const staffAuth\s*=\s*\[\s*verifyStaffToken\s*,\s*allowRoles\(\s*["']graphic_designer["']\s*,\s*["']admin["']\s*\)\s*\]/
     );
 
   }

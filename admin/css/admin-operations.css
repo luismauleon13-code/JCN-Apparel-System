@@ -1,0 +1,586 @@
+
+/* ======================================================
+   JCN APPAREL PRINTING SERVICES
+   ADMIN FULL ACCESS OPERATIONS
+====================================================== */
+
+
+/* ======================================================
+   01. ADMIN SESSION VERIFICATION
+====================================================== */
+
+html[data-jcn-admin-operations]:not(
+  [data-jcn-admin-operations="ready"]
+) body > :not(#jcnAdminOperationsGate) {
+  display: none !important;
+}
+
+html[data-jcn-admin-operations="ready"]
+#jcnAdminOperationsGate {
+  display: none !important;
+}
+
+#jcnAdminOperationsGate {
+  max-width: 460px;
+  margin: 10vh auto;
+  padding: 24px;
+
+  border: 1px solid var(--jcn-admin-border);
+  border-radius: 14px;
+
+  background: var(--jcn-admin-card);
+  color: var(--jcn-admin-text);
+}
+
+#jcnAdminOperationsGate .unavailable {
+  display: none;
+}
+
+html[data-jcn-admin-operations="unavailable"]
+#jcnAdminOperationsGate .pending {
+  display: none;
+}
+
+html[data-jcn-admin-operations="unavailable"]
+#jcnAdminOperationsGate .unavailable {
+  display: block;
+}
+
+
+/* ======================================================
+   02. ADMIN NAVIGATION
+====================================================== */
+
+.jcn-admin-operation-nav {
+  display: grid !important;
+  gap: 5px !important;
+
+  margin: 12px 0;
+  min-width: 0;
+
+  flex-shrink: 0;
+}
+
+
+/* ======================================================
+   03. NAVIGATION SECTION HEADINGS
+====================================================== */
+
+.jcn-admin-operation-nav .jcn-admin-nav-heading {
+  font-size: 10px;
+  font-weight: 700;
+
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+
+  color: var(--jcn-admin-muted);
+
+  padding: 9px 9px 2px;
+}
+
+
+/* ======================================================
+   04. NAVIGATION LINKS AND BUTTONS
+====================================================== */
+
+.jcn-admin-operation-nav :is(a, button) {
+  display: flex;
+  align-items: center;
+
+  gap: 10px;
+
+  text-align: left;
+
+  width: 100%;
+  min-width: 0;
+
+  padding: 10px 9px;
+
+  border: 1px solid transparent;
+  border-radius: 8px;
+
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+
+  text-decoration: none;
+
+  color: var(--jcn-admin-text);
+  background: transparent;
+
+  cursor: pointer;
+}
+
+
+/* ======================================================
+   05. NAVIGATION ICONS
+====================================================== */
+
+.jcn-admin-operation-nav :is(a, button) i {
+  flex: 0 0 17px;
+
+  color: var(--jcn-admin-gold-text);
+
+  text-align: center;
+}
+
+
+/* ======================================================
+   06. NAVIGATION HOVER
+====================================================== */
+
+.jcn-admin-operation-nav :is(a, button):hover {
+  background: var(--jcn-admin-surface-hover);
+}
+
+
+/* ======================================================
+   07. ACTIVE NAVIGATION
+====================================================== */
+
+.jcn-admin-operation-nav :is(a, button).active {
+  background: var(--jcn-admin-active);
+
+  color: var(--jcn-admin-gold-text);
+
+  border-color: var(--jcn-admin-border-gold);
+}
+
+
+/* ======================================================
+   08. KEYBOARD ACCESSIBILITY
+====================================================== */
+
+.jcn-admin-operation-nav :is(a, button):focus-visible {
+  outline: 2px solid var(--jcn-admin-gold);
+
+  outline-offset: 2px;
+}
+
+
+/* ======================================================
+   09. ADMIN LIGHT MODE COMPATIBILITY
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"] {
+
+  --background: var(--jcn-admin-bg);
+
+  --bg: var(--jcn-admin-bg);
+
+  --sidebar: var(--jcn-admin-card);
+
+  --sidebar-bg: var(--jcn-admin-card);
+
+  --panel: var(--jcn-admin-card);
+
+  --panel-light: var(--jcn-admin-surface-hover);
+
+  --dark: var(--jcn-admin-bg);
+
+  --dark-card: var(--jcn-admin-card);
+
+  --dark-light: var(--jcn-admin-surface-hover);
+
+  --black: var(--jcn-admin-bg);
+
+  --text: var(--jcn-admin-text);
+
+  --muted: var(--jcn-admin-muted);
+
+  --border: var(--jcn-admin-border);
+
+  --panel-border: var(--jcn-admin-border);
+
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+body {
+  background: var(--jcn-admin-bg);
+
+  color: var(--jcn-admin-text);
+}
+
+
+
+/* ======================================================
+   12. ADMIN LIGHT MODE - HEADER FIX
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.page-header {
+  background: var(--jcn-admin-card) !important;
+  border-color: var(--jcn-admin-border) !important;
+  color: var(--jcn-admin-text) !important;
+  box-shadow: var(--jcn-admin-shadow);
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.page-header :is(h1, h2) {
+  color: var(--jcn-admin-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.page-header-info > p:last-child {
+  color: var(--jcn-admin-muted) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.page-header .page-label {
+  color: var(--jcn-admin-gold-text) !important;
+}
+
+
+/* ======================================================
+   13. ADMIN ACCOUNT BADGE
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.inventory-role {
+  background: var(--jcn-admin-gold-soft) !important;
+  border-color: var(--jcn-admin-border-gold) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.inventory-role :is(i, #inventoryStaffName) {
+  color: var(--jcn-admin-gold-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.inventory-staff-details small {
+  color: var(--jcn-admin-muted) !important;
+}
+
+
+/* ======================================================
+   14. PRODUCT CARD LIGHT MODE
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-card {
+  background: #ffffff !important;
+  border: 1px solid var(--jcn-admin-border) !important;
+  color: var(--jcn-admin-text) !important;
+
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-card:hover {
+  background: #ffffff !important;
+  border-color: var(--jcn-admin-border-gold) !important;
+
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
+}
+
+
+/* ======================================================
+   15. PRODUCT IMAGE BACKGROUND
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-img {
+  background: #f3f4f6 !important;
+  border-bottom-color: var(--jcn-admin-border) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-img img {
+  object-fit: contain !important;
+}
+
+
+/* ======================================================
+   16. PRODUCT INFORMATION
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-info {
+  background: #ffffff !important;
+  color: var(--jcn-admin-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-info h5 {
+  color: var(--jcn-admin-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-info small {
+  color: var(--jcn-admin-gold-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-info > p {
+  color: var(--jcn-admin-text-secondary) !important;
+
+  scrollbar-color: #c4c8ce transparent;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-info .inventory-weight {
+  color: var(--jcn-admin-muted) !important;
+}
+
+
+/* ======================================================
+   17. PRODUCT STOCK STATUS
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-info .text-success {
+  color: #168258 !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.product-info .text-danger {
+  color: #c73636 !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.size-stock.stock-ok {
+  background: #e8f7ef !important;
+  border-color: #b6dfc7 !important;
+  color: #167447 !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.size-stock.stock-low {
+  background: #fff4d6 !important;
+  border-color: #e6ca80 !important;
+  color: #88620c !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.size-stock.stock-empty {
+  background: #fdecec !important;
+  border-color: #efbaba !important;
+  color: #b42323 !important;
+}
+
+
+/* ======================================================
+   18. PRODUCT PRICING
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.new-price {
+  color: var(--jcn-admin-gold-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.old-price {
+  color: var(--jcn-admin-muted) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.sale-date {
+  background: #fff4d6 !important;
+  color: #88620c !important;
+}
+
+
+/* ======================================================
+   19. PRODUCT ACTION BUTTONS
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.btn-inventory-edit {
+  background: #fff8e5 !important;
+  border-color: #d6b557 !important;
+  color: #88620c !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+:is(.btn-inventory-adjust, .btn-sale-product) {
+  background: linear-gradient(
+    135deg,
+    #f4c542,
+    #d8a719
+  ) !important;
+
+  border-color: transparent !important;
+  color: #151515 !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.btn-delete-product {
+  background: #fdecec !important;
+  border-color: #efbaba !important;
+  color: #b42323 !important;
+}
+
+
+/* ======================================================
+   20. ADD PRODUCT MODAL LIGHT MODE
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+#addProductModal :is(
+  .modal-content,
+  .modal-header,
+  .modal-body,
+  .modal-footer
+) {
+  background: #ffffff !important;
+  color: var(--jcn-admin-text) !important;
+  border-color: var(--jcn-admin-border) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+#addProductModal :is(
+  .form-label,
+  .modal-title,
+  .option-header h6,
+  .size-option-label,
+  .size-qty-box label
+) {
+  color: var(--jcn-admin-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+#addProductModal :is(
+  .custom-input,
+  .custom-input-addon,
+  .sizeQtyInput
+) {
+  background: #ffffff !important;
+  color: var(--jcn-admin-text) !important;
+  border-color: var(--jcn-admin-border) !important;
+  color-scheme: light;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+#addProductModal select option {
+  background: #ffffff !important;
+  color: var(--jcn-admin-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+#addProductModal :is(
+  .product-option-section,
+  .size-qty-box,
+  .image-upload-box,
+  .upload-preview
+) {
+  background: #f6f7f9 !important;
+  border-color: var(--jcn-admin-border) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+#addProductModal .size-qty-box.selected {
+  background: #fff4d6 !important;
+  border-color: var(--jcn-admin-border-gold) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+#addProductModal .upload-placeholder :is(strong, span, small) {
+  color: var(--jcn-admin-text-secondary) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+#addProductModal .btn-close {
+  filter: none !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+#addProductModal .modal-body::-webkit-scrollbar-track {
+  background: #f3f4f6;
+}
+
+
+/* ======================================================
+   21. EDIT PRODUCT MODAL LIGHT MODE
+====================================================== */
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.swal2-popup.jcn-edit-product-popup {
+  background: #ffffff !important;
+  color: var(--jcn-admin-text) !important;
+  border-color: var(--jcn-admin-border) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.jcn-edit-product-popup label {
+  color: var(--jcn-admin-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.jcn-edit-product-popup :is(
+  .form-control,
+  .form-select,
+  .custom-input
+) {
+  background: #ffffff !important;
+  color: var(--jcn-admin-text) !important;
+  border-color: var(--jcn-admin-border) !important;
+
+  color-scheme: light;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.jcn-edit-product-popup :is(
+  .inventory-edit-colors,
+  .inventory-edit-colors label
+) {
+  background: #f6f7f9 !important;
+  border-color: var(--jcn-admin-border) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.jcn-edit-product-popup
+.inventory-edit-colors label:has(input:checked) {
+  background: #fff4d6 !important;
+  border-color: var(--jcn-admin-border-gold) !important;
+  color: var(--jcn-admin-gold-text) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.jcn-edit-product-popup .edit-note {
+  background: #fff8e5 !important;
+  color: var(--jcn-admin-text-secondary) !important;
+}
+
+html[data-jcn-admin-operations][data-account-theme="light"]
+.jcn-edit-product-popup .swal2-actions {
+  border-top-color: var(--jcn-admin-border) !important;
+}
+
+
+
+
+/* ======================================================
+   10. SIDEBAR SCROLLING
+====================================================== */
+
+html[data-jcn-admin-operations] .sidebar {
+  overflow-y: auto;
+}
+
+html[data-jcn-admin-operations]
+.jcn-admin-operation-nav .nav-button {
+  justify-content: flex-start;
+}
+
+
+/* ======================================================
+   11. RESPONSIVE MOBILE NAVIGATION
+====================================================== */
+
+@media (max-width: 768px) {
+
+  .jcn-admin-operation-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .jcn-admin-operation-nav .jcn-admin-nav-heading {
+    grid-column: 1 / -1;
+  }
+
+}

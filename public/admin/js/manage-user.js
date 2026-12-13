@@ -17,7 +17,7 @@
 const API_URL =
   ["localhost", "127.0.0.1"].includes(location.hostname) &&
   location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
 const USERS_API = `${API_URL}/api/admin/users`;
@@ -139,13 +139,55 @@ function checkAdminSession() {
      04. CUSTOMER STATUS
   ========================================================== */
 
-  function statusOf(user) {
+  
+function statusOf(user) {
 
-    return String(
-      user.status || "unknown"
-    ).trim().toLowerCase();
+  return String(
+    user.status || "unknown"
+  ).trim().toLowerCase();
+
+}
+
+
+/* ==========================================================
+   CUSTOMER ONLINE / OFFLINE STATUS
+========================================================== */
+
+const CUSTOMER_ONLINE_TIMEOUT = 2 * 60 * 1000;
+
+function presenceStatusOf(user) {
+
+  const accountStatus = statusOf(user);
+
+  // Preserve actual account restrictions.
+
+  if (accountStatus !== "active") {
+
+    return accountStatus;
 
   }
+
+  const lastSeen = Date.parse(
+    user.last_seen_at || ""
+  );
+
+  if (!Number.isFinite(lastSeen)) {
+
+    return "inactive";
+
+  }
+
+  const elapsed = Date.now() - lastSeen;
+
+  return elapsed >= 0 &&
+    elapsed <= CUSTOMER_ONLINE_TIMEOUT
+
+    ? "active"
+
+    : "inactive";
+
+}
+
 
 
   /* ==========================================================
@@ -672,7 +714,7 @@ async function loadCustomerProfilePictures() {
 
         (
           filter === "all" ||
-          statusOf(user) === filter
+presenceStatusOf(user) === filter
         )
 
       );
@@ -694,7 +736,7 @@ async function loadCustomerProfilePictures() {
 
       const name = nameOf(user);
 
-      const status = statusOf(user);
+      const status = presenceStatusOf(user);
 
 
       /* VALID CUSTOMER STATUS */
@@ -723,7 +765,7 @@ async function loadCustomerProfilePictures() {
       /* CUSTOMER ACTION */
 
       const isRestricted =
-        status === "restricted";
+  statusOf(user) === "restricted";
 
       const action = isRestricted
 
@@ -2067,6 +2109,105 @@ async function loadCustomerProfilePictures() {
     /* LOAD CUSTOMER ACCOUNTS */
 
 loadUsers();
+
+
+/* ==========================================================
+   AUTOMATIC CUSTOMER PRESENCE REFRESH
+========================================================== */
+
+let presenceRefreshing = false;
+
+async function refreshCustomerPresence() {
+
+  if (
+    presenceRefreshing ||
+    loading ||
+    saving ||
+    selected ||
+    document.visibilityState !== "visible"
+  ) {
+
+    return;
+
+  }
+
+  const token = localStorage.getItem("adminToken");
+
+  if (!token) return;
+
+  const previousUsers = users;
+
+  presenceRefreshing = true;
+
+  try {
+
+    const data = await request();
+
+    if (!Array.isArray(data.users)) return;
+
+    // Prevent stale requests from replacing newer data.
+
+    if (
+      localStorage.getItem("adminToken") !== token ||
+      loading ||
+      saving ||
+      selected ||
+      users !== previousUsers
+    ) {
+
+      return;
+
+    }
+
+    users = data.users;
+
+    renderUsers();
+
+  } catch (error) {
+
+    console.warn(
+      "[JCN Customer Presence]",
+      error.message
+    );
+
+  } finally {
+
+    presenceRefreshing = false;
+
+  }
+
+}
+
+
+/* REFRESH EVERY 30 SECONDS */
+
+window.setInterval(
+
+  refreshCustomerPresence,
+
+  30000
+
+);
+
+
+/* REFRESH WHEN ADMIN RETURNS TO THE PAGE */
+
+document.addEventListener(
+
+  "visibilitychange",
+
+  () => {
+
+    if (document.visibilityState === "visible") {
+
+      refreshCustomerPresence();
+
+    }
+
+  }
+
+);
+
 
 
 /* ==========================================================

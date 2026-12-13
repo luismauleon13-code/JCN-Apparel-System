@@ -32,7 +32,7 @@
     location.port === "5500";
 
   const API_BASE = isLocalServer
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
   const SETTINGS_API =

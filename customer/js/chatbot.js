@@ -6,7 +6,7 @@
 const JCN_CHAT_API =
   ["localhost","127.0.0.1"].includes(location.hostname) &&
   location.port==="5500"
-    ? "http://127.0.0.1:5000/api/chatbot"
+    ? "/api/chatbot"
     : "/api/chatbot";
 const JCN_CHAT_STORAGE_PREFIX = "jcnChatHistory_customer_";
 const JCN_CHAT_HISTORY_LIMIT = 20;

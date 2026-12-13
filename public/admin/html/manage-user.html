@@ -89,9 +89,12 @@
 
         </h2>
 
+       
         <nav class="dashboard-menu" aria-label="Admin menu">
 
-          <!-- OVERVIEW -->
+          <!-- =========================================
+              ADMINISTRATION
+          ========================================== -->
 
           <a href="admin-dashboard.html">
 
@@ -134,7 +137,87 @@
 
           </a>
 
-          <!-- ANNOUNCEMENTS -->
+          <!-- =========================================
+              CASHIER OPERATIONS
+          ========================================== -->
+
+          <a href="admin-operations-cashier.html">
+
+            <i
+              class="fa-solid fa-wallet"
+              aria-hidden="true"
+            ></i>
+
+            Orders &amp; Payments
+
+          </a>
+
+          <a href="admin-operations-cashier.html?view=records">
+
+            <i
+              class="fa-solid fa-receipt"
+              aria-hidden="true"
+            ></i>
+
+            Payment Records
+
+          </a>
+
+          <!-- =========================================
+              INVENTORY OPERATIONS
+          ========================================== -->
+
+          <a href="admin-operations-products.html">
+
+            <i
+              class="fa-solid fa-shirt"
+              aria-hidden="true"
+            ></i>
+
+            Manage Products
+
+          </a>
+
+          <a href="admin-operations-preparation.html">
+
+            <i
+              class="fa-solid fa-box-open"
+              aria-hidden="true"
+            ></i>
+
+            Order Preparation
+
+          </a>
+
+          <a href="admin-operations-stock.html">
+
+            <i
+              class="fa-solid fa-boxes-stacked"
+              aria-hidden="true"
+            ></i>
+
+            Stock History
+
+          </a>
+
+          <!-- =========================================
+              GRAPHIC DESIGNER OPERATIONS
+          ========================================== -->
+
+          <a href="admin-operations-design.html">
+
+            <i
+              class="fa-solid fa-palette"
+              aria-hidden="true"
+            ></i>
+
+            Design Requests
+
+          </a>
+
+          <!-- =========================================
+              GENERAL MANAGEMENT
+          ========================================== -->
 
           <a href="announcement.html">
 
@@ -147,8 +230,6 @@
 
           </a>
 
-          <!-- REPORTS -->
-
           <a href="reports.html">
 
             <i
@@ -160,10 +241,16 @@
 
           </a>
 
-          <!-- SETTINGS -->
+          <a href="admin-dashboard.html?view=reviews">
 
-          <a href="admin-dashboard.html?view=reviews"><i class="fa-solid fa-star me-2" aria-hidden="true"></i> Product Reviews</a>
-          <a href="admin-dashboard.html?view=stock-history"><i class="fa-solid fa-boxes-stacked me-2" aria-hidden="true"></i> Stock History</a>
+            <i
+              class="fa-solid fa-star"
+              aria-hidden="true"
+            ></i>
+
+            Product Reviews
+
+          </a>
 
           <a href="settings.html">
 
@@ -176,7 +263,9 @@
 
           </a>
 
-          <!-- LOGOUT -->
+          <!-- =========================================
+              ADMIN LOGOUT
+          ========================================== -->
 
           <button
             id="adminLogoutBtn"
@@ -194,6 +283,7 @@
           </button>
 
         </nav>
+
 
       </aside>
 

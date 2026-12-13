@@ -47,8 +47,16 @@ function fail(message, status = 409) {
    Hosted checkout remains disabled.
 ========================================================= */
 
-function verifyEnvironment(supabase, env, customerId, localRequest = false) {
-  let configuredOrigin, clientOrigin;
+
+function verifyEnvironment(
+  supabase,
+  env,
+  customerId,
+  localRequest = false
+) {
+  let configuredOrigin;
+  let clientOrigin;
+
   try {
     configuredOrigin = new URL(env.SUPABASE_URL).origin;
     clientOrigin = new URL(supabase.supabaseUrl).origin;
@@ -56,6 +64,10 @@ function verifyEnvironment(supabase, env, customerId, localRequest = false) {
     fail("Checkout database configuration unavailable.", 503);
   }
 
+  const MAIN_ORIGIN =
+    "https://wxnhqntrydzzwzwrqghk.supabase.co";
+
+  // Verify feature and database configuration.
   if (
     env.NODE_ENV !== "development" ||
     env.VERCEL ||
@@ -63,29 +75,56 @@ function verifyEnvironment(supabase, env, customerId, localRequest = false) {
     env.VERCEL_TARGET_ENV ||
     env.JCN_STUDIO_V2_COD_ENABLED !== "true" ||
     env.JCN_STUDIO_V2_DB_CONFIG_ENABLED !== "true" ||
-    configuredOrigin !== clientOrigin
+    configuredOrigin !== clientOrigin ||
+    configuredOrigin !== MAIN_ORIGIN ||
+    env.JCN_STUDIO_V2_MAIN_SUPABASE_URL !== MAIN_ORIGIN
   ) {
-    fail("Customized COD checkout is not enabled in this environment.", 503);
+    fail(
+      "Customized COD checkout is not enabled in this environment.",
+      503
+    );
   }
 
-  if (configuredOrigin === STAGING_ORIGIN) return;
-
-  const MAIN_ORIGIN = "https://wxnhqntrydzzwzwrqghk.supabase.co";
-  const allowed = String(env.JCN_STUDIO_V2_COD_TEST_CUSTOMER_ID || "").trim();
+  // Controlled localhost environment.
   if (
-    configuredOrigin !== MAIN_ORIGIN ||
     env.JCN_STUDIO_V2_REVIEW_ENV !== "normal-local" ||
     env.JCN_STUDIO_V2_NORMAL_LOCAL_ENABLED !== "true" ||
-    env.JCN_STUDIO_V2_MAIN_SUPABASE_URL !== MAIN_ORIGIN ||
     env.JCN_STUDIO_V2_MAIN_LOCAL_COD_ENABLED !== "true" ||
     env.JCN_STAGING_LOCAL_ONLY === "true" ||
-    localRequest !== true ||
-    !UUID.test(allowed) ||
-    allowed !== customerId
+    localRequest !== true
   ) {
-    fail("Customized COD checkout is restricted to the authorized local test customer.", 503);
+    fail("Customized COD checkout is unavailable.", 503);
+  }
+
+  // Require a valid authenticated customer ID.
+  if (
+    typeof customerId !== "string" ||
+    !UUID.test(customerId)
+  ) {
+    fail("Invalid customer account.", 403);
+  }
+
+  // Allow all authenticated active customers when enabled.
+  const globalAccountsEnabled =
+    env.JCN_STUDIO_V2_COD_GLOBAL_ACCOUNTS_ENABLED === "true";
+
+  if (!globalAccountsEnabled) {
+    const allowedCustomer = String(
+      env.JCN_STUDIO_V2_COD_TEST_CUSTOMER_ID || ""
+    ).trim();
+
+    if (
+      !UUID.test(allowedCustomer) ||
+      allowedCustomer !== customerId
+    ) {
+      fail(
+        "Customized COD checkout is restricted to the authorized local test customer.",
+        503
+      );
+    }
   }
 }
+
 
 
 /* =========================================================
@@ -129,7 +168,10 @@ function verifyPayPalEnvironment(
             env.JCN_PAYPAL_CAPSTONE_TEST_MODE !== "false" ||
             localRequest !== true ||
             !UUID.test(String(customerId || "")) ||
-            env.JCN_STUDIO_V2_PAYPAL_TEST_CUSTOMER_ID !== customerId
+            (
+    env.JCN_STUDIO_V2_PAYPAL_GLOBAL_ACCOUNTS_ENABLED !== "true" &&
+    env.JCN_STUDIO_V2_PAYPAL_TEST_CUSTOMER_ID !== customerId
+)
         ) {
             fail(
                 "Customized PayPal checkout is not enabled in this environment.",

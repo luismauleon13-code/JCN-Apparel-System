@@ -7,7 +7,7 @@
   const API_URL =
     ["localhost", "127.0.0.1"].includes(location.hostname) &&
     location.port === "5500"
-      ? "http://localhost:5000"
+      ? (window.location.origin + "")
       : "";
 
   const ENDPOINT =

@@ -16,16 +16,10 @@
   const categories = ['All', ...garmentRegistry.categories];
   const shopProduct = new URLSearchParams(location.search).get('product');
 
-  // Live Server runs on 5500; Express serves /api on 5000 locally.
-  // Production continues to use same-origin /api routes.
-  const IS_LOCAL_LIVE_SERVER =
-    ['localhost', '127.0.0.1'].includes(location.hostname) &&
-    location.port === '5500';
+  // Unified same-origin API for localhost and Vercel.
+const API_BASE = "";
 
-  const API_BASE = IS_LOCAL_LIVE_SERVER
-    ? `http://${location.hostname}:5000`
-    : '';
-  const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
+const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
 
   // Catalog rows are supplied exclusively by the backend, not demo data.
   let products = [];

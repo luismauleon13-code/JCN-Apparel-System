@@ -75,6 +75,12 @@ function recordServer(overrides = {}, activeStatus = "active") {
   // =======================================================
 
   const imports = {
+    "./backend/services/jcn-report-money": require("../backend/services/jcn-report-money"),
+    "./backend/services/jcn-legacy-paypal-pause": require("../backend/services/jcn-legacy-paypal-pause"),
+    "./backend/services/jcn-studio-v2-environment": require("../backend/services/jcn-studio-v2-environment"),
+    "./backend/services/jcn-studio-v2-bulk-application": require("../backend/services/jcn-studio-v2-bulk-application"),
+    "./backend/services/jcn-studio-v2-bulk-routes": require("../backend/services/jcn-studio-v2-bulk-routes"),
+    "./backend/services/jcn-studio-v2-paypal-routes": require("../backend/services/jcn-studio-v2-paypal-routes"),
     "./backend/services/jcn-variant-inventory": require("../backend/services/jcn-variant-inventory"),
     "./backend/routes/jcn-variant-allocation": require("../backend/routes/jcn-variant-allocation"),
     "./backend/routes/jcn-variant-inventory": require("../backend/routes/jcn-variant-inventory"),
@@ -131,6 +137,11 @@ function recordServer(overrides = {}, activeStatus = "active") {
     // =====================================================
 
     "./backend/config/supabaseClient": {
+      // Required by the real bulk route registration. Any RPC execution
+      // is forbidden in this registration/session-only test fixture.
+      rpc(name) {
+        throw new Error(`Unexpected RPC in isolated integration fixture: ${name}`);
+      },
       from(table) {
         assert.equal(
           table,
@@ -372,6 +383,16 @@ test(
       [
         "post",
         "/api/paypal/capture-order"
+      ],
+
+      [
+        "get",
+        "/api/customer/studio-v2/bulk-capabilities"
+      ],
+
+      [
+        "post",
+        "/api/customer/studio-v2/bulk-checkout/prepare"
       ]
     ];
 

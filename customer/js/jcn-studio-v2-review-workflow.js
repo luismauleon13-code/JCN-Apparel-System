@@ -40,7 +40,7 @@
     ["localhost", "127.0.0.1"].includes(
       location.hostname
     ) && location.port === "5500"
-      ? "http://localhost:5000"
+      ? (window.location.origin + "")
       : "";
 
   // Keep the existing quote anchor for compatibility.

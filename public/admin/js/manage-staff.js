@@ -11,7 +11,7 @@
 const API_BASE_URL =
   ["localhost", "127.0.0.1"].includes(location.hostname) &&
   location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
 const STAFF_API = `${API_BASE_URL}/api/admin/staff`;

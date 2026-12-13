@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -117,7 +117,7 @@ function fixture() {
                     args
                 });
 
-                assert.equal(name, "jcn_paypal_attempt");
+                assert.equal(name, "jcn_studio_v2_paypal_attempt_v1");
                 assert.equal(args.p_order_id, ORDER);
                 assert.equal(args.p_customer_id, CUSTOMER);
 

@@ -8,7 +8,7 @@
 const API_BASE_URL =
   ["localhost", "127.0.0.1"].includes(location.hostname) &&
   location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
 const PRODUCTS_API = `${API_BASE_URL}/api/admin/products`;
@@ -110,8 +110,16 @@ function getAuthHeaders() {
 }
 
 function clearStaffSession() {
+
+  if (window.JCNAdminOperations) {
+
+    return window.JCNAdminOperations.logout();
+
+  }
+
   localStorage.removeItem("staffToken");
   localStorage.removeItem("staffUser");
+
 }
 
 function checkInventorySession() {
@@ -3146,7 +3154,11 @@ function setupInventoryLogout() {
 
   stopSaleExpiryWatcher();
 
-  if (window.JCNStaffPresence) {
+  if (window.JCNAdminOperations) {
+
+  window.JCNAdminOperations.logout();
+
+} else if (window.JCNStaffPresence) {
 
     await window.JCNStaffPresence.logout(
       STAFF_LOGIN_URL
@@ -3163,11 +3175,26 @@ function setupInventoryLogout() {
 });
 }
 
-
 // 24. PAGE INITIALIZATION
 // ======================================================
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+
+  /* ======================================================
+     ADMIN OPERATIONS SESSION VERIFICATION
+  ====================================================== */
+
+  if (
+    document.documentElement?.hasAttribute?.(
+      "data-jcn-admin-operations"
+    ) &&
+    !(await window.JCNAdminOperations?.ready)
+  ) {
+
+    return;
+
+  }
+
   console.log("JCN Inventory Product JS loaded.");
 
   if (!checkInventorySession()) return;
@@ -3192,16 +3219,21 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("addProductForm");
 
   if (addProductForm) {
+
     addProductForm.addEventListener(
       "submit",
       saveProduct
     );
+
   } else {
+
     console.error("addProductForm not found.");
+
   }
 
   // INITIAL DATA
 
   loadProducts();
   startSaleExpiryWatcher();
+
 });

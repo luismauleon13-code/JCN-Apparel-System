@@ -18,7 +18,7 @@
   const API_ROOT =
   ["localhost", "127.0.0.1"].includes(location.hostname) &&
   location.port === "5500"
-    ? "http://localhost:5000"
+    ? (window.location.origin + "")
     : "";
 
 const API_BASE = `${API_ROOT}/api/cashier`;
@@ -54,11 +54,19 @@ const PAGE_SIZE = 10;
   ===================================================== */
 
   function signOut() {
-    localStorage.removeItem("staffToken");
-    localStorage.removeItem("staffUser");
 
-    window.location.replace(STAFF_LOGIN);
+  if (window.JCNAdminOperations) {
+
+    return window.JCNAdminOperations.logout();
+
   }
+
+  localStorage.removeItem("staffToken");
+  localStorage.removeItem("staffUser");
+
+  window.location.replace(STAFF_LOGIN);
+
+}
 
   function readSession() {
 
@@ -151,6 +159,18 @@ const PAGE_SIZE = 10;
   /* =====================================================
      04. DATE AND TIME FORMAT
   ===================================================== */
+
+  function regularPaymentDetails(order) {
+    const summary = order?.regular_paypal;
+    if (!summary) return "";
+    if (summary.valid !== true) return detailField("PayPal verification", "Needs reconciliation");
+    return detailField("Original order value", money(summary.original_amount)) +
+      detailField("PayPal discount", money(summary.discount_amount)) +
+      detailField("Net payable", money(summary.payable_amount)) +
+      detailField("Verified amount paid", money(summary.paid_amount)) +
+      detailField("Remaining balance", money(summary.outstanding_balance)) +
+      detailField("PayPal verification", summary.verified === true ? "Verified" : "Not verified");
+  }
 
   function dateTime(value) {
 
@@ -478,7 +498,8 @@ const PAGE_SIZE = 10;
       state.rows.filter(
         (order) =>
           String(order.payment_status)
-            .toLowerCase() === "paid"
+            .toLowerCase() === "paid" &&
+          (!order.regular_paypal || order.regular_paypal.verified === true)
       ).length;
 
     const amounts = state.rows
@@ -599,6 +620,7 @@ const PAGE_SIZE = 10;
 
               <td>
                 ${money(row.total_amount)}
+                ${row.regular_paypal ? `<small>Net payable: ${money(row.regular_paypal.payable_amount)}</small><small>Verified paid: ${money(row.regular_paypal.paid_amount)}</small>` : ""}
 
                 <small>
                   ${row.is_capstone_test
@@ -854,6 +876,10 @@ const PAGE_SIZE = 10;
 
     }
 
+    if (order.regular_paypal && order.regular_paypal.verified !== true) {
+      return {allowed: false, reason: "Verified PayPal payment is required."};
+    }
+
     // Require permission from the backend
 
     if (order.actions?.can_print_waybill !== true) {
@@ -1088,7 +1114,7 @@ const PAGE_SIZE = 10;
           order.customer_phone
         )}
 
-        ${detailField(
+        ${order.regular_paypal ? regularPaymentDetails(order) : detailField(
           "Total amount",
           money(order.total_amount)
         )}
@@ -1140,10 +1166,10 @@ const PAGE_SIZE = 10;
             : "Not verified"
         )}
 
-        ${order.is_capstone_test ? detailField(
+        ${detailField(
           "Verified by",
-          order.verified_by || "Not yet verified"
-        ) : ""}
+          order.cashier_verified_name || order.verified_by || "Not yet verified"
+        )}
 
 ${detailField(
           "Order release",
@@ -3171,13 +3197,17 @@ ${detailField(
 
     cashierLogoutModal.hidden = true;
 
-    if (window.JCNStaffPresence) {
+    if (window.JCNAdminOperations) {
 
-      await window.JCNStaffPresence.logout(
-        STAFF_LOGIN
-      );
+  window.JCNAdminOperations.logout();
 
-    } else {
+} else if (window.JCNStaffPresence) {
+
+  await window.JCNStaffPresence.logout(
+    STAFF_LOGIN
+  );
+
+} else {
 
       signOut();
 
@@ -3257,11 +3287,26 @@ ${detailField(
      26. INITIALIZE CASHIER DASHBOARD
   ===================================================== */
 
-  function init() {
+  async function init() {
 
-    const user = readSession();
+  /* =====================================================
+     ADMIN OPERATIONS SESSION VERIFICATION
+  ===================================================== */
 
-    if (!user) return;
+  if (
+    document.documentElement?.hasAttribute?.(
+      "data-jcn-admin-operations"
+    ) &&
+    !(await window.JCNAdminOperations?.ready)
+  ) {
+
+    return;
+
+  }
+
+  const user = readSession();
+
+  if (!user) return;
 
     $("staffName").textContent =
 
@@ -3272,11 +3317,28 @@ ${detailField(
       "Cashier";
 
     bindCashierConfirmation();
-    bindEvents();
+bindEvents();
 
-    updateActionButtons();
+updateActionButtons();
 
-    loadRows();
+/* =====================================================
+   ADMIN PAYMENT RECORDS NAVIGATION
+===================================================== */
+
+if (
+  window.JCNAdminOperations &&
+  new URLSearchParams(location.search).get("view") === "records"
+) {
+
+  document
+    .querySelector('[data-view="records"]')
+    .click();
+
+} else {
+
+  loadRows();
+
+}
 
   }
 

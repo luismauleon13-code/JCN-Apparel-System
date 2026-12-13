@@ -152,7 +152,7 @@
       const review = contract.prepare(saved);
       const payload = makePayload(review, window.JCNStudioDTF);
       const localAPI = ['localhost', '127.0.0.1'].includes(location.hostname) &&
-        location.port === '5500' ? 'http://127.0.0.1:5000' : '';
+        location.port === '5500' ? (window.location.origin + "") : '';
       const response = await fetch(`${localAPI}/api/customer/studio-v2/quote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const root = ["localhost","127.0.0.1"].includes(location.hostname) && location.port === "5500"
-    ? "http://localhost:5000" : "";
+    ? (window.location.origin + "") : "";
   const labels = {
     pocket_3x3: "Pocket — 3 × 3 in", pocket_3_5x3_5: "Pocket — 3.5 × 3.5 in",
     across_chest_4x12: "Across chest — 4 × 12 in", smaller_than_a4_8_2x6: "Smaller than A4 — 8.2 × 6 in",

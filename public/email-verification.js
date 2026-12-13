@@ -12,14 +12,7 @@
      LOCAL TESTING AND LIVE DOMAIN
   ===================================================== */
 
-  const isLocal = ["localhost", "127.0.0.1"]
-    .includes(window.location.hostname);
-
-  const API_URL =
-    isLocal && window.location.port === "5500"
-      ? "http://localhost:5000/api/auth"
-      : "/api/auth";
-
+  const API_URL = "/api/auth";
 
   /* =====================================================
      STORAGE KEYS

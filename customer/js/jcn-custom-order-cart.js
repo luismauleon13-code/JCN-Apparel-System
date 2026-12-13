@@ -3,7 +3,7 @@
   if (window.__jcnCustomCartInitialized) return;
   window.__jcnCustomCartInitialized = true;
   const $ = id => document.getElementById(id);
-  const API = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '5500' ? 'http://127.0.0.1:5000' : ''; // Same-origin API on Vercel; Vercel must route /api to Express.
+  const API = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '5500' ? (window.location.origin + "") : ''; // Same-origin API on Vercel; Vercel must route /api to Express.
   const place = $('saveStatus')?.parentElement || $('downloadPrintSummary')?.parentElement;
   if (!place) return;
   const button = document.createElement('button');

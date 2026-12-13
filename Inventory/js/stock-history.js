@@ -22,7 +22,7 @@
   const API_ROOT =
     ["localhost", "127.0.0.1"].includes(location.hostname) &&
     location.port === "5500"
-      ? "http://localhost:5000"
+      ? (window.location.origin + "")
       : "";
 
   const API = `${API_ROOT}/api/inventory`;
@@ -102,11 +102,17 @@
 
   function clearStaffSession() {
 
-    localStorage.removeItem("staffToken");
+  if (window.JCNAdminOperations) {
 
-    localStorage.removeItem("staffUser");
+    return window.JCNAdminOperations.logout();
 
   }
+
+  localStorage.removeItem("staffToken");
+
+  localStorage.removeItem("staffUser");
+
+}
 
 
   function checkStaffSession() {
@@ -1259,7 +1265,11 @@
 
       /* UPDATE AUTOMATIC STAFF PRESENCE */
 
-      if (window.JCNStaffPresence) {
+        if (window.JCNAdminOperations) {
+
+          window.JCNAdminOperations.logout();
+
+        } else if (window.JCNStaffPresence) {
 
         await window.JCNStaffPresence.logout(
 
@@ -1280,77 +1290,94 @@
   }
 
 
-  /* =====================================================
-     16. ACTIVE NAVIGATION
-  ===================================================== */
+  
+/* =====================================================
+   16. ACTIVE NAVIGATION
+===================================================== */
 
-  function setupActiveNavigation() {
+function setupActiveNavigation() {
 
-    const currentPage =
+  if (window.JCNAdminOperations) return;
 
-      document.body.dataset.page ||
+  const currentPage =
 
-      "stock-history";
+    document.body.dataset.page ||
 
-    document.querySelectorAll("nav a").forEach(link => {
+    "stock-history";
 
-      link.classList.toggle(
+  document.querySelectorAll("nav a").forEach(link => {
 
-        "active",
+    link.classList.toggle(
 
-        link.getAttribute("href") === `${currentPage}.html`
+      "active",
 
-      );
-
-    });
-
-  }
-
-
-  /* =====================================================
-     17. PAGE INITIALIZATION
-  ===================================================== */
-
-  let initialized = false;
-
-  function initializeStockHistory() {
-
-    if (initialized) return;
-
-    const staff = checkStaffSession();
-
-    if (!staff || !$("main")) return;
-
-    initialized = true;
-
-
-    /* DISPLAY STAFF INFORMATION */
-
-    displayStaffName(staff);
-
-
-    /* INITIALIZE NAVIGATION */
-
-    setupActiveNavigation();
-
-
-    /* INITIALIZE LOGOUT */
-
-    setupInventoryLogout();
-
-
-    /* LOAD STOCK HISTORY */
-
-    loadStockHistory();
-
-
-    console.log(
-
-      "[JCN Inventory] Stock History initialized."
+      link.getAttribute("href") === `${currentPage}.html`
 
     );
 
+  });
+
+}
+
+
+/* =====================================================
+   17. PAGE INITIALIZATION
+===================================================== */
+
+let initialized = false;
+
+async function initializeStockHistory() {
+
+  /* ADMIN OPERATIONS SESSION VERIFICATION */
+
+  if (
+    document.documentElement?.hasAttribute?.(
+      "data-jcn-admin-operations"
+    ) &&
+    !(await window.JCNAdminOperations?.ready)
+  ) {
+
+    return;
+
   }
+
+  if (initialized) return;
+
+  const staff = checkStaffSession();
+
+  if (!staff || !$("main")) return;
+
+  initialized = true;
+
+
+  /* DISPLAY STAFF INFORMATION */
+
+  displayStaffName(staff);
+
+
+  /* INITIALIZE NAVIGATION */
+
+  setupActiveNavigation();
+
+
+  /* INITIALIZE LOGOUT */
+
+  setupInventoryLogout();
+
+
+  /* LOAD STOCK HISTORY */
+
+  loadStockHistory();
+
+
+  console.log(
+
+    "[JCN Inventory] Stock History initialized."
+
+  );
+
+}
+
 
 
   /* =====================================================

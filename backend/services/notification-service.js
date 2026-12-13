@@ -1,4 +1,5 @@
 const { deliveryAllowed } = require("./email-policy");
+const { regularPayPalSummary, releaseBalanceSatisfied } = require("./unified-order-policy");
 
 /* ==========================================================
    JCN APPAREL PRINTING SERVICES
@@ -803,6 +804,87 @@ module.exports = function createNotificationService({
       customerId,
 
       staffId: null
+    });
+  }
+
+
+  // Dedicated receipt for the new regular PayPal policy only.
+  // A stable event key and the existing unique queue key prevent duplicate rows.
+  async function notifyRegularPayPalReceipt(orderId) {
+    if (!isUUID(orderId)) throw new Error("Invalid receipt order ID.");
+
+    const { data: order, error } = await supabase
+      .from("orders")
+      .select("*")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (error) throw error;
+
+    const summary = regularPayPalSummary(order);
+    if (!order || !isUUID(order.user_id) ||
+        summary?.verified !== true || !releaseBalanceSatisfied(order) ||
+        !Number.isFinite(Date.parse(order.paypal_started_at)) ||
+        !Number.isFinite(Date.parse(order.cashier_verified_at))) {
+      throw new Error("Verified regular PayPal payment and cashier verification required.");
+    }
+
+    let cashierName = normalizeText(order.cashier_verified_by);
+    if (isUUID(cashierName)) {
+      const cashier = await getStaff(cashierName);
+      cashierName = normalizeText(cashier?.full_name || cashier?.username);
+    }
+    if (!cashierName) throw new Error("Saved cashier identity is missing.");
+
+    const formatMoney = value => new Intl.NumberFormat("en-PH", {
+      style: "currency", currency: "PHP", minimumFractionDigits: 2
+    }).format(value);
+    const formatDate = value => new Intl.DateTimeFormat("en-PH", {
+      dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila"
+    }).format(new Date(value));
+    const orderNumber = normalizeText(order.order_number) || order.id;
+    const message = [
+      "Your PayPal payment and order have been verified. Our team will now prepare your order.",
+      "",
+      `Order number: ${orderNumber}`,
+      "Payment method: PayPal (PHP)",
+      `Original order value: ${formatMoney(summary.original_amount)}`,
+      `PayPal discount: -${formatMoney(summary.discount_amount)}`,
+      `Net payable: ${formatMoney(summary.payable_amount)}`,
+      `Actual amount paid: ${formatMoney(summary.paid_amount)}`,
+      `Remaining balance: ${formatMoney(summary.outstanding_balance)}`,
+      "Payment status: Paid",
+      `PayPal capture reference: ${order.paypal_capture_id}`,
+      `Payment verified: ${formatDate(order.paypal_verified_at)} (PHT)`,
+      `Order verified by: ${cashierName}`,
+      `Cashier verification: ${formatDate(order.cashier_verified_at)} (PHT)`,
+      "",
+      "This is a payment acknowledgment, not a tax invoice."
+    ].join("\n");
+
+    return notifyCustomer(order.user_id, {
+      category: "payment",
+      eventType: "regular_paypal_digital_receipt",
+      title: "Your JCN Payment Receipt",
+      message,
+      referenceId: order.id,
+      referenceType: "order",
+      // Stable across cashier retries; never use current time as the event version.
+      version: "regular-paypal-receipt-v1",
+      actionUrl: "/customer/html/customer-orders.html",
+      actionLabel: "View My Orders",
+      status: "success",
+      sendEmail: true,
+      emailSubject: `JCN Payment Receipt | ${orderNumber}`,
+      metadata: {
+        pricing_policy: summary.policy,
+        original_amount: summary.original_amount,
+        discount_amount: summary.discount_amount,
+        paid_amount: summary.paid_amount,
+        outstanding_balance: summary.outstanding_balance,
+        currency: "PHP",
+        paypal_capture_id: order.paypal_capture_id,
+        cashier_verified_at: order.cashier_verified_at
+      }
     });
   }
 
@@ -1723,6 +1805,8 @@ module.exports = function createNotificationService({
     createNotification,
 
     notifyCustomer,
+
+    notifyRegularPayPalReceipt,
 
     notifyStaff,
 

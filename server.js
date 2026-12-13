@@ -29,8 +29,10 @@ const {
 const supabase = require("./backend/config/supabaseClient");
 
 
-const { isCustomized, verifiedPayableTotal, releaseBalanceSatisfied, staffPaymentEligible, assertRegularPayPalOrder } =
+const { isCustomized, verifiedPayableTotal, releaseBalanceSatisfied, staffPaymentEligible, assertRegularPayPalOrder, regularPayPalSummary } =
   require("./backend/services/unified-order-policy");
+
+const { reportMoney, summarizeReport, readReportOrders } = require("./backend/services/jcn-report-money");
 
 const app = express();
 
@@ -74,6 +76,12 @@ app.use(express.json({
    This is a temporary isolation layer while testing
    against the MAIN Supabase database.
 ========================================================= */
+
+/* Legacy PayPal reconciliation safety guard */
+app.use(
+    require("./backend/services/jcn-legacy-paypal-pause")
+        .legacyPayPalPause
+);
 
 function jcnMainLocalSafetyGuard(req, res, next) {
   if (
@@ -348,6 +356,9 @@ async function verifyCustomerToken(req, res, next) {
     return res.status(503).json({ success: false, message: "Unable to verify customer account." });
   }
 }
+
+
+
 
 /* =========================================================
    JCN UNIFIED MANAGEMENT LOGIN
@@ -3209,24 +3220,16 @@ app.get("/api/admin/overview", async (req, res) => {
 
     if (completedError) throw completedError;
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const {
-      data: salesData,
-      error: salesError
-    } = await supabase
-      .from("orders")
-      .select("total_amount, created_at")
-      .eq("status", "Completed")
-      .gte("created_at", today.toISOString());
-
-    if (salesError) throw salesError;
-
-    const todayRevenue = (salesData || []).reduce(
-      (sum, order) => sum + Number(order.total_amount || 0),
-      0
-    );
+    const dateParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit"
+    }).formatToParts(new Date());
+    const part = type => dateParts.find(p => p.type === type).value;
+    const todayStart = Date.parse(`${part("year")}-${part("month")}-${part("day")}T00:00:00+08:00`);
+    const salesData = await readReportOrders(supabase, q => q
+      .gte("created_at", new Date(todayStart).toISOString())
+      .lt("created_at", new Date(todayStart + 86400000).toISOString()));
+    const todayReport = summarizeReport(salesData);
+    const todayRevenue = todayReport.collected_minor / 100;
 
     const {
       data: recentOrders,
@@ -3300,6 +3303,8 @@ app.get("/api/admin/overview", async (req, res) => {
       pendingOrders: pendingOrders || 0,
       completedOrders: completedOrders || 0,
       revenue: todayRevenue,
+      revenue_basis: "Known collections for orders created today (PHT); includes recorded COD, excludes unresolved payments",
+      revenue_review_count: todayReport.review_count,
       recentOrders: normalizedOrders,
       recentAnnouncements: normalizedAnnouncements,
       recentActivity,
@@ -4433,17 +4438,7 @@ app.get(
         .from("orders")
 
         .select(
-          `
-            id,
-            order_number,
-            customer_name,
-            customer_email,
-            total_amount,
-            payment_method,
-            payment_status,
-            status,
-            created_at
-          `,
+          "*",
           {
             count: "exact"
           }
@@ -4649,8 +4644,9 @@ app.get(
             order.created_at,
 
           // OUTSTANDING PAYMENT
+          regular_paypal: regularPayPalSummary(order),
           amount_due:
-            amountDue
+            regularPayPalSummary(order) ? regularPayPalSummary(order).outstanding_balance : amountDue
 
         };
 
@@ -4748,7 +4744,23 @@ app.get(
         .select("*");
 
       if (!paymentTableError) {
-        let payments = (paymentRows || []).map((row) => {
+        // The verified order is authoritative for the new discounted policy.
+        // Fetch all policy rows in pages before merging and paginating records.
+        const policyOrders = [];
+        for (let offset = 0; ; offset += 500) {
+          const {data: batch, error: policyError} = await supabase.from("orders")
+            .select("*").not("paypal_pricing_policy", "is", null)
+            .order("id", {ascending: true}).range(offset, offset + 499);
+          if (policyError) throw policyError;
+          policyOrders.push(...(batch || []));
+          if (!batch || batch.length < 500) break;
+        }
+        const policyIds = new Set(policyOrders.map(order => String(order.id)));
+        const policyNumbers = new Set(policyOrders.map(order => order.order_number).filter(Boolean));
+        let payments = (paymentRows || []).filter(row =>
+          !policyIds.has(String(row.order_id ?? row.order ?? "")) &&
+          !policyNumbers.has(row.order_number)
+        ).map((row) => {
           const orderId = row.order_id ?? row.order ?? null;
 
           return {
@@ -4788,6 +4800,20 @@ app.get(
           };
         });
 
+        for (const order of policyOrders) {
+          const summary = regularPayPalSummary(order);
+          if (!summary?.verified) continue;
+          payments.push({
+            id: order.id, order_id: order.id,
+            order_number: order.order_number || String(order.id),
+            customer_name: order.customer_name || "—",
+            customer_email: order.customer_email || null,
+            reference: order.paypal_capture_id,
+            payment_method: "PayPal", amount: summary.paid_amount,
+            status: "Paid", verified_by: order.cashier_verified_by || "PayPal",
+            created_at: order.paypal_verified_at, regular_paypal: summary
+          });
+        }
         if (search) {
           payments = payments.filter((payment) => {
             const haystack = [
@@ -4837,19 +4863,7 @@ app.get(
       let query = supabase
         .from("orders")
         .select(
-          `
-            id,
-            customer_name,
-            customer_email,
-            total_amount,
-            payment_method,
-            payment_status,
-            created_at,
-            cashier_verified_at,
-            cashier_verified_by,
-            paypal_order_id,
-            paypal_capture_id
-          `,
+          "*",
           { count: "exact" }
         )
         .eq("payment_status", "Paid");
@@ -4907,13 +4921,14 @@ app.get(
         return {
           id: order.id,
           order_id: order.id,
-          order_number: orderId,
+          order_number: order.order_number || orderId,
           customer_name: order.customer_name ?? "—",
           customer_email: order.customer_email ?? null,
           reference,
           payment_method: order.payment_method ?? "—",
-          amount: Number(order.total_amount || 0),
-          status: order.payment_status || "Paid",
+          amount: regularPayPalSummary(order) ? regularPayPalSummary(order).paid_amount : Number(order.total_amount || 0),
+          status: regularPayPalSummary(order) && !regularPayPalSummary(order).verified ? "Needs review" : (order.payment_status || "Paid"),
+          regular_paypal: regularPayPalSummary(order),
           verified_by:
             order.cashier_verified_by ||
             (method.toLowerCase() === "paypal" ? "PayPal" : "—"),
@@ -5070,7 +5085,8 @@ const canVerify =
     status !== "cancelled" &&
     verified &&
     hasItems &&
-    Boolean(shippingAddress);
+    Boolean(shippingAddress) &&
+    (!isPayPal || paymentEligible);
 
   let waybillReason;
 
@@ -5083,6 +5099,10 @@ const canVerify =
 
     waybillReason =
       "Verify the order before printing a waybill.";
+
+  } else if (isPayPal && !paymentEligible) {
+
+    waybillReason = "Verified PayPal payment is required before printing.";
 
   } else if (!shippingAddress) {
 
@@ -5224,7 +5244,8 @@ const canVerify =
 
     total_amount: row.total_amount,
 
-    amount_due: amountDue,
+    regular_paypal: regularPayPalSummary(row),
+    amount_due: regularPayPalSummary(row) ? regularPayPalSummary(row).outstanding_balance : amountDue,
 
     payment_method: row.payment_method,
 
@@ -5260,9 +5281,14 @@ const canVerify =
 
     // PAYMENT HISTORY
 
-    payments: [],
+    payments: regularPayPalSummary(row)?.verified ? [{
+      created_at: row.paypal_verified_at,
+      reference: row.paypal_capture_id,
+      amount: regularPayPalSummary(row).paid_amount,
+      status: "Paid"
+    }] : [],
 
-    payment_history_available: false,
+    payment_history_available: regularPayPalSummary(row)?.verified === true,
 
     // AVAILABLE CASHIER ACTIONS
 
@@ -5452,14 +5478,21 @@ function cashierActionHandler(action) {
         try {
           const { data: verifiedOrder, error: notificationOrderError } = await supabase
             .from("orders")
-            .select("id, user_id, cashier_verified_at")
+            .select("id, user_id, cashier_verified_at, paypal_pricing_policy, paypal_discount_minor, paypal_payable_minor")
             .eq("id", row.id)
             .maybeSingle();
 
           if (notificationOrderError) throw notificationOrderError;
 
           if (verifiedOrder?.user_id && verifiedOrder.cashier_verified_at) {
-            const notificationResult = await notificationService.notifyCustomer(
+            const hasRegularPricing = [
+              verifiedOrder.paypal_pricing_policy,
+              verifiedOrder.paypal_discount_minor,
+              verifiedOrder.paypal_payable_minor
+            ].some(value => value != null);
+            const notificationResult = hasRegularPricing
+              ? await notificationService.notifyRegularPayPalReceipt(verifiedOrder.id)
+              : await notificationService.notifyCustomer(
               verifiedOrder.user_id,
               {
                 category: "order",
@@ -5538,6 +5571,57 @@ app.post(
   cashierActionHandler("release")
 );
 
+/* =========================================================
+   CUSTOMER ONLINE PRESENCE
+========================================================= */
+
+app.post(
+  "/api/customer/presence/ping",
+  verifyCustomerToken,
+  async (req, res) => {
+
+    try {
+
+      const { data, error } = await supabase
+        .from("customer_users")
+        .update({
+          last_seen_at: new Date().toISOString()
+        })
+        .eq("id", req.customer.id)
+        .eq("status", "active")
+        .select("id")
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!data) {
+        return res.status(403).json({
+          success: false,
+          message: "Customer account is unavailable."
+        });
+      }
+
+      return res.json({
+        success: true
+      });
+
+    } catch (error) {
+
+      console.error(
+        "CUSTOMER PRESENCE PING ERROR:",
+        error.message
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to update customer presence."
+      });
+
+    }
+
+  }
+);
+
 
 
 // =========================================================
@@ -5549,7 +5633,7 @@ app.get("/api/admin/users", async (req, res) => {
     const { data, error } = await supabase
       .from("customer_users")
       .select(
-        "id, full_name, first_name, middle_name, last_name, phone, email, username, status, restriction_until, restriction_reason, created_at"
+        "id, full_name, first_name, middle_name, last_name, phone, email, username, status, restriction_until, restriction_reason, created_at, last_seen_at"
       )
       .order("created_at", { ascending: false });
 
@@ -5571,6 +5655,8 @@ app.get("/api/admin/users", async (req, res) => {
     });
   }
 });
+
+
 
 // =========================================================
 // ACCOUNT NOTIFICATION AND EMAIL HELPER
@@ -7220,19 +7306,7 @@ app.get(
 app.get("/api/admin/reports", verifyStaffToken, allowRoles("admin"), async (req, res) => {
   res.set("Cache-Control", "no-store");
   try {
-    const {
-      data: orders,
-      error: ordersError
-    } = await supabase
-      .from("orders")
-      .select("*");
-
-    if (ordersError) {
-      return res.status(400).json({
-        success: false,
-        message: ordersError.message
-      });
-    }
+    const orders = await readReportOrders(supabase);
 
     const {
       count: totalUsers,
@@ -7248,49 +7322,31 @@ app.get("/api/admin/reports", verifyStaffToken, allowRoles("admin"), async (req,
       });
     }
 
-    const allOrders = orders || [];
-
-    const activeOrders = allOrders.filter(
-      order => order.status !== "Cancelled"
-    );
-
-    const totalSales = activeOrders
-      .filter(order => order.status === "Completed")
-      .reduce(
-        (sum, order) => sum + Number(order.total_amount || 0),
-        0
-      );
-
+    const normalize = value => String(value ?? "").trim().toLowerCase();
+    const allOrders = orders.map(order => ({
+      id: order.id, order_number: order.order_number, created_at: order.created_at,
+      customer_name: order.customer_name, customer_email: order.customer_email,
+      customer_phone: order.customer_phone, total_amount: order.total_amount,
+      payment_method: order.payment_method, payment_status: order.payment_status,
+      status: order.status, tracking_number: order.tracking_number,
+      report_money: reportMoney(order)
+    }));
+    const countStatus = (...statuses) => allOrders.filter(order => statuses.includes(normalize(order.status))).length;
     const statusCounts = {
-      Pending: activeOrders.filter(
-        order => order.status === "Pending"
-      ).length,
-
-      Preparing: activeOrders.filter(
-        order => order.status === "Preparing"
-      ).length,
-
-      "To Deliver": activeOrders.filter(
-        order => order.status === "To Deliver"
-      ).length,
-
-      Completed: activeOrders.filter(
-        order => order.status === "Completed"
-      ).length,
-
-      Cancelled: allOrders.filter(
-        order => order.status === "Cancelled"
-      ).length
+      Pending: countStatus("pending", "pending payment"),
+      Preparing: countStatus("preparing", "processing"),
+      "To Deliver": countStatus("to deliver", "to ship", "to receive"),
+      Completed: countStatus("completed", "delivered"),
+      Cancelled: countStatus("cancelled", "canceled")
     };
-
+    const financial = summarizeReport(allOrders);
     res.json({
-      success: true,
-      totalSales,
-      totalOrders: activeOrders.length,
+      success: true, report_money_version: 1,
+      totalSales: financial.collected_minor / 100,
+      totalOrders: allOrders.length,
       totalUsers: totalUsers || 0,
       delivered: statusCounts.Completed,
-      statusCounts,
-      orders: activeOrders
+      statusCounts, financial, orders: allOrders
     });
   } catch (error) {
     res.status(500).json({
@@ -9340,7 +9396,7 @@ const paymentStatus = String(
 
 if (
   paymentMethod === "paypal" &&
-  paymentStatus !== "paid"
+  !staffPaymentEligible(order)
 ) {
   return res.status(400).json({
     success: false,
@@ -9359,6 +9415,14 @@ if (!["cod", "paypal"].includes(paymentMethod)) {
 
       if (["Cancelled", "Canceled", "Completed", "Delivered"].includes(order.status)) {
         return res.status(400).json({ success: false, message: "Cannot add tracking to a closed order." });
+      }
+
+      if (order.paypal_pricing_policy != null &&
+          (!order.cashier_verified_at || order.cashier_released_at)) {
+        return res.status(409).json({
+          success: false,
+          message: "A verified, unreleased order is required before tracking registration."
+        });
       }
 
       let registered;
@@ -9755,14 +9819,7 @@ function getJcnCapstonePayment() {
 }
 
 function jcnCapstoneLocalRequest(req) {
-
-    return [
-        "127.0.0.1",
-        "::1",
-        "::ffff:127.0.0.1"
-    ].includes(req.socket?.remoteAddress) &&
-        !req.headers["x-forwarded-for"] &&
-        !req.headers.forwarded;
+    return require("./backend/services/jcn-legacy-paypal-pause").capstonePayPalLocalRequest(req);
 }
 
 function jcnAtomicPayPal() {
@@ -9770,31 +9827,13 @@ function jcnAtomicPayPal() {
     env: process.env, supabase, getOrder: getPayPalSystemOrder
   });
 }
+const { assertRegularPayPalReady, regularPayPalOrigin } =
+  require("./backend/services/jcn-legacy-paypal-pause");
+
 function jcnPayPalPage(page) {
-  // Local-only redirects must never navigate to the deployed application.
-  const atomic = jcnAtomicPayPal();
-  return atomic ? `${atomic.base}/customer/html/customer-${page}.html` :
-    (page === "orders" ? PAYPAL_ORDERS_PAGE : PAYPAL_CHECKOUT_PAGE);
+  if (!["orders", "checkout"].includes(page)) throw new Error("Invalid payment page.");
+  return `${regularPayPalOrigin()}/customer/html/customer-${page}.html`;
 }
-const PAYPAL_BACKEND_URL = String(JCN_SITE_URL).replace(/\/$/, "");
-const PAYPAL_ALLOWED_ORIGINS = new Set([
-  new URL(PAYPAL_BACKEND_URL).origin
-]);
-
-// ALLOW LOCAL DEVELOPMENT ONLY
-
-if (
-  !process.env.VERCEL &&
-  process.env.NODE_ENV !== "production"
-) {
-  PAYPAL_ALLOWED_ORIGINS.add("http://localhost:5500");
-  PAYPAL_ALLOWED_ORIGINS.add("http://127.0.0.1:5500");
-  PAYPAL_ALLOWED_ORIGINS.add("http://localhost:5000");
-  PAYPAL_ALLOWED_ORIGINS.add("http://127.0.0.1:5000");
-}
-const PAYPAL_CUSTOMER_URL = String(process.env.JCN_CUSTOMER_URL || JCN_SITE_URL).replace(/\/$/, "");
-const PAYPAL_CHECKOUT_PAGE = `${PAYPAL_CUSTOMER_URL}/customer/html/customer-checkout.html`;
-const PAYPAL_ORDERS_PAGE = `${PAYPAL_CUSTOMER_URL}/customer/html/customer-orders.html`;
 
 function requirePayPalCustomer(req, res, next) {
   return verifyCustomerToken(req, res, () => {
@@ -9865,54 +9904,545 @@ function paypalAmount(order) {
   return verifiedPayableTotal(order);
 }
 
+
 function verifyPayPalDetails(details, order, paypalId) {
-  const unit = details.purchase_units?.[0];
-  if (details.id !== paypalId || details.intent !== "CAPTURE" ||
-      details.purchase_units?.length !== 1 || unit?.reference_id !== String(order.id) ||
-      unit?.amount?.currency_code !== "PHP") {
-    throw new Error("PayPal order reference or currency mismatch.");
-  }
-  return unit;
+
+    const {
+        verifyRegularPayPalPricing
+    } = require("./backend/services/jcn-regular-paypal-pricing");
+
+    // VERIFY STORED ORDER PRICING
+
+    const pricing = verifyRegularPayPalPricing(order);
+
+    const merchantId = String(
+        process.env.JCN_REGULAR_PAYPAL_MERCHANT_ID || ""
+    ).trim();
+
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(merchantId)) {
+
+        throw new Error(
+            "PayPal merchant configuration is missing."
+        );
+    }
+
+    const unit = details?.purchase_units?.[0];
+
+    // VERIFY PAYPAL ORDER IDENTITY
+
+    if (
+        details?.id !== paypalId ||
+        details.intent !== "CAPTURE" ||
+        details.purchase_units?.length !== 1 ||
+        unit?.reference_id !== String(order.id)
+    ) {
+
+        throw new Error(
+            "PayPal order reference mismatch."
+        );
+    }
+
+    // VERIFY MERCHANT ACCOUNT
+
+    if (unit?.payee?.merchant_id !== merchantId) {
+
+        throw new Error(
+            "PayPal merchant account mismatch."
+        );
+    }
+
+    // VERIFY ACTUAL PAYABLE AMOUNT
+
+    if (
+        unit?.amount?.currency_code !== "PHP" ||
+        unit?.amount?.value !== pricing.actual_amount
+    ) {
+
+        throw new Error(
+            "PayPal payment amount mismatch."
+        );
+    }
+
+    return unit;
 }
 
-async function createPayPalOrder(systemOrderId, customerId, redirectMode = false) {
-  const atomic = jcnAtomicPayPal();
-  if (atomic) return atomic.create(systemOrderId, customerId, redirectMode);
-  const order = await getPayPalSystemOrder(systemOrderId);
-  ensurePayPalOrderOwner(order, customerId);
+
+
+/* =========================================================
+   REGULAR PAYPAL ORDER CREATION
+========================================================= */
+
+async function createPayPalOrder(
+  systemOrderId,
+  customerId,
+  redirectMode = false
+) {
+
+  const {
+    verifyRegularPayPalPricing
+  } = require("./backend/services/jcn-regular-paypal-pricing");
+
+  const { createHash } = require("node:crypto");
+
+  /* =====================================================
+     01. PAYMENT CONFIGURATION
+  ===================================================== */
+
+  assertRegularPayPalReady();
+
+  if (!redirectMode) {
+    throw new Error(
+      "Use the regular PayPal redirect checkout."
+    );
+  }
+
+  const merchantId = String(
+    process.env.JCN_REGULAR_PAYPAL_MERCHANT_ID || ""
+  ).trim();
+
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(merchantId)) {
+    throw new Error(
+      "PayPal merchant configuration is missing."
+    );
+  }
+
+  /* =====================================================
+     02. GET SYSTEM ORDER
+  ===================================================== */
+
+  let order = await getPayPalSystemOrder(
+    systemOrderId
+  );
+
+  ensurePayPalOrderOwner(
+    order,
+    customerId
+  );
 
   assertRegularPayPalOrder(order);
-  if (order.payment_method !== "PayPal" || !PAYPAL_UNPAID_STATUSES.includes(order.payment_status) || !PAYPAL_PAYABLE_STATUSES.includes(order.status)) {
-    console.warn("PAYPAL ORDER NOT PAYABLE", { orderId: order.id, status: order.status, paymentStatus: order.payment_status, paymentMethod: order.payment_method });
-    throw new Error("This order cannot be paid. Check its order and payment status.");
+
+  /* =====================================================
+     03. VERIFY ORDER PRICING
+  ===================================================== */
+
+  const pricing = verifyRegularPayPalPricing(order);
+
+  const amount = pricing.actual_amount;
+
+  if (
+    order.payment_method !== "PayPal" ||
+
+    !PAYPAL_UNPAID_STATUSES.includes(
+      order.payment_status
+    ) ||
+
+    !PAYPAL_PAYABLE_STATUSES.includes(
+      order.status
+    ) ||
+
+    order.paypal_capture_id ||
+
+    !order.stock_reserved_at
+  ) {
+    throw new Error(
+      "This order cannot be paid. Check its order status."
+    );
   }
-  const amount = paypalAmount(order);
-  if (order.paypal_order_id || order.paypal_capture_id) {
-    throw new Error("Existing payment attempt. Check or reconcile it before paying again.");
+
+  /* =====================================================
+     04. VALIDATE RETURN AND CANCEL URL
+  ===================================================== */
+
+  const backendUrl = new URL(assertRegularPayPalReady());
+
+  const localBackend =
+    !process.env.VERCEL &&
+    process.env.NODE_ENV === "development" &&
+    backendUrl.protocol === "http:" &&
+    ["localhost", "127.0.0.1"].includes(
+      backendUrl.hostname
+    ) &&
+    backendUrl.port === "5000";
+
+  if (
+    (
+      backendUrl.protocol !== "https:" &&
+      !localBackend
+    ) ||
+    backendUrl.username ||
+    backendUrl.password
+  ) {
+    throw new Error(
+      "Invalid PayPal return configuration."
+    );
   }
+
+  const returnUrl = new URL(
+    "/api/paypal/success",
+    backendUrl.origin
+  );
+
+  returnUrl.searchParams.set(
+    "system_order_id",
+    String(order.id)
+  );
+
+  const cancelUrl = new URL(
+    "/api/paypal/cancel",
+    backendUrl.origin
+  );
+
+  cancelUrl.searchParams.set(
+    "system_order_id",
+    String(order.id)
+  );
+
+  /* =====================================================
+     05. PREPARE PAYMENT ATTEMPT
+  ===================================================== */
+
+  const {
+    data: prepared,
+    error: prepareError
+  } = await supabase.rpc(
+    "jcn_regular_paypal_attempt_v1",
+    {
+      p_order_id: order.id,
+
+      p_customer_id: customerId,
+
+      p_environment: "live",
+
+      p_action: "prepare",
+
+      p_paypal_id: null
+    }
+  );
+
+  if (prepareError) {
+    throw prepareError;
+  }
+
+  if (
+    !prepared?.id ||
+
+    String(prepared.id) !== String(order.id) ||
+
+    String(prepared.user_id) !== String(customerId) ||
+
+    prepared.paypal_environment !== "live" ||
+
+    Number(prepared.paypal_amount_minor) !==
+      pricing.paypal_payable_minor
+  ) {
+    throw new Error(
+      "Payment preparation could not be verified."
+    );
+  }
+
+  verifyRegularPayPalPricing(prepared);
+
+  order = prepared;
+
+  /* =====================================================
+     06. EXISTING PAYPAL PAYMENT
+  ===================================================== */
+
+  if (order.paypal_order_id) {
+
+    const details = await paypalLiveRequest(
+      `/v2/checkout/orders/${encodeURIComponent(
+        order.paypal_order_id
+      )}`
+    );
+
+    verifyPayPalDetails(
+      details,
+      order,
+      order.paypal_order_id
+    );
+
+    if (
+      !["CREATED", "PAYER_ACTION_REQUIRED"].includes(
+        details.status
+      )
+    ) {
+      throw new Error(
+        "Existing payment requires verification. " +
+        "Check My Orders before paying again."
+      );
+    }
+
+    const existingLink = details.links?.find(
+      link => ["approve", "payer-action"].includes(
+        link.rel
+      )
+    );
+
+    if (!existingLink?.href) {
+      throw new Error(
+        "Existing PayPal approval URL unavailable."
+      );
+    }
+
+    const existingUrl = new URL(
+      safePayPalApproval(existingLink.href)
+    );
+
+    if (
+      existingUrl.searchParams.get("token") !==
+      order.paypal_order_id
+    ) {
+      throw new Error(
+        "PayPal approval reference mismatch."
+      );
+    }
+
+    return {
+      ...details,
+
+      success: true,
+
+      actual_amount: amount,
+
+      original_amount:
+        pricing.original_total_minor / 100,
+
+      discount_amount:
+        pricing.paypal_discount_minor / 100
+    };
+  }
+
+  /* =====================================================
+     07. VALIDATE PAYMENT ATTEMPT AGE
+  ===================================================== */
+
+  const startedAt = Date.parse(
+    order.paypal_started_at
+  );
+
+  const attemptAge = Date.now() - startedAt;
+
+  if (
+    !Number.isFinite(startedAt) ||
+    attemptAge < -60000 ||
+    attemptAge >= 30 * 60 * 1000
+  ) {
+    throw new Error(
+      "Payment attempt requires reconciliation. " +
+      "Do not pay again."
+    );
+  }
+
+  /* =====================================================
+     08. PAYPAL PAYMENT PAYLOAD
+  ===================================================== */
+
   const payload = {
+
     intent: "CAPTURE",
-    purchase_units: [{ reference_id: String(order.id), description: "JCN Apparel Order", amount: { currency_code: "PHP", value: amount } }]
+
+    purchase_units: [
+      {
+        reference_id: String(order.id),
+
+        description: "JCN Apparel Regular Order",
+
+        amount: {
+          currency_code: "PHP",
+
+          value: amount
+        }
+      }
+    ],
+
+    payment_source: {
+      paypal: {
+        experience_context: {
+
+          brand_name: "JCN Apparel",
+
+          user_action: "PAY_NOW",
+
+          shipping_preference: "NO_SHIPPING",
+
+          return_url: returnUrl.href,
+
+          cancel_url: cancelUrl.href
+        }
+      }
+    }
   };
-  if (redirectMode) {
-    payload.payment_source = { paypal: { experience_context: {
-      brand_name: "JCN Apparel", user_action: "PAY_NOW", shipping_preference: "NO_SHIPPING",
-      return_url: `${PAYPAL_BACKEND_URL}/api/paypal/success?system_order_id=${encodeURIComponent(order.id)}`,
-      cancel_url: `${PAYPAL_BACKEND_URL}/api/paypal/cancel?system_order_id=${encodeURIComponent(order.id)}`
-    } } };
+
+  /* =====================================================
+     09. UNIQUE PAYPAL REQUEST ID
+  ===================================================== */
+
+  const requestId = createHash("sha256")
+    .update(
+      `jcn-regular-paypal-create-v1:${order.id}`
+    )
+    .digest("hex")
+    .slice(0, 38);
+
+  /* =====================================================
+     10. CREATE LIVE PAYPAL ORDER
+  ===================================================== */
+
+  const paypal = await paypalLiveRequest(
+    "/v2/checkout/orders",
+    {
+      method: "POST",
+
+      body: payload,
+
+      requestId
+    }
+  );
+
+  if (
+    !/^[A-Za-z0-9_-]{1,64}$/.test(
+      paypal?.id || ""
+    )
+  ) {
+    throw new Error(
+      "PayPal order reference unavailable."
+    );
   }
-  const paypal = await paypalLiveRequest("/v2/checkout/orders", {
-    method: "POST", body: payload,
-    requestId: require("crypto").createHash("sha256").update(`jcn-create-${order.id}`).digest("hex").slice(0, 38)
+
+  /* =====================================================
+     11. VERIFY PAYPAL ORDER DETAILS
+  ===================================================== */
+
+  const details = await paypalLiveRequest(
+    `/v2/checkout/orders/${encodeURIComponent(
+      paypal.id
+    )}`
+  );
+
+  verifyPayPalDetails(
+    details,
+    order,
+    paypal.id
+  );
+
+  /* =====================================================
+     12. SAVE PAYPAL REFERENCE
+  ===================================================== */
+
+  const {
+    data: linked,
+    error: bindError
+  } = await supabase.rpc(
+    "jcn_regular_paypal_attempt_v1",
+    {
+      p_order_id: order.id,
+
+      p_customer_id: customerId,
+
+      p_environment: "live",
+
+      p_action: "bind",
+
+      p_paypal_id: paypal.id
+    }
+  );
+
+  if (bindError) {
+    throw bindError;
+  }
+
+  if (
+    !linked?.id ||
+
+    String(linked.id) !== String(order.id) ||
+
+    String(linked.user_id) !== String(customerId) ||
+
+    linked.paypal_order_id !== paypal.id ||
+
+    linked.paypal_environment !== "live" ||
+
+    Number(linked.paypal_amount_minor) !== 100
+  ) {
+    throw new Error(
+      "PayPal reference could not be saved. " +
+      "Do not pay again."
+    );
+  }
+
+  verifyRegularPayPalPricing(linked);
+
+  /* =====================================================
+     13. VERIFY APPROVAL STATUS
+  ===================================================== */
+
+  if (
+    !["CREATED", "PAYER_ACTION_REQUIRED"].includes(
+      details.status
+    )
+  ) {
+    throw new Error(
+      "PayPal payment requires verification."
+    );
+  }
+
+  const approvalLink = details.links?.find(
+    link => ["approve", "payer-action"].includes(
+      link.rel
+    )
+  );
+
+  if (!approvalLink?.href) {
+    throw new Error(
+      "PayPal approval URL missing."
+    );
+  }
+
+  const approvalUrl = new URL(
+    safePayPalApproval(approvalLink.href)
+  );
+
+  if (
+    approvalUrl.searchParams.get("token") !== paypal.id
+  ) {
+    throw new Error(
+      "PayPal approval reference mismatch."
+    );
+  }
+
+  /* =====================================================
+     14. PAYMENT CREATION SUCCESS
+  ===================================================== */
+
+  console.log("REGULAR PAYPAL PAYMENT CREATED", {
+
+    orderId: order.id,
+
+    originalTotal:
+      pricing.original_total_minor / 100,
+
+    discount:
+      pricing.paypal_discount_minor / 100,
+
+    actualPayable:
+      pricing.paypal_payable_minor / 100
   });
-  if (!paypal.id) throw new Error("No PayPal order ID returned.");
-  const { data: linked, error } = await supabase.from("orders").update({ paypal_order_id: paypal.id })
-    .eq("id", order.id).in("status", PAYPAL_PAYABLE_STATUSES).eq("payment_method", "PayPal")
-    .is("paypal_order_id", null).is("paypal_capture_id", null).in("payment_status", PAYPAL_UNPAID_STATUSES)
-    .select("id").maybeSingle();
-  if (error) throw error;
-  if (!linked) throw new Error("Payment link not saved. Check the order before trying again.");
-  return { ...paypal, success: true, actual_amount: amount };
+
+  return {
+
+    ...details,
+
+    success: true,
+
+    actual_amount: amount,
+
+    original_amount:
+      pricing.original_total_minor / 100,
+
+    discount_amount:
+      pricing.paypal_discount_minor / 100
+  };
 }
 
 // Browser submits a normal same-origin form. PayPal API credentials stay server-side.
@@ -9929,11 +10459,8 @@ app.post(
     const origin = req.get("origin");
 
     try {
-      const atomic = jcnAtomicPayPal();
-      const allowed = atomic ? [atomic.base, atomic.base.replace("127.0.0.1", "localhost"),
-        "http://127.0.0.1:5500", "http://localhost:5500"].includes(origin) :
-        PAYPAL_ALLOWED_ORIGINS.has(origin);
-      if (!origin || !allowed) return res.status(403).send("Invalid checkout origin.");
+      const allowedOrigin = assertRegularPayPalReady();
+      if (origin !== allowedOrigin) return res.status(403).send("Invalid checkout origin.");
     } catch { return res.status(503).send("Payment configuration unavailable."); }
 
     if (typeof req.body?.customer_token !== "string") {
@@ -9953,71 +10480,20 @@ app.post(
     res.set("Cache-Control", "no-store");
     let orderId = null;
     try {
+      const returnOrigin = assertRegularPayPalReady();
       const input = JSON.parse(req.body.payload || "{}");
       const requestId = String(input.request_id || "");
-      if (!/^[0-9a-f-]{36}$/i.test(requestId) || !Array.isArray(input.items) || !input.items.length ||
-          !String(input.shipping_address || "").trim() || !String(input.customer_phone || "").trim()) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId) ||
+          !Array.isArray(input.items) || !input.items.length || input.items.length > 200 ||
+          !String(input.shipping_address || "").trim() ||
+          !/^09[0-9]{9}$/.test(String(input.customer_phone || "").trim())) {
         throw new Error("Invalid checkout information.");
       }
-      const atomic = jcnAtomicPayPal();
-      if (atomic) {
-        const result = await atomic.checkoutForm(req.customer, input, calculateVerifiedOrder);
-        orderId = result.orderId;
-        return res.redirect(303, result.url);
+      const verified = await calculateVerifiedOrder({customerId: req.customer.id, items: input.items});
+      if (Number(input.total_amount) !== verified.total_amount ||
+          String(input.shipping_address).trim() !== verified.shipping.address) {
+        throw new Error("Prices or shipping changed. Refresh checkout before paying.");
       }
-      // VERIFY PRODUCT PRICES, STOCK AND SHIPPING
-
-        const verified = await calculateVerifiedOrder({
-          customerId: req.customer.id,
-          items: input.items
-        });
-
-        if (Number(input.total_amount) !== verified.total_amount) {
-          throw new Error('Prices or shipping changed. Refresh checkout before paying.');
-        }
-
-        // =====================================================
-        // JCN PAYPAL DEMO / UNIFIED CHECKOUT SAFETY GUARD
-        // Integration branch only.
-        // =====================================================
-
-        if (
-        process.env.JCN_PAYPAL_CAPSTONE_TEST_MODE === "true"
-    ) {
-
-        if (!jcnCapstoneLocalRequest(req)) {
-            throw new Error("Local capstone access required.");
-        }
-
-        const approvalUrl = await getJcnCapstonePayment().create({
-
-            customerId: req.paypalCustomerId,
-
-            requestId,
-
-            verified,
-
-            customer: req.customer,
-
-            customerPhone: input.customer_phone,
-
-            origin: req.get("origin")
-        });
-
-        return res.redirect(303, approvalUrl);
-    }
-
-    const paypalCheckoutMode = String(
-          process.env.JCN_PAYPAL_CHECKOUT_MODE || "legacy"
-        ).trim().toLowerCase();
-
-        if (paypalCheckoutMode !== "verified") {
-          throw new Error(
-            "PayPal checkout is temporarily unavailable: " +
-            "the database payment mode must be reconciled " +
-            "before an order can be created."
-          );
-        }
 
         // PREPARE ORDER FROM SERVER-VERIFIED PRICES
 
@@ -10067,36 +10543,249 @@ app.post(
         items: verified.items
 
 };
-      const { data: order, error } = await supabase.rpc("jcn_paypal_checkout_once", {
-        p_request_id: requestId, p_payload: payload
-      });
-      if (error) throw error;
-      if (!order?.id || String(order.user_id) !== req.paypalCustomerId || paypalAmount(order) !== verified.total_amount.toFixed(2)) throw new Error("Invalid saved order.");
-      orderId = String(order.id);
-      if (order.paypal_order_id) {
-        const details = await paypalLiveRequest(`/v2/checkout/orders/${encodeURIComponent(order.paypal_order_id)}`);
-        verifyPayPalDetails(details, order, order.paypal_order_id);
-        if (["APPROVED", "COMPLETED"].includes(details.status)) {
-          return res.redirect(303, `${PAYPAL_BACKEND_URL}/api/paypal/success?${new URLSearchParams({system_order_id: orderId, token: order.paypal_order_id})}`);
+      assertRegularPayPalReady();
+     
+      /* =========================================================
+         REGULAR PAYPAL CHECKOUT
+         ORIGINAL ORDER VALUE + PHP 1 PAYMENT
+      ========================================================= */
+
+      const {
+        calculateRegularPayPalPricing,
+        verifyRegularPayPalPricing
+      } = require("./backend/services/jcn-regular-paypal-pricing");
+
+      // 01. CALCULATE VERIFIED PAYPAL PRICING
+
+      const regularPricing =
+        calculateRegularPayPalPricing(verified);
+
+      // 02. CREATE ORDER AND RESERVE INVENTORY
+
+      const { data: order, error } = await supabase.rpc(
+        "jcn_regular_paypal_checkout_v1",
+        {
+          p_customer_id: req.customer.id,
+          p_request_id: requestId,
+          p_payload: payload
         }
-        if (!PAYPAL_PAYABLE_STATUSES.includes(order.status) || !PAYPAL_UNPAID_STATUSES.includes(order.payment_status) || order.paypal_capture_id) throw new Error("Order is not payable.");
-        const link = details.links?.find(x => ["approve", "payer-action"].includes(x.rel));
-        if (!link?.href) throw new Error("Existing payment needs review.");
-        return res.redirect(303, safePayPalApproval(link.href));
+      );
+
+      if (error) {
+        throw error;
       }
-      const data = await createPayPalOrder(orderId, req.paypalCustomerId, true);
-      const link = data.links?.find(x => ["approve", "payer-action"].includes(x.rel));
-      if (!link?.href) throw new Error("PayPal approval URL missing.");
-      return res.redirect(303, safePayPalApproval(link.href));
+
+      // 03. VERIFY ORDER OWNERSHIP
+
+      if (
+        !order?.id ||
+        String(order.user_id) !== req.paypalCustomerId
+      ) {
+        throw new Error("Invalid saved order.");
+      }
+
+      orderId = String(order.id);
+
+      // 04. VERIFY SAVED ORDER PRICING
+
+      const savedPricing =
+        verifyRegularPayPalPricing(order);
+
+      if (
+        savedPricing.original_total_minor !==
+          regularPricing.original_total_minor ||
+
+        savedPricing.paypal_discount_minor !==
+          regularPricing.paypal_discount_minor ||
+
+        savedPricing.paypal_payable_minor !==
+          regularPricing.paypal_payable_minor ||
+
+        !order.stock_reserved_at
+      ) {
+        throw new Error(
+          "Order pricing or stock reservation mismatch."
+        );
+      }
+
+      console.log("REGULAR PAYPAL ORDER VERIFIED", {
+        orderId: order.id,
+
+        originalTotal:
+          savedPricing.original_total_minor / 100,
+
+        discount:
+          savedPricing.paypal_discount_minor / 100,
+
+        payable:
+          savedPricing.paypal_payable_minor / 100
+      });
+
+      // 05. CHECK EXISTING PAYPAL PAYMENT
+
+      if (order.paypal_order_id) {
+
+        const details = await paypalLiveRequest(
+          `/v2/checkout/orders/${encodeURIComponent(
+            order.paypal_order_id
+          )}`
+        );
+
+        const unit = verifyPayPalDetails(
+          details,
+          order,
+          order.paypal_order_id
+        );
+
+        // VERIFY ACTUAL PAYPAL AMOUNT
+
+        if (
+          unit.amount?.currency_code !== "PHP" ||
+          unit.amount?.value !== savedPricing.actual_amount
+        ) {
+          throw new Error(
+            "PayPal payment amount mismatch. Reconciliation required."
+          );
+        }
+
+        // REDIRECT EXISTING APPROVED PAYMENT
+
+        if (
+          ["APPROVED", "COMPLETED"].includes(
+            details.status
+          )
+        ) {
+
+          const query = new URLSearchParams({
+            system_order_id: orderId,
+            token: order.paypal_order_id
+          });
+
+          return res.redirect(
+            303,
+            `${returnOrigin}/api/paypal/success?${query}`
+          );
+        }
+
+        // VALIDATE EXISTING ORDER STATUS
+
+        if (
+          !PAYPAL_PAYABLE_STATUSES.includes(
+            order.status
+          ) ||
+
+          !PAYPAL_UNPAID_STATUSES.includes(
+            order.payment_status
+          ) ||
+
+          order.paypal_capture_id
+        ) {
+          throw new Error("Order is not payable.");
+        }
+
+        if (
+          !["CREATED", "PAYER_ACTION_REQUIRED"].includes(
+            details.status
+          )
+        ) {
+          throw new Error(
+            "Existing payment requires reconciliation."
+          );
+        }
+
+        // GET EXISTING PAYPAL APPROVAL URL
+
+        const link = details.links?.find(
+          x => ["approve", "payer-action"].includes(x.rel)
+        );
+
+        if (!link?.href) {
+          throw new Error(
+            "Existing payment needs review."
+          );
+        }
+
+        const approval = new URL(safePayPalApproval(link.href));
+        if (approval.searchParams.get("token") !== order.paypal_order_id) {
+          throw new Error("PayPal approval reference mismatch.");
+        }
+        return res.redirect(303, approval.href);
+      }
+
+      // 06. CREATE NEW PAYPAL PAYMENT
+
+      const data = await createPayPalOrder(
+        orderId,
+        req.paypalCustomerId,
+        true
+      );
+
+      if (
+        !data?.id ||
+        data.actual_amount !== savedPricing.actual_amount
+      ) {
+        throw new Error(
+          "Created PayPal payment amount mismatch."
+        );
+      }
+
+      // 07. GET PAYPAL APPROVAL URL
+
+      const link = data.links?.find(
+        x => ["approve", "payer-action"].includes(x.rel)
+      );
+
+      if (!link?.href) {
+        throw new Error(
+          "PayPal approval URL missing."
+        );
+      }
+
+      // 08. REDIRECT CUSTOMER TO PAYPAL
+
+      return res.redirect(
+        303,
+        safePayPalApproval(link.href)
+      );
+
     } catch (error) {
-      console.error("PAYPAL DIRECT CHECKOUT", error.code, error.message, error.details, error.hint);
-      const query = new URLSearchParams({ payment: "review", ...(orderId ? { order_id: orderId } : {}) });
+
+      console.error(
+        "PAYPAL DIRECT CHECKOUT",
+        error.code,
+        error.message,
+        error.details,
+        error.hint
+      );
+
+      const query = new URLSearchParams({
+        payment: "review",
+
+        ...(orderId
+          ? { order_id: orderId }
+          : {})
+      });
+
       let page;
-      try { page = jcnPayPalPage("orders"); }
-      catch { return res.status(503).send("Payment configuration unavailable."); }
-      return res.redirect(303, `${page}?${query}`);
+
+      try {
+
+        page = jcnPayPalPage("orders");
+
+      } catch {
+
+        return res.status(503).send(
+          "Payment configuration unavailable."
+        );
+      }
+
+      return res.redirect(
+        303,
+        `${page}?${query}`
+      );
     }
   });
+
 
 function safePayPalApproval(href) {
   const url = new URL(href);
@@ -10139,108 +10828,774 @@ function paypalResult(order, capture, fullPayment) {
   };
 }
 
-async function capturePayPalOrder(systemOrderId, paypalOrderId, customerId = null) {
-  const atomic = jcnAtomicPayPal();
-  if (atomic) return atomic.capture(systemOrderId, paypalOrderId, customerId);
-  const order = await getPayPalSystemOrder(systemOrderId);
-  if (customerId) ensurePayPalOrderOwner(order, customerId);
+
+/* =========================================================
+   REGULAR PAYPAL CAPTURE AND PAYMENT VERIFICATION
+========================================================= */
+
+async function capturePayPalOrder(
+  systemOrderId,
+  paypalOrderId,
+  customerId = null
+) {
+
+  const {
+    verifyRegularPayPalPricing
+  } = require("./backend/services/jcn-regular-paypal-pricing");
+
+  const { createHash } = require("node:crypto");
+
+  /* =====================================================
+     01. PAYMENT CONFIGURATION
+  ===================================================== */
+
+  assertRegularPayPalReady();
+
+  /* =====================================================
+     02. VALIDATE PAYMENT REFERENCES
+  ===================================================== */
+
+  if (
+    !customerId ||
+    typeof systemOrderId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      systemOrderId
+    ) ||
+    typeof paypalOrderId !== "string" ||
+    !/^[A-Za-z0-9_-]{1,64}$/.test(paypalOrderId)
+  ) {
+    throw new Error(
+      "Invalid payment verification request."
+    );
+  }
+
+  /* =====================================================
+     03. GET SYSTEM ORDER
+  ===================================================== */
+
+  let order = await getPayPalSystemOrder(
+    systemOrderId
+  );
+
+  ensurePayPalOrderOwner(
+    order,
+    customerId
+  );
 
   assertRegularPayPalOrder(order);
-  if (order.payment_method !== "PayPal" || order.paypal_order_id !== paypalOrderId) {
-    throw new Error("PayPal order ID mismatch.");
+
+  /* =====================================================
+     04. VERIFY REGULAR PAYPAL PRICING
+  ===================================================== */
+
+  const pricing = verifyRegularPayPalPricing(
+    order
+  );
+
+  const expected = pricing.actual_amount;
+
+  if (
+    order.payment_method !== "PayPal" ||
+    order.paypal_order_id !== paypalOrderId ||
+    order.paypal_environment !== "live" ||
+    Number(order.paypal_amount_minor) !==
+      pricing.paypal_payable_minor ||
+    !order.stock_reserved_at ||
+    !order.paypal_started_at
+  ) {
+    throw new Error(
+      "Saved PayPal payment reference mismatch."
+    );
   }
-  const expected = paypalAmount(order);
-  const apiPath = `/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}`;
-  let details = await paypalLiveRequest(apiPath);
-  let unit = verifyPayPalDetails(details, order, paypalOrderId);
-  // Never capture a legacy underpriced approval or a cancelled order.
-  if (details.status === "APPROVED" && !unit.payments?.captures?.length) {
-    if (!PAYPAL_PAYABLE_STATUSES.includes(order.status) || order.paypal_capture_id || !PAYPAL_UNPAID_STATUSES.includes(order.payment_status) ||
-        unit.amount.value !== expected) {
-      throw new Error("Payment requires review; no new capture attempted.");
+
+  const apiPath =
+    `/v2/checkout/orders/${encodeURIComponent(
+      paypalOrderId
+    )}`;
+
+  /* =====================================================
+     05. GET PAYPAL ORDER DETAILS
+  ===================================================== */
+
+  let details = await paypalLiveRequest(
+    apiPath
+  );
+
+  let unit = verifyPayPalDetails(
+    details,
+    order,
+    paypalOrderId
+  );
+
+  /* =====================================================
+     06. CAPTURE APPROVED PAYMENT
+  ===================================================== */
+
+  if (
+    details.status === "APPROVED" &&
+    !unit.payments?.captures?.length
+  ) {
+
+    if (
+      !PAYPAL_PAYABLE_STATUSES.includes(order.status) ||
+
+      !PAYPAL_UNPAID_STATUSES.includes(
+        order.payment_status
+      ) ||
+
+      order.paypal_capture_id ||
+
+      unit.amount?.currency_code !== "PHP" ||
+
+      unit.amount?.value !== expected
+    ) {
+      throw new Error(
+        "Payment requires review. No new capture attempted."
+      );
     }
-    try {
-      await paypalLiveRequest(`${apiPath}/capture`, {
-        method: "POST", body: {},
-        requestId: require("crypto").createHash("sha256").update(`jcn-capture-${paypalOrderId}`).digest("hex").slice(0, 38)
-      });
-    } catch (error) {
-      console.error("PAYPAL CAPTURE RESPONSE UNCERTAIN:", error.message);
+
+    /* ===================================================
+       07. ATOMIC CAPTURE CLAIM
+    =================================================== */
+
+    const {
+      data: claimed,
+      error: claimError
+    } = await supabase.rpc(
+
+      "jcn_regular_paypal_attempt_v1",
+
+      {
+        p_order_id: order.id,
+
+        p_customer_id: customerId,
+
+        p_environment: "live",
+
+        p_action: "claim",
+
+        p_paypal_id: paypalOrderId
+      }
+    );
+
+    if (claimError) {
+      throw claimError;
     }
-    // Read authoritative state even after a timeout or duplicate capture response.
-    details = await paypalLiveRequest(apiPath);
-    unit = verifyPayPalDetails(details, order, paypalOrderId);
-  }
-  const captures = unit.payments?.captures || [];
-  const capture = captures.length === 1 ? captures[0] : null;
-  if (details.status !== "COMPLETED" || capture?.status !== "COMPLETED" || !capture.id ||
-      capture.amount?.currency_code !== "PHP" || capture.amount.value !== unit.amount.value) {
-    throw new Error("Payment not verified as completed. Do not pay again until checked.");
-  }
-  if (order.paypal_capture_id && order.paypal_capture_id !== capture.id) {
-    throw new Error("Stored capture mismatch. Manual reconciliation required.");
-  }
-  const fullPayment = capture.amount.value === expected && Number(order.total_amount) > 0;
-  if (order.payment_status === "Paid" && order.paypal_capture_id === capture.id && fullPayment) {
-    return paypalResult(order, capture, !["Cancelled", "Canceled"].includes(order.status));
-  }
-  if (!fullPayment || !PAYPAL_PAYABLE_STATUSES.includes(order.status) || !PAYPAL_UNPAID_STATUSES.includes(order.payment_status)) {
-    // Store verified legacy receipt, but never fulfil an underpaid or closed order.
-    if (!order.paypal_capture_id && order.payment_status !== "Paid" && order.payment_status !== "Refunded") {
-      const { error } = await supabase.from("orders").update({ paypal_capture_id: capture.id })
-        .eq("id", order.id).eq("paypal_order_id", paypalOrderId).is("paypal_capture_id", null);
-      if (error) console.error("PAYPAL RECEIPT SAVE:", error.code, error.message);
+
+    if (
+      !claimed?.id ||
+
+      String(claimed.id) !== String(order.id) ||
+
+      String(claimed.user_id) !== String(customerId) ||
+
+      claimed.paypal_order_id !== paypalOrderId ||
+
+      claimed.paypal_environment !== "live" ||
+
+      Number(claimed.paypal_amount_minor) !== 100 ||
+
+      !claimed.paypal_capture_started_at
+    ) {
+      throw new Error(
+        "Payment capture claim could not be verified."
+      );
     }
-    return paypalResult(order, capture, false);
-  }
-  let update = supabase.from("orders").update({
-    paypal_capture_id: capture.id, payment_status: "Paid", status: "Processing"
-  }).eq("id", order.id).eq("paypal_order_id", paypalOrderId).in("status", PAYPAL_PAYABLE_STATUSES)
-    .eq("payment_method", "PayPal").eq("total_amount", order.total_amount)
-    .in("payment_status", ["Unpaid", "Pending"]);
-  update = order.paypal_capture_id ? update.eq("paypal_capture_id", capture.id) : update.is("paypal_capture_id", null);
-  const { data: updated, error } = await update.select("*").maybeSingle();
-  if (error) console.error("PAYPAL DATABASE UPDATE:", error.code, error.message, error.details);
-  if (!updated) {
-    const current = await getPayPalSystemOrder(order.id);
-    if (current.payment_status === "Paid" && current.paypal_capture_id === capture.id && !["Cancelled", "Canceled"].includes(current.status)) {
-      return paypalResult(current, capture, true);
+
+    verifyRegularPayPalPricing(claimed);
+
+    order = claimed;
+
+    /* ===================================================
+       08. SEND CAPTURE REQUEST ONCE
+    =================================================== */
+
+    if (claimed.capture_claimed === true) {
+
+      const requestId = createHash("sha256")
+        .update(
+          `jcn-regular-paypal-capture-v1:${paypalOrderId}`
+        )
+        .digest("hex")
+        .slice(0, 38);
+
+      try {
+
+        await paypalLiveRequest(
+          `${apiPath}/capture`,
+          {
+            method: "POST",
+
+            body: {},
+
+            requestId
+          }
+        );
+
+      } catch (error) {
+
+        console.warn(
+          "REGULAR PAYPAL CAPTURE RESPONSE UNCERTAIN"
+        );
+      }
     }
-    throw new Error("Payment captured but database update needs review. Do not pay again.");
+
+    /* ===================================================
+       09. RECHECK PAYPAL PAYMENT STATUS
+    =================================================== */
+
+    details = await paypalLiveRequest(
+      apiPath
+    );
+
+    unit = verifyPayPalDetails(
+      details,
+      order,
+      paypalOrderId
+    );
   }
-  return paypalResult(updated, capture, true);
+
+  /* =====================================================
+     10. VERIFY COMPLETED PAYMENT
+  ===================================================== */
+
+  const captures =
+    unit.payments?.captures || [];
+
+  const capture =
+    captures.length === 1
+      ? captures[0]
+      : null;
+
+  if (
+    details.status !== "COMPLETED" ||
+
+    capture?.status !== "COMPLETED" ||
+
+    !/^[A-Za-z0-9_-]{1,64}$/.test(
+      capture?.id || ""
+    ) ||
+
+    capture.amount?.currency_code !== "PHP" ||
+
+    capture.amount?.value !== expected ||
+
+    unit.payments?.refunds?.length
+  ) {
+    throw new Error(
+      "Payment is not verified as completed. " +
+      "Do not pay again until checked."
+    );
+  }
+
+  /* =====================================================
+     11. VERIFY EXISTING CAPTURE RECORD
+  ===================================================== */
+
+  // Refresh saved order in case another request
+  // has already completed payment verification.
+
+  order = await getPayPalSystemOrder(
+    systemOrderId
+  );
+
+  ensurePayPalOrderOwner(
+    order,
+    customerId
+  );
+
+  const currentPricing =
+    verifyRegularPayPalPricing(order);
+
+  if (
+    currentPricing.original_total_minor !==
+      pricing.original_total_minor ||
+
+    currentPricing.paypal_discount_minor !==
+      pricing.paypal_discount_minor ||
+
+    currentPricing.paypal_payable_minor !==
+      pricing.paypal_payable_minor ||
+
+    order.paypal_order_id !== paypalOrderId ||
+
+    order.paypal_environment !== "live" ||
+
+    Number(order.paypal_amount_minor) !== 100
+  ) {
+    throw new Error(
+      "Saved payment information has changed."
+    );
+  }
+
+  if (
+    order.paypal_capture_id &&
+    order.paypal_capture_id !== capture.id
+  ) {
+    throw new Error(
+      "Stored capture mismatch. " +
+      "Manual reconciliation required."
+    );
+  }
+
+  if (
+    !order.paypal_capture_started_at ||
+
+    ["cancelled", "canceled"].includes(
+      String(order.status || "").toLowerCase()
+    )
+  ) {
+    throw new Error(
+      "Payment requires manual reconciliation."
+    );
+  }
+
+  /* =====================================================
+     12. ATOMIC PAYMENT SETTLEMENT
+  ===================================================== */
+
+  const {
+    data: settled,
+    error: settleError
+  } = await supabase.rpc(
+
+    "jcn_regular_paypal_settle_capture_v1",
+
+    {
+      p_order_id: order.id,
+
+      p_actor_id: customerId,
+
+      p_as_admin: false,
+
+      p_environment: "live",
+
+      p_paypal_id: paypalOrderId,
+
+      p_capture_id: capture.id,
+
+      p_amount_minor:
+        pricing.paypal_payable_minor,
+
+      p_currency: "PHP"
+    }
+  );
+
+  if (settleError) {
+
+    console.error(
+      "REGULAR PAYPAL SETTLEMENT ERROR",
+      settleError.code
+    );
+
+    throw new Error(
+      "Payment received but database verification " +
+      "requires review. Do not pay again."
+    );
+  }
+
+  /* =====================================================
+     13. VERIFY SAVED PAYMENT RESULT
+  ===================================================== */
+
+  if (
+    !settled?.id ||
+
+    String(settled.id) !== String(order.id) ||
+
+    String(settled.user_id) !== String(customerId) ||
+
+    settled.payment_status !== "Paid" ||
+
+    settled.paypal_capture_id !== capture.id ||
+
+    settled.paypal_order_id !== paypalOrderId ||
+
+    settled.paypal_environment !== "live" ||
+
+    Number(settled.paypal_amount_minor) !== 100 ||
+
+    !settled.paypal_verified_at ||
+
+    ["cancelled", "canceled"].includes(
+      String(settled.status || "").toLowerCase()
+    )
+  ) {
+    throw new Error(
+      "Saved payment result requires reconciliation."
+    );
+  }
+
+  /* =====================================================
+     14. VERIFY FINAL ORDER PRICING
+  ===================================================== */
+
+  const finalPricing =
+    verifyRegularPayPalPricing(settled);
+
+  if (
+    finalPricing.original_total_minor !==
+      pricing.original_total_minor ||
+
+    finalPricing.paypal_discount_minor !==
+      pricing.paypal_discount_minor ||
+
+    finalPricing.paypal_payable_minor !==
+      pricing.paypal_payable_minor
+  ) {
+    throw new Error(
+      "Final order pricing mismatch."
+    );
+  }
+
+  /* =====================================================
+     15. PAYMENT VERIFICATION SUCCESS
+  ===================================================== */
+
+  console.log(
+    "REGULAR PAYPAL PAYMENT VERIFIED",
+    {
+      orderId: settled.id,
+
+      orderNumber: settled.order_number,
+
+      originalTotal:
+        finalPricing.original_total_minor / 100,
+
+      discount:
+        finalPricing.paypal_discount_minor / 100,
+
+      actualPaid:
+        finalPricing.paypal_payable_minor / 100,
+
+      paymentStatus:
+        settled.payment_status,
+
+      orderStatus:
+        settled.status
+    }
+  );
+
+  return {
+
+    success: true,
+
+    order_id: settled.id,
+
+    order_number:
+      settled.order_number || settled.id,
+
+    payment_status:
+      settled.payment_status,
+
+    status:
+      settled.status,
+
+    amount:
+      finalPricing.actual_amount,
+
+    original_amount:
+      finalPricing.original_total_minor / 100,
+
+    discount_amount:
+      finalPricing.paypal_discount_minor / 100,
+
+    paid_amount:
+      finalPricing.paypal_payable_minor / 100,
+
+    outstanding_balance: 0,
+
+    paypal_capture_id:
+      capture.id,
+
+    reconciliation_required: false,
+
+    message:
+      "Payment verified successfully."
+  };
 }
 
-app.post("/api/paypal/capture-order", requirePayPalCustomer, async (req, res) => {
-  try {
-    const systemOrderId = req.body?.system_order_id;
-    const paypalOrderId = req.body?.paypal_order_id || req.body?.orderID || req.body?.orderId || req.body?.token;
-    if (!systemOrderId || !paypalOrderId) return res.status(400).json({ success: false, message: "Missing payment reference." });
-    const result = await capturePayPalOrder(systemOrderId, paypalOrderId, req.paypalCustomerId);
-    return res.status(result.success ? 200 : 409).json(result);
-  } catch (error) {
-    console.error("PAYPAL CAPTURE:", error.message);
-    return res.status(409).json({ success: false, reconciliation_required: true, message: "Payment could not be confirmed. Check My Orders before paying again." });
+
+/* =========================================================
+   REGULAR PAYPAL CAPTURE API
+========================================================= */
+
+app.post(
+  "/api/paypal/capture-order",
+
+  requirePayPalCustomer,
+
+  async (req, res) => {
+
+    res.set("Cache-Control", "no-store");
+
+    try {
+
+      /* =================================================
+         01. GET PAYMENT REFERENCES
+      ================================================= */
+
+      const systemOrderId =
+        req.body?.system_order_id;
+
+      const paypalOrderId =
+        req.body?.paypal_order_id ||
+        req.body?.orderID ||
+        req.body?.orderId ||
+        req.body?.token;
+
+      /* =================================================
+         02. VALIDATE PAYMENT REFERENCES
+      ================================================= */
+
+      if (
+        !systemOrderId ||
+        !paypalOrderId
+      ) {
+
+        return res.status(400).json({
+
+          success: false,
+
+          message:
+            "Missing payment reference."
+        });
+      }
+
+      /* =================================================
+         03. VERIFY FEATURE AVAILABILITY
+      ================================================= */
+
+      if (
+        process.env.JCN_REGULAR_PAYPAL_ENABLED !==
+        "true"
+      ) {
+
+        return res.status(503).json({
+
+          success: false,
+
+          message:
+            "Regular PayPal is currently unavailable."
+        });
+      }
+
+      /* =================================================
+         04. CAPTURE AND VERIFY PAYMENT
+      ================================================= */
+
+      const result = await capturePayPalOrder(
+
+        systemOrderId,
+
+        paypalOrderId,
+
+        req.paypalCustomerId
+      );
+
+      /* =================================================
+         05. RETURN PAYMENT RESULT
+      ================================================= */
+
+      return res.status(
+
+        result.success ? 200 : 409
+
+      ).json(result);
+
+    } catch (error) {
+
+      /* =================================================
+         06. HANDLE PAYMENT ERRORS
+      ================================================= */
+
+      console.error(
+        "REGULAR PAYPAL CAPTURE ERROR",
+        error.code,
+        error.message
+      );
+
+      return res.status(409).json({
+
+        success: false,
+
+        reconciliation_required: true,
+
+        message:
+          "Payment could not be confirmed. " +
+          "Check My Orders before paying again."
+      });
+    }
   }
-});
+);
+
+
+
+/* =========================================================
+   REGULAR PAYPAL SUCCESS RETURN
+========================================================= */
 
 app.get("/api/paypal/success", async (req, res) => {
+
   res.set("Cache-Control", "no-store");
-  const { token, system_order_id } = req.query;
+  res.set("Referrer-Policy", "no-referrer");
+
+  const {
+    token,
+    system_order_id
+  } = req.query;
+
+  let page;
+
   try {
-    if (typeof token !== "string" || typeof system_order_id !== "string") throw new Error("Missing payment reference.");
-    const result = await capturePayPalOrder(system_order_id, token);
-    const query = new URLSearchParams({ payment: result.success ? "success" : "review", order_id: system_order_id, order_number: String(result.order_number) });
-    return res.redirect(303, `${jcnPayPalPage("orders")}?${query}`);
+
+    page = jcnPayPalPage("orders");
+
   } catch (error) {
-    console.error("PAYPAL RETURN:", error.message);
-    let page;
-    try { page = jcnPayPalPage("orders"); }
-    catch { return res.status(503).send("Payment configuration unavailable."); }
-    return res.redirect(303, `${page}?${new URLSearchParams({payment: "review", ...(typeof system_order_id === "string" ? {order_id: system_order_id} : {})})}`);
+
+    console.error(
+      "PAYPAL RETURN CONFIGURATION ERROR",
+      error.message
+    );
+
+    return res.status(503).send(
+      "Payment configuration unavailable."
+    );
+  }
+
+  try {
+
+    /* ===================================================
+       01. VALIDATE PAYMENT REFERENCES
+    =================================================== */
+
+    if (
+      typeof token !== "string" ||
+
+      !/^[A-Za-z0-9_-]{1,64}$/.test(token) ||
+
+      typeof system_order_id !== "string" ||
+
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        system_order_id
+      )
+    ) {
+      throw new Error(
+        "Invalid or missing payment reference."
+      );
+    }
+
+    /* ===================================================
+       02. VERIFY PAYMENT CONFIGURATION
+    =================================================== */
+
+    assertRegularPayPalReady();
+
+    /* ===================================================
+       03. PREPARE PAYMENT RETURN
+    =================================================== */
+
+    // Do not capture payment from a public GET request.
+    // My Orders will verify the authenticated customer
+    // before calling the payment capture API.
+
+    const query = new URLSearchParams({
+
+      regular_paypal: "returned",
+
+      order_id: system_order_id,
+
+      paypal_order_id: token
+    });
+
+    /* ===================================================
+       04. REDIRECT TO CUSTOMER ORDERS
+    =================================================== */
+
+    return res.redirect(
+      303,
+      `${page}?${query.toString()}`
+    );
+
+  } catch (error) {
+
+    /* ===================================================
+       05. HANDLE PAYMENT RETURN ERROR
+    =================================================== */
+
+    console.error(
+      "REGULAR PAYPAL RETURN ERROR",
+      error.message
+    );
+
+    const query = new URLSearchParams({
+
+      payment: "review"
+    });
+
+    if (
+      typeof system_order_id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        system_order_id
+      )
+    ) {
+
+      query.set(
+        "order_id",
+        system_order_id
+      );
+    }
+
+    return res.redirect(
+      303,
+      `${page}?${query.toString()}`
+    );
   }
 });
 
+
+
+// Server-controlled availability for the authenticated, allowlisted test account.
+app.get("/api/paypal/capstone/capabilities", requirePayPalCustomer, (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { capstonePayPalCustomerAllowed } = require("./backend/services/jcn-legacy-paypal-pause");
+    const enabled = jcnCapstoneLocalRequest(req) && capstonePayPalCustomerAllowed(req.paypalCustomerId);
+    return res.json({ success: true, enabled, test_mode: true, amount: 1 });
+});
+
+// The original capstone service verifies a separate real PHP 1 receipt.
+// This route never creates an order, reserves stock or settles a commercial balance.
+app.post("/api/paypal/capstone/checkout",
+    express.urlencoded({ extended: false, limit: "2mb" }),
+    (req, res, next) => {
+        res.set("Cache-Control", "no-store");
+        if (!jcnCapstoneLocalRequest(req)) return res.status(403).send("Invalid capstone checkout origin.");
+        if (typeof req.body?.customer_token !== "string" || !req.body.customer_token) return res.status(401).send("Please sign in again.");
+        req.headers.authorization = `Bearer ${req.body.customer_token}`;
+        return next();
+    }, requirePayPalCustomer, async (req, res) => {
+        res.set("Cache-Control", "no-store");
+        try {
+            const { capstonePayPalOrigin, capstonePayPalCustomerAllowed } = require("./backend/services/jcn-legacy-paypal-pause");
+            const origin = capstonePayPalOrigin();
+            if (!jcnCapstoneLocalRequest(req) || !capstonePayPalCustomerAllowed(req.paypalCustomerId)) return res.status(403).send("Test account is not authorized.");
+            const input = JSON.parse(req.body.payload || "{}");
+            if (!input || typeof input !== "object" || Array.isArray(input) ||
+                Object.keys(input).sort().join("|") !== "customer_phone|items|request_id|shipping_address|total_amount" ||
+                !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.request_id || "") ||
+                !Array.isArray(input.items) || !input.items.length || input.items.length > 200 || input.items.some(isCustomized) ||
+                !/^09[0-9]{9}$/.test(String(input.customer_phone || "").trim()) ||
+                typeof input.shipping_address !== "string" || !input.shipping_address.trim()) throw new Error("Invalid test checkout.");
+            const verified = await calculateVerifiedOrder({ customerId: req.customer.id, items: input.items });
+            if (Number(input.total_amount) !== verified.total_amount || input.shipping_address.trim() !== verified.shipping.address || verified.total_amount < 1) throw new Error("Order quote changed.");
+            const approvalUrl = await getJcnCapstonePayment().create({ customerId: req.paypalCustomerId,
+                requestId: input.request_id, verified, origin, customer: req.customer, customerPhone: input.customer_phone });
+            return res.redirect(303, approvalUrl);
+        } catch (error) {
+            console.error("CAPSTONE CHECKOUT:", error.message);
+            return res.status(409).send("Test checkout requires review. Check PayPal activity and My Orders before paying again.");
+        }
+    });
 
 app.post(
     "/api/paypal/capstone/capture",
@@ -10822,10 +12177,7 @@ app.get(
 
                     .select(
 
-                        "id,order_number,customer_name," +
-                        "customer_email,total_amount," +
-                        "payment_method,payment_status," +
-                        "status,created_at,inventory_items",
+                        "*",
 
                         {
 
@@ -10995,8 +12347,9 @@ app.get(
                     total_amount:
                         order.total_amount,
 
+                    regular_paypal: regularPayPalSummary(order),
                     amount_due:
-                        amountDue,
+                        regularPayPalSummary(order) ? regularPayPalSummary(order).outstanding_balance : amountDue,
 
                     payment_method:
                         order.payment_method,
@@ -11639,12 +12992,96 @@ require(
   getOrder: getPayPalSystemOrder
 });
 
+
+/* =========================================================
+   REGULAR PAYPAL CANCEL RETURN
+========================================================= */
+
 app.get("/api/paypal/cancel", (req, res) => {
+
+  res.set("Cache-Control", "no-store");
+  res.set("Referrer-Policy", "no-referrer");
+
+  const systemOrderId = req.query?.system_order_id;
+
   let page;
-  try { page = jcnPayPalPage("checkout"); }
-  catch { return res.status(503).send("Payment configuration unavailable."); }
-  return res.redirect(303, `${page}?paypal=cancelled&order_id=${encodeURIComponent(req.query?.system_order_id || "")}`);
+
+  /* =====================================================
+     01. GET CUSTOMER ORDERS PAGE
+  ===================================================== */
+
+  try {
+
+    page = jcnPayPalPage("orders");
+
+  } catch (error) {
+
+    console.error(
+      "PAYPAL CANCEL CONFIGURATION ERROR",
+      error.message
+    );
+
+    return res.status(503).send(
+      "Payment configuration unavailable."
+    );
+  }
+
+  /* =====================================================
+     02. VALIDATE ORDER REFERENCE
+  ===================================================== */
+
+  const validOrderId =
+    typeof systemOrderId === "string" &&
+
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      systemOrderId
+    );
+
+  if (!validOrderId) {
+
+    return res.redirect(
+      303,
+      `${page}?payment=review`
+    );
+  }
+
+  /* =====================================================
+     03. PRESERVE EXISTING ORDER AND PAYMENT ATTEMPT
+  ===================================================== */
+
+  // Leaving PayPal does not confirm payment failure.
+  // Do not cancel the database order automatically.
+  // Do not restore reserved inventory automatically.
+  // Do not create another payment attempt.
+
+  console.log(
+    "REGULAR PAYPAL CHECKOUT EXITED",
+    {
+      orderId: systemOrderId
+    }
+  );
+
+  /* =====================================================
+     04. PREPARE CUSTOMER RETURN
+  ===================================================== */
+
+  const query = new URLSearchParams({
+
+    regular_paypal: "cancelled",
+
+    order_id: systemOrderId
+  });
+
+  /* =====================================================
+     05. REDIRECT TO MY ORDERS
+  ===================================================== */
+
+  return res.redirect(
+    303,
+    `${page}?${query.toString()}`
+  );
 });
+
 
 
 /* ============================================
@@ -12284,7 +13721,7 @@ app.use("/api", (req, res) => {
 // START SERVER
 // =========================================================
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5500;
 
 const MODE =
   process.env.JCN_STUDIO_V2_REVIEW_ENV || "standard";

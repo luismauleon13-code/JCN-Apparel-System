@@ -477,6 +477,7 @@ function createCapstonePayment({
             record &&
             record.customer_id === customerId &&
             record.request_id === requestId &&
+            (!env.JCN_PAYPAL_CAPSTONE_ORIGIN || record.origin === env.JCN_PAYPAL_CAPSTONE_ORIGIN) &&
             REF.test(paypalOrderId || "") &&
             record.paypal_order_id === paypalOrderId &&
             record.merchant_id ===
@@ -869,6 +870,13 @@ function createCapstonePayment({
 
         const url = new URL(frontendOrigin);
 
+        // The unified local server serves both the API and the frontend.
+        // Preserve the old split-port behavior only for historical callers/tests.
+        if (env.JCN_PAYPAL_CAPSTONE_ORIGIN) {
+            check(frontendOrigin === env.JCN_PAYPAL_CAPSTONE_ORIGIN && url.port === "5500" && String(env.PORT) === "5500",
+                "Invalid unified capstone origin.");
+            return url.origin;
+        }
         url.port = "5000";
 
         return url.origin;
@@ -939,7 +947,7 @@ function createCapstonePayment({
 
                 !LOCAL_FRONTEND_ORIGINS.has(
                     record.origin
-                )
+                ) || (env.JCN_PAYPAL_CAPSTONE_ORIGIN && record.origin !== env.JCN_PAYPAL_CAPSTONE_ORIGIN)
 
             ) {
 

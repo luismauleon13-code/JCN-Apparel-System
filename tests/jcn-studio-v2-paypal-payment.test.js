@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -97,7 +97,7 @@ function fixture() {
 
                 calls.push([name, args]);
 
-                if (name === "jcn_paypal_attempt") {
+                if (name === "jcn_studio_v2_paypal_attempt_v1") {
 
                     if (args.p_action === "prepare") {
                         order.paypal_environment = "live";
@@ -127,7 +127,7 @@ function fixture() {
                     };
                 }
 
-                if (name === "jcn_paypal_settle_capture") {
+                if (name === "jcn_studio_v2_paypal_settle_capture_v1") {
 
                     assert.equal(args.p_amount_minor, 38500);
                     assert.equal(args.p_currency, "PHP");

@@ -7,14 +7,29 @@
     const apiRoot=
         ["localhost","127.0.0.1"].includes(location.hostname)
         && location.port==="5500"
-        ? "http://localhost:5000"
+        ? (window.location.origin + "")
         : "";
 
-    function mount(){
+    
+            async function mount() {
 
-        if(document.getElementById("jcnVariantHistory")){
-            return;
-        }
+                /* ==================================================
+                ADMIN OPERATIONS SESSION VERIFICATION
+                ================================================== */
+
+                if (
+                    document.documentElement?.hasAttribute?.(
+                        "data-jcn-admin-operations"
+                    ) &&
+                    !(await window.JCNAdminOperations?.ready)
+                ) {
+                    return;
+                }
+
+                if (document.getElementById("jcnVariantHistory")) {
+                    return;
+                }
+
 
         const adminHost=portal==="admin" ? document.getElementById("jcnAdminModuleHost") : null;
         if(portal==="admin" && (!adminHost || document.documentElement.dataset.jcnAdminView!=="stock-history")) return;

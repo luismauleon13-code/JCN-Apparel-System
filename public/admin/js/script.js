@@ -2,12 +2,7 @@
   if (window.__JCN_SHARED_SCRIPT_READY__) return;
   window.__JCN_SHARED_SCRIPT_READY__ = true;
 
-  const isLocal = ["localhost", "127.0.0.1"]
-  .includes(window.location.hostname);
-
-const API_ROOT = isLocal && window.location.port === "5500"
-  ? "http://localhost:5000/api"
-  : "/api";
+ const API_ROOT = "/api";
 
   const PENDING_KEY = "pendingRegistration";
   const VERIFY_EMAIL_KEY = "verifyEmail";

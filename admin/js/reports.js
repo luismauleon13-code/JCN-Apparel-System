@@ -1,7 +1,7 @@
 
 /* ==========================================================
    JCN APPAREL PRINTING SERVICES
-   ADMIN - BUSINESS REPORTS VERSION 16
+   ADMIN - BUSINESS REPORTS VERSION 17
 
    PER DAY / THIS WEEK / THIS MONTH
    DAILY REPORT DATE SELECTION
@@ -15,7 +15,8 @@
   // 01. API CONFIGURATION
   // ========================================================
 
-  const REPORTS_API = "/api/admin/reports";
+  const REPORTS_API = (["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "5500"
+    ? (window.location.origin + "") : "") + "/api/admin/reports";
   const LOGIN_PAGE = "admin-login.html";
 
   const REPORT_TIMEZONE = "Asia/Manila";
@@ -56,6 +57,55 @@
   // ========================================================
   // 03. CURRENCY FORMATTERS
   // ========================================================
+
+  function reportMoney(order) {
+    const m = order.report_money;
+    if (!m || !["gross_minor", "discount_minor", "collected_minor"].every(k =>
+      m[k] === null || (Number.isSafeInteger(m[k]) && m[k] >= 0)) ||
+      typeof m.collection_status !== "string" || typeof m.source !== "string") {
+      throw new Error("Updated report API required. Payment amounts cannot be verified.");
+    }
+    return m;
+  }
+  function moneyMinor(value, pdf = false) {
+    return value === null ? "Needs review" : (pdf ? pesoPDF(value / 100) : peso(value / 100));
+  }
+  function reportAmountText(order, pdf = false) {
+    const m = reportMoney(order);
+    return ["Gross: " + moneyMinor(m.gross_minor, pdf),
+      "Discount: " + (m.discount_minor === null ? "N/A" : moneyMinor(m.discount_minor, pdf)),
+      "Collected: " + (m.collected_minor === null && ["cancelled", "test"].includes(m.source) ? "Excluded" : moneyMinor(m.collected_minor, pdf)),
+      m.collection_status].join("\n");
+  }
+  function financialSummary(orders) {
+    const totals = {gross:0, discount:0, collected:0, review:0};
+    for (const order of orders) {
+      const m = reportMoney(order);
+      if (["cancelled", "test"].includes(m.source)) continue;
+      totals.gross += m.gross_minor ?? 0;
+      totals.discount += m.discount_minor ?? 0;
+      totals.collected += m.collected_minor ?? 0;
+      if (m.collected_minor === null) totals.review++;
+    }
+    if (!Object.values(totals).every(Number.isSafeInteger)) throw new Error("Report amount exceeds supported limit.");
+    return totals;
+  }
+  function financialCaption(f, pdf = false) {
+    return `Known gross: ${moneyMinor(f.gross, pdf)} | Recorded discounts: ${moneyMinor(f.discount, pdf)} | Unresolved: ${f.review}`;
+  }
+  function updateFinancialCaption(orders, available = true) {
+    const sales = $("reportTotalSales");
+    if (!sales) return;
+    let note = $("jcnReportFinancialCaption");
+    if (!note) {
+      note = document.createElement("small");
+      note.id = "jcnReportFinancialCaption";
+      note.style.display = "block";
+      note.style.whiteSpace = "normal";
+      sales.insertAdjacentElement("afterend", note);
+    }
+    note.textContent = available ? "Known collections (verified PayPal + recorded COD; order creation dates). " + financialCaption(financialSummary(orders)) : "Financial data unavailable.";
+  }
 
   function peso(value) {
     const amount = Number(value || 0);
@@ -449,7 +499,7 @@
         `#${String(order.id || "").slice(0, 8)}`,
         "Order Report",
         displayDate(order.created_at),
-        peso(order.total_amount)
+        reportAmountText(order)
 
       ];
 
@@ -459,6 +509,7 @@
           document.createElement("td");
 
         cell.textContent = value;
+        cell.style.whiteSpace = "pre-line";
 
         row.append(cell);
 
@@ -597,30 +648,12 @@
 
     reportOrders.forEach(order => {
 
-      if (
-        order.status !== "Completed" ||
-        !order.created_at
-      ) {
-        return;
-      }
-
-      const date =
-        new Date(order.created_at);
-
-      const amount =
-        Number(order.total_amount || 0);
-
-      if (
-        Number.isNaN(date.getTime()) ||
-        !Number.isFinite(amount)
-      ) {
-        return;
-      }
-
-      const monthIndex =
-        Number(monthFormatter.format(date)) - 1;
-
-      monthlySales[monthIndex] += amount;
+      if (!order.created_at || phDateISO(order.created_at).slice(0, 4) !== phDateISO().slice(0, 4)) return;
+      const date = new Date(order.created_at);
+      const m = reportMoney(order);
+      if (!Number.isFinite(date.getTime()) || m.collected_minor === null) return;
+      const monthIndex = Number(monthFormatter.format(date)) - 1;
+      monthlySales[monthIndex] += m.collected_minor / 100;
 
     });
 
@@ -674,6 +707,7 @@
 
     });
 
+    chart.setAttribute("aria-label", "Known collections by order creation month, current Philippine calendar year");
     chart.replaceChildren(fragment);
 
   }
@@ -684,7 +718,8 @@
 
   function resetReportSummary() {
 
-    setText("reportTotalSales", peso(0));
+    setText("reportTotalSales", "—");
+    updateFinancialCaption([], false);
     setText("reportTotalOrders", 0);
     setText("reportTotalUsers", 0);
     setText("reportDelivered", 0);
@@ -808,13 +843,18 @@
 
       }
 
+      if (data.report_money_version !== 1) throw new Error("Updated report API required.");
+      data.orders.forEach(reportMoney);
+      const totals = financialSummary(data.orders);
+      if (totals.collected !== data.financial?.collected_minor) throw new Error("Report totals do not match.");
       reportOrders = data.orders;
+      updateFinancialCaption(reportOrders);
 
       // PERFORMANCE OVERVIEW
 
       setText(
         "reportTotalSales",
-        peso(data.totalSales)
+        moneyMinor(totals.collected)
       );
 
       setText(
@@ -1121,23 +1161,13 @@ function showNotification(icon, title, message) {
 
       });
 
-    const totalSales =
-      completedOrders.reduce((sum, order) => {
-
-        const amount =
-          Number(order.total_amount || 0);
-
-        return sum + (
-          Number.isFinite(amount)
-            ? amount
-            : 0
-        );
-
-      }, 0);
+    const financial = financialSummary(orders);
+    const totalSales = financial.collected / 100;
 
     return {
 
       totalSales,
+      financial,
 
       totalOrders:
         orders.length,
@@ -1813,7 +1843,7 @@ function showNotification(icon, title, message) {
       const summaryCards = [
 
         {
-          label: "Completed Order Sales",
+          label: "Known Collections",
           value: pesoPDF(summary.totalSales)
         },
 
@@ -1942,13 +1972,19 @@ function showNotification(icon, title, message) {
         25
       );
 
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.text("Known collections: verified PayPal + recorded COD; order creation dates.", margin, 66);
+      doc.text(financialCaption(summary.financial, true), margin, 71);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
       doc.text(
 
         "ORDER TRANSACTION DETAILS",
 
         margin,
 
-        69
+        77
 
       );
 
@@ -1977,9 +2013,7 @@ function showNotification(icon, title, message) {
             order.customer_phone
           ),
 
-          pesoPDF(
-            order.total_amount
-          ),
+          reportAmountText(order, true),
 
           pdfText(
             order.payment_method
@@ -2016,7 +2050,7 @@ function showNotification(icon, title, message) {
         32, // CUSTOMER
         48, // EMAIL
         28, // PHONE
-        25, // AMOUNT
+        48, // AMOUNT
         18, // METHOD
         20, // PAYMENT
         27, // STATUS
@@ -2042,7 +2076,7 @@ function showNotification(icon, title, message) {
 
       doc.autoTable({
 
-        startY: 73,
+        startY: 81,
 
         theme: "grid",
 
@@ -2052,7 +2086,7 @@ function showNotification(icon, title, message) {
           "Customer",
           "Email",
           "Phone",
-          "Amount",
+          "Gross / Discount / Collected",
           "Method",
           "Payment",
           "Status",
@@ -3180,7 +3214,7 @@ if (window.Swal) {
 
     console.log(
 
-      "[JCN Admin] Reports Version 16 initialized."
+      "[JCN Admin] Reports Version 17 initialized."
 
     );
 

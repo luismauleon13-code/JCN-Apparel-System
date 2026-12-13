@@ -222,7 +222,58 @@ function verifiedStudioFullPayment(order) {
     }
 }
 
+// New policy only. Historical orders do not inherit a one-peso discount.
+function hasRegularPayPalPricing(order) {
+  return order?.paypal_pricing_policy != null;
+}
+
+function regularPayPalSummary(order) {
+  if (!hasRegularPayPalPricing(order)) return null;
+  const invalid = { policy: order.paypal_pricing_policy, valid: false,
+    verified: false, original_amount: null, discount_amount: null,
+    payable_amount: null, paid_amount: null, outstanding_balance: null };
+  try {
+    if (order.paypal_pricing_policy !== 'regular-paypal-one-peso-v1' ||
+        order.payment_method !== 'PayPal') return invalid;
+    assertRegularPayPalOrder(order);
+    const original = cents(verifiedPayableTotal(order), 'Original total', false);
+    const subtotal = cents(order.subtotal, 'Subtotal', false);
+    const items = storedItems(order);
+    if (!items?.length) return invalid;
+    let sum = 0;
+    for (const item of items) {
+      const qty = Number(item.quantity);
+      if (!['string', 'number'].includes(typeof item.quantity) ||
+          !Number.isSafeInteger(qty) || qty < 1) return invalid;
+      sum += cents(item.price, 'Item price', false) * qty;
+      if (!Number.isSafeInteger(sum)) return invalid;
+    }
+    if (sum !== subtotal || original < 100 ||
+        order.paypal_discount_minor == null || order.paypal_payable_minor == null ||
+        !Number.isSafeInteger(Number(order.paypal_discount_minor)) ||
+        Number(order.paypal_discount_minor) !== original - 100 ||
+        Number(order.paypal_payable_minor) !== 100) return invalid;
+    const status = String(order.status || '').trim().toLowerCase();
+    const payment = String(order.payment_status || '').trim().toLowerCase();
+    const closed = ['cancelled','canceled'].includes(status) || ['cancelled','canceled','refunded'].includes(payment);
+    const reference = /^[A-Za-z0-9_-]{1,64}$/;
+    const verified = !closed && payment === 'paid' &&
+      order.paypal_environment === 'live' &&
+      reference.test(order.paypal_order_id || '') && reference.test(order.paypal_capture_id || '') &&
+      Number(order.paypal_amount_minor) === 100 &&
+      Number.isFinite(Date.parse(order.paypal_verified_at)) &&
+      Number.isFinite(Date.parse(order.paypal_capture_started_at)) &&
+      Number.isFinite(Date.parse(order.stock_reserved_at)) && Boolean(order.checkout_request_id);
+    const awaiting = !closed && ['pending','unpaid'].includes(payment) && !order.paypal_capture_id;
+    return {policy: order.paypal_pricing_policy, valid: true, verified,
+      original_amount: original / 100, discount_amount: (original - 100) / 100,
+      payable_amount: 1, paid_amount: verified ? 1 : (awaiting && !order.paypal_capture_started_at ? 0 : null),
+      outstanding_balance: verified || closed ? 0 : (awaiting && !order.paypal_capture_started_at ? 1 : null)};
+  } catch { return invalid; }
+}
+
 function staffPaymentEligible(order) {
+    if (hasRegularPayPalPricing(order)) return releaseBalanceSatisfied(order);
 
     const method = String(
         order?.payment_method || ""
@@ -253,6 +304,14 @@ function staffPaymentEligible(order) {
 }
 
 function releaseBalanceSatisfied(order) {
+  if (hasRegularPayPalPricing(order)) {
+    try {
+      const summary = regularPayPalSummary(order);
+      return summary?.verified === true &&
+        (order.outstanding_balance == null || cents(order.outstanding_balance) === 0) &&
+        (order.amount_paid == null || cents(order.amount_paid) === 100);
+    } catch { return false; }
+  }
   if (String(order?.payment_method || '').trim().toLowerCase() === 'paypal' && (requiresBulkPaymentIsolation(order) || order.paypal_refund_id || order.refunded_at)) return false;
   if (String(order.payment_status || '').trim().toLowerCase() !== 'paid') return false;
   try {
@@ -267,4 +326,4 @@ function releaseBalanceSatisfied(order) {
   } catch { return false; }
 }
 
-module.exports = {requiresBulkPaymentIsolation, assertRegularPayPalOrder, OrderPolicyError, CUSTOM_FIELDS, BULK_POLICY, isCustomized, cents, verifiedPayableTotal, paymentPlan, releaseBalanceSatisfied, staffPaymentEligible, requiresStudioPaymentProof, verifiedStudioFullPayment};
+module.exports = {hasRegularPayPalPricing, regularPayPalSummary, requiresBulkPaymentIsolation, assertRegularPayPalOrder, OrderPolicyError, CUSTOM_FIELDS, BULK_POLICY, isCustomized, cents, verifiedPayableTotal, paymentPlan, releaseBalanceSatisfied, staffPaymentEligible, requiresStudioPaymentProof, verifiedStudioFullPayment};
