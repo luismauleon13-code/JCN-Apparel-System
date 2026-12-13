@@ -322,6 +322,14 @@ require("./backend/services/jcn-studio-v2-bulk-application").mountBulkApplicatio
 require("./backend/services/jcn-studio-v2-bulk-routes").mountStudioBulkRoutes({
   app, supabase, authenticate: verifyCustomerToken, env: process.env
 });
+// Separate disabled-by-default disposable sandbox routes.
+if (process.env.NODE_ENV === "development" &&
+    process.env.JCN_BULK_LOCAL_MUTATIONS_ENABLED === "true" &&
+    !process.env.VERCEL && !process.env.VERCEL_ENV && !process.env.VERCEL_TARGET_ENV) {
+  require("./backend/services/jcn-studio-v2-bulk-local-http").mountLocalBulkRoutes({
+    app, supabase, authenticate: verifyCustomerToken, authenticateStaff: verifyStaffToken, env: process.env
+  });
+}
 
 async function verifyCustomerToken(req, res, next) {
   const match = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || "");

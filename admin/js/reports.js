@@ -3211,6 +3211,7 @@ if (window.Swal) {
     // LOAD REPORT DATA
 
     loadReports();
+    void jcn129FinancePanel($("reportTable")?.closest("table")?.parentElement || $("reportTable")?.parentElement);
 
     console.log(
 
@@ -3243,3 +3244,24 @@ if (window.Swal) {
   }
 
 })();
+
+// Isolated sandbox financial records. Never merged into normal business revenue.
+async function jcn129FinancePanel(parent){
+ if(!parent||window.location.protocol!=='http:'||!['localhost','127.0.0.1'].includes(window.location.hostname)||!['5000','5500'].includes(window.location.port))return;
+ const token=localStorage.getItem('adminToken');if(!token)return;
+ const section=document.createElement('section');section.hidden=true;parent.appendChild(section);
+ const base='/api/staff/studio-v2/bulk-local';
+ const active=()=>section.isConnected&&localStorage.getItem('adminToken')===token;
+ const text=(tag,value)=>{const node=document.createElement(tag);node.textContent=value;section.appendChild(node);return node;};
+ const money=n=>'PHP '+(n/100).toFixed(2);
+ const valid=n=>Number.isSafeInteger(n)&&n>=0;
+ async function request(url,body){const response=await fetch(base+url,{cache:'no-store',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});if(!response.ok)throw Error('Sandbox finance unavailable');const d=await response.json();if(!active()||d.success!==true||d.local_sandbox!==true||d.actual_payments_enabled!==false)throw Error('Unconfirmed');return d.result;}
+ try{
+  const v=await request('/financial-report');if(v?.environment!=='sandbox'||v.currency!=='PHP'||![v.order_count,v.captured_minor,v.refunded_minor,v.net_paid_minor].every(valid)||v.net_paid_minor!==v.captured_minor-v.refunded_minor||!Array.isArray(v.rows)||v.rows.length>100)throw Error('Invalid ledger');
+  text('h3','Isolated sandbox financial records');text('p','Not included in commercial revenue. Captured '+money(v.captured_minor)+' | Refunded '+money(v.refunded_minor)+' | Net '+money(v.net_paid_minor));text('p','Showing '+v.rows.length+' of '+v.order_count+' orders.');
+  for(const row of v.rows){if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(row.order_id||'')||![row.captured_minor,row.refunded_minor].every(valid)||row.refunded_minor>row.captured_minor)continue;
+   text('p',String(row.order_number||row.order_id)+' | '+String(row.status||'')+' | Captured '+money(row.captured_minor)+' | Refunded '+money(row.refunded_minor)+(row.disposition==='quarantine'?' | Stock quarantined':''));
+   if(row.can_close===true&&row.captured_minor>0&&row.captured_minor===row.refunded_minor){const b=text('button','Cancel refunded order; quarantine stock');b.type='button';b.onclick=async()=>{if(b.disabled||!active()||!window.confirm('Cancel this fully refunded SANDBOX order? Reserved stock will remain quarantined.'))return;b.disabled=true;try{const r=await request('/orders/'+row.order_id+'/close-refund',{request_id:crypto.randomUUID()});if(r?.order_id!==row.order_id||r.status!=='Cancelled'||r.disposition!=='quarantine')throw Error('Closure unconfirmed');if(active()){section.remove();await jcn129FinancePanel(parent);}}catch{if(active())text('p','Closure not confirmed. Refresh before retrying.');}};}
+  }section.hidden=false;
+ }catch{section.remove();}
+}

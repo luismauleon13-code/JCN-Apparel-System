@@ -1365,6 +1365,7 @@ ${detailField(
     `;
 
     updateActionButtons();
+    void jcn128StaffPanel($("detailContent"),order.id,"cashier",()=>openOrder(order.id));
 
   }
 
@@ -3345,3 +3346,36 @@ if (
   init();
 
 })();
+
+// Step 12.8 isolated bulk controls. Normal portal actions are unchanged.
+async function jcn128StaffPanel(parent,id,portal,refresh){
+ if(!parent||typeof window==='undefined'||!/^https?:$/.test(window.location?.protocol||'')||window.location.protocol!=='http:'||!['127.0.0.1','localhost'].includes(window.location.hostname)||!['5000','5500'].includes(window.location.port)||!(/^[0-9a-f-]{36}$/).test(String(id)))return;
+ const token=localStorage.getItem('staffToken');if(!token)return;
+ const panel=document.createElement('section');panel.className='jcn-bulk-local-panel';panel.hidden=true;parent.appendChild(panel);
+ const active=()=>panel.isConnected&&localStorage.getItem('staffToken')===token;
+ const base='/api/staff/studio-v2/bulk-local/orders/'+encodeURIComponent(id);
+ const request=async(action,body)=>{const response=await fetch(base+'/'+action,{cache:'no-store',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});if(!response.ok)throw Error('Sandbox operation unavailable');const data=await response.json();if(!active()||data.success!==true||data.local_sandbox!==true||data.actual_payments_enabled!==false||data.result?.order_id!==String(id))throw Error('Sandbox response mismatch');return data.result;};
+ try{
+  const v=await request('view');
+  if(!active()||!['cashier','admin','inventory_staff'].includes(v.role)||![v.captured_minor,v.outstanding_minor,v.refunded_minor].every(n=>Number.isSafeInteger(n)&&n>=0)||typeof v.hold!=='boolean')throw Error('Invalid ledger');
+  const line=t=>{const p=document.createElement('p');p.textContent=t;panel.appendChild(p);return p;};
+  const php=n=>'PHP '+(n/100).toFixed(2);
+  line('Isolated SANDBOX bulk ledger');line('Captured '+php(v.captured_minor)+' | Balance '+php(v.outstanding_minor)+' | Refunded '+php(v.refunded_minor));
+  if(Array.isArray(v.receipts))for(const r of v.receipts)if(['deposit','balance'].includes(r.stage)&&Number.isSafeInteger(r.amount_minor))line(r.stage+' - '+php(r.amount_minor));
+  if(v.hold)line('Reconciliation hold: preparation and release blocked.');
+  let busy=false;const controls=[];
+  function button(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;controls.push(b);b.onclick=async()=>{if(busy||!active()||!window.confirm(label+'? SANDBOX only.'))return;busy=true;controls.forEach(x=>x.disabled=true);try{await fn();if(active())await refresh();}catch{if(active())line('Action not confirmed. Refresh this order before retrying.');}finally{if(active())controls.forEach(x=>x.disabled=true);}};panel.appendChild(b);}
+  function action(label,action,revision,checked=()=>[]){if(Number.isInteger(revision)&&revision>=0&&revision<2147483647)button(label,()=>request('action',{action,revision,key:crypto.randomUUID(),checked:checked()}));}
+  if(!v.hold&&portal==='cashier'){
+   if(v.can_verify===true)action('Verify sandbox deposit','verify-order',v.cashier_revision);
+   if(v.can_release===true)action('Release sandbox order','release',v.cashier_revision);
+  }
+  if(!v.hold&&portal==='inventory'){
+   if(v.can_start===true)action('Start sandbox preparation','start',v.inventory_revision);
+   if(v.can_ready===true&&Array.isArray(v.items)&&v.items.length>0&&v.items.length<=100){const checks=v.items.map((item,i)=>{const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';label.appendChild(c);const t=document.createElement('span');t.textContent=' Item '+(i+1)+': '+String(item.title||'').slice(0,100)+' '+String(item.size||'')+' '+String(item.color||'')+' x '+String(item.quantity||'');label.appendChild(t);panel.appendChild(label);return c;});action('Mark sandbox items ready','ready',v.inventory_revision,()=>{if(checks.some(c=>!c.checked))throw Error('Checklist incomplete');return checks.map((_,i)=>i);});}
+  }
+  if(portal==='cashier'&&v.role==='admin'&&v.can_refund===true&&Array.isArray(v.receipts))for(const r of v.receipts){if(!['deposit','balance'].includes(r.stage))continue;button('Issue sandbox '+r.stage+' refund',()=>request('refund',{action:'issue',stage:r.stage}));button('Verify sandbox '+r.stage+' refund',()=>{const refund_id=window.prompt('Provider refund reference from sandbox dashboard');if(!/^[A-Za-z0-9_-]{1,64}$/.test(refund_id||''))throw Error('Invalid reference');return request('refund',{action:'verify',stage:r.stage,refund_id});});}
+  panel.hidden=false;
+ }catch{panel.remove();}
+}
+

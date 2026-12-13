@@ -10,12 +10,14 @@ const validId=x=>typeof x==='string'&&UUID.test(x)&&x===x.toLowerCase();
 function localRequest(req){
  const h=req.headers||{};
  return ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress)&&
- /^(?:localhost|127\.0\.0\.1|\[::1\]):5000$/.test(h.host||'')&&
+ /^(?:localhost|127\.0\.0\.1|\[::1\]):(?:5000|5500)$/.test(h.host||'')&&
  !Object.keys(h).some(k=>/^(?:forwarded|x-forwarded(?:-|$)|x-real-ip$|x-vercel(?:-|$))/.test(k.toLowerCase()))&&
+ (req.socket?.localPort==null||String(req.socket.localPort)===String(h.host).split(':').at(-1))&&
+ (req.socket?.localAddress==null||['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.localAddress))&&
  (!h.origin||h.origin==='http://'+h.host);
 }
 function enabled(env,req,fixture){
- return !env.VERCEL&&!env.VERCEL_ENV&&localRequest(req)&&
+ return !env.VERCEL&&!env.VERCEL_ENV&&!env.VERCEL_TARGET_ENV&&localRequest(req)&&
  env.NODE_ENV===(fixture?'test':'development')&&
  env.JCN_BULK_LEDGER_READ_ENABLED==='true'&&
  env.JCN_PAYPAL_ENVIRONMENT==='sandbox'&&env.JCN_PAYPAL_CAPSTONE_TEST_MODE==='false';
@@ -25,7 +27,7 @@ function project(plan,customerId,orderId){
  if(!plan||plan.order_id!==orderId||plan.customer_id!==customerId||plan.reservation_active!==true||plan.cancelled===true||plan.refunded===true)throw Error('Ledger unavailable');
  return reviewPayment(plan,customerId,orderId);
 }
-function register({app,authenticate,env,readOwnedPlan,fixtureService=null}){
+function register({app,authenticate,env,readOwnedPlan,fixtureService=null,supabase=null}){
  if(!app||typeof authenticate!=='function'||typeof readOwnedPlan!=='function')throw Error('Bulk route dependencies required');
  const fixture=fixtureService!==null;
  const noCache=(req,res,next)=>{res.set('Cache-Control','no-store');res.set('Pragma','no-cache');return next();};
@@ -39,7 +41,12 @@ function register({app,authenticate,env,readOwnedPlan,fixtureService=null}){
   try{
    const plan=await readOwnedPlan({customerId:req.customer.id,orderId:req.params.orderId});
    if(!plan||plan.order_id!==req.params.orderId||plan.customer_id!==req.customer.id)return fail(res,404,'Bulk order unavailable.');
-   return res.json({success:true,bulk_payment:project(plan,req.customer.id,req.params.orderId)});
+   const view=project(plan,req.customer.id,req.params.orderId);
+   if(supabase&&typeof plan.reconciliation_required==='boolean'&&env.JCN_BULK_LOCAL_MUTATIONS_ENABLED==='true'&&await require('./jcn-studio-v2-bulk-local-http').available(env,supabase,req)){
+     view.local_actions_enabled=true;view.reconciliation_required=plan.reconciliation_required;
+     if(env.JCN_BULK_LOCAL_REFUNDS_ENABLED==='true')view.local_refund_status_enabled=true;
+   }
+   return res.json({success:true,bulk_payment:view});
   }catch{return fail(res,503,'Verified bulk payment information unavailable.');}
  });
  for(const action of ['start','capture'])app.post(BASE+'/payment/'+action,noCache,gate,authenticate,owned,async(req,res)=>{
@@ -57,7 +64,7 @@ function register({app,authenticate,env,readOwnedPlan,fixtureService=null}){
 }
 function mountStudioBulkRoutes({app,authenticate,supabase,env=process.env}){
  if(!supabase||typeof supabase.rpc!=='function')throw Error('Bulk ledger RPC dependency required');
- register({app,authenticate,env,readOwnedPlan:async({customerId,orderId})=>{
+ register({app,authenticate,env,supabase,readOwnedPlan:async({customerId,orderId})=>{
   const {data,error}=await supabase.rpc(READ_RPC,{p_customer_id:customerId,p_order_id:orderId});
   if(error)throw Error('Ledger RPC unavailable');
   return data;

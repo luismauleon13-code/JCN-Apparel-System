@@ -36,7 +36,12 @@ function createBulkPaymentService({env, fixtureOnly, localRequest, readOwnedPlan
     // Deliberately not deployable. The future authenticated route adapter needs
     // database integration, cross-workflow exclusion, and review.
     if (fixtureOnly !== true || localRequest !== true || env?.NODE_ENV !== "test" || env?.VERCEL || env?.VERCEL_ENV || env?.JCN_BULK_PAYMENT_SANDBOX_ENABLED !== "true" || env?.JCN_PAYPAL_ENVIRONMENT !== "sandbox" || env?.JCN_PAYPAL_CAPSTONE_TEST_MODE !== "false" || !REF.test(String(merchantId||""))) fail("Bulk fixture service disabled");
-    if (![readOwnedPlan,rpc,provider].every(fn=>typeof fn==="function")) fail("Fixture adapters required");
+    return createVerifiedBulkCore({readOwnedPlan,rpc,provider,merchantId});
+}
+// Shared provider verification core. The fixture factory and isolated local
+// candidate factory both use the same checks; neither is a live server mount.
+function createVerifiedBulkCore({readOwnedPlan,rpc,provider,merchantId}) {
+    if (![readOwnedPlan,rpc,provider].every(fn=>typeof fn==="function") || !REF.test(String(merchantId||""))) fail("Payment adapters required");
     const inFlight = new Set();
     async function locked(key, action) {
         if (inFlight.has(key)) fail("Payment operation in progress");
@@ -68,7 +73,7 @@ function createBulkPaymentService({env, fixtureOnly, localRequest, readOwnedPlan
         async start({customerId,orderId,stage}) {
             return locked(`${orderId}:${stage}`,async()=>{
                 const ctx=await load(customerId,orderId,stage);
-                if (ctx.summary.next_stage!==stage) fail("Payment stage unavailable");
+                if (ctx.p.reconciliation_required===true || ctx.summary.next_stage!==stage) fail("Payment stage unavailable");
                 const previous=ctx.p.attempts?.[stage];
                 if (previous && previous.request_id!==ctx.requestId) fail("Existing attempt mismatch");
                 if (previous && !previous.paypal_order_id) fail("Uncertain creation; reconcile before retry");
@@ -104,7 +109,7 @@ function createBulkPaymentService({env, fixtureOnly, localRequest, readOwnedPlan
                 if (!hasCreateClaim(attempt)) fail("Provider creation claim requires reconciliation");
                 let {d,u}=await details(ctx,paypalId);
                 if (d.status==="APPROVED" && !(u.payments?.captures?.length)) {
-                    if (ctx.summary.next_stage!==stage) fail("Payment stage unavailable");
+                    if (ctx.p.reconciliation_required===true || ctx.summary.next_stage!==stage) fail("Payment stage unavailable");
                     const {x}=await call(ctx,"claim",{p_paypal_id:paypalId});
                     if (x.paypal_order_id!==paypalId) fail("Claim reference mismatch");
                     if (x.capture_claimed===true) {
@@ -122,4 +127,16 @@ function createBulkPaymentService({env, fixtureOnly, localRequest, readOwnedPlan
         }
     };
 }
-module.exports={createBulkPaymentService,planSummary,identity};
+// Explicitly local isolated client only. The actual application routes remain locked.
+function createLocalBulkPaymentService(options) {
+    require('./jcn-studio-v2-bulk-local-gate').assertLocalBulkMutation(options);
+    const {supabase,provider,merchantId}=options;
+    const rpc=(name,args)=>supabase.rpc(name,args);
+    const readOwnedPlan=async({customerId,orderId})=>{
+        const {data,error}=await rpc('jcn_studio_v2_bulk_read_v1',{p_customer_id:customerId,p_order_id:orderId});
+        if(error || (data && typeof data.reconciliation_required !== 'boolean')) fail('Verified ledger unavailable');
+        return data;
+    };
+    return createVerifiedBulkCore({readOwnedPlan,rpc,provider,merchantId});
+}
+module.exports={createBulkPaymentService,createLocalBulkPaymentService,planSummary,identity};

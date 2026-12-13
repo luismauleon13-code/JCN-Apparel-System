@@ -48,6 +48,7 @@ let checkoutNavigating = false;
 let checkoutShippingQuote = null;
 let checkoutBulkPreview = null;
 let bulkReviewAvailable = false;
+let bulkLocalAvailable = false;
 let checkoutShippingLoading = false;
 let checkoutShippingError = "";
 
@@ -482,6 +483,7 @@ async function refreshCheckoutShipping() {
   checkoutShippingQuote = null;
   checkoutBulkPreview = null;
   bulkReviewAvailable = false;
+  bulkLocalAvailable = false;
   checkoutShippingError = "";
 
   updateTotals();
@@ -563,12 +565,13 @@ async function refreshCheckoutShipping() {
       if (!checkoutBulkPreview) {
         throw new Error("Verified bulk quote required.");
       }
-      if (location.protocol === "http:" && ["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "5000") {
+      if (location.protocol === "http:" && ["localhost", "127.0.0.1"].includes(location.hostname) && ["5000", "5500"].includes(location.port)) {
         try {
           const caps = await fetch("/api/customer/studio-v2/bulk-capabilities", {cache:"no-store",headers:{Authorization:`Bearer ${token}`}});
           const c = caps.ok ? await caps.json() : null;
           bulkReviewAvailable = c?.success === true && c.checkout_review === true && c.checkout_enabled === false && c.actual_payments_enabled === false;
-        } catch { bulkReviewAvailable = false; }
+          bulkLocalAvailable = bulkReviewAvailable && c.local_checkout_enabled === true;
+        } catch { bulkReviewAvailable = false; bulkLocalAvailable = false; }
       }
     }
 
@@ -819,7 +822,7 @@ function updateTotals() {
     if (!checkoutSubmitting && !checkoutNavigating) {
       if (bulkBlocked) {
         confirmButton.textContent =
-          bulkReviewAvailable ? "Review Downpayment (No Payment)" : "Bulk Payment Unavailable";
+          bulkReviewAvailable ? ((typeof bulkLocalAvailable === "boolean" && bulkLocalAvailable) ? "Review / Create Sandbox Order" : "Review Downpayment (No Payment)") : "Bulk Payment Unavailable";
       } else if (paypalBlocked) {
         confirmButton.textContent = "PayPal Unavailable";
       } else {
@@ -1005,7 +1008,17 @@ async function confirmOrder(event) {
       const response = await fetch("/api/customer/studio-v2/bulk-checkout/prepare", {method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({payment_method:"PayPal",customer_phone:phone,shipping_address:address,total_amount:preview.total_minor/100,items:cart})});
       const data = await response.json(), r = data.review;
       if (!response.ok || data.success !== true || !r || r.payment_enabled !== false || r.actual_payments_enabled !== false || ["quantity","total_minor","initial_due_minor","balance_due_minor","subtotal_minor","shipping_minor","downpayment_minor"].some(k=>r[k]!==preview[k])) throw Error("Verified quote changed or is unavailable. Refresh checkout.");
+      if (typeof bulkLocalAvailable === "boolean" && bulkLocalAvailable && window.confirm("Create an isolated SANDBOX order? No PayPal payment will be submitted yet.")) {
+        if (localStorage.getItem("customerToken") !== token) throw Error("Session changed. Reopen checkout.");
+        const commit = await fetch("/api/customer/studio-v2/bulk-local/checkout", {method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({payment_method:"PayPal",customer_phone:phone,shipping_address:address,total_amount:preview.total_minor/100,items:cart})});
+        const result = await commit.json();
+        if (!commit.ok || result.success !== true || result.local_sandbox !== true || result.actual_payments_enabled !== false || !result.order?.id || result.order.bulk_payment?.total_minor !== r.total_minor) throw Error("Order not confirmed. Check My Orders before retrying.");
+        await showAlert("success", "Sandbox Order Created", "Open My Orders to continue the verified sandbox payment. No payment has been made.");
+        checkoutNavigating = true;
+        window.location.href = "customer-orders.html";
+      } else {
       await showAlert("info", "Verified Downpayment Review", `Initial payment: PHP ${(r.initial_due_minor/100).toFixed(2)}. Remaining balance: PHP ${(r.balance_due_minor/100).toFixed(2)}. No order was placed and no payment was made.`);
+      }
     } catch (error) { await showAlert("error", "Bulk Review Failed", error.message); }
     finally { checkoutSubmitting=false;setCheckoutLoading(false);updateTotals(); }
     return;

@@ -14,7 +14,7 @@ SET LOCAL lock_timeout='3s';
 SET LOCAL statement_timeout='60s';
 SET LOCAL check_function_bodies=on;
 -- ISOLATED TEST ONLY. Must run inside the fresh-cluster outer transaction. No COMMIT.
--- Exact six components from SHA256 a0ed32ebbc7d027abbafd26463e529b7f6a61e9c1a78f199a5312d1db01c9338.
+-- Derived from reviewed six components; Step 12.5 changes only inventory classification and fail-closed guards.
 -- =====================================================
 -- 01. BULK PAYMENT PLANS
 -- =====================================================
@@ -682,19 +682,34 @@ RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path TO ''
 AS $fn$
 DECLARE
  p jcn_order_private.bulk_payment_plans%ROWTYPE; r jcn_order_private.stock_reservations%ROWTYPE;
- i jsonb; first_item jsonb; q numeric:=0; cq numeric:=0; merch numeric:=0; has_plan boolean;
+ i jsonb; items jsonb; first_item jsonb; q numeric:=0; cq numeric:=0; merch numeric:=0; has_plan boolean;
  paid numeric; dc int; bc int; oid uuid:=(o->>'id')::uuid;
 BEGIN
  SELECT * INTO p FROM jcn_order_private.bulk_payment_plans WHERE order_id=oid; has_plan:=FOUND;
- IF jsonb_typeof(o->'inventory_items')='array' THEN
-  FOR i IN SELECT value FROM jsonb_array_elements(o->'inventory_items') LOOP
-   IF i->>'source'='studio-v2' OR i->>'is_customized'='true' OR coalesce(i->>'approved_design_id','')<>'' OR coalesce(i->>'custom_design_request_id','')<>'' THEN
-    IF coalesce(i->>'quantity','') !~ '^[0-9]{1,6}$' THEN RAISE EXCEPTION 'Invalid customized quantity'; END IF;
+ items:=o->'inventory_items';
+ IF items IS NULL OR items='null'::jsonb THEN items:='[]'::jsonb;
+ ELSIF jsonb_typeof(items)='string' THEN
+  BEGIN items:=(items#>>'{}')::jsonb;
+  EXCEPTION WHEN invalid_text_representation THEN RAISE EXCEPTION 'Invalid order inventory snapshot'; END;
+ END IF;
+ IF jsonb_typeof(items) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Invalid order inventory snapshot'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(items) AS e(value) WHERE jsonb_typeof(e.value) IS DISTINCT FROM 'object') THEN RAISE EXCEPTION 'Invalid order inventory snapshot'; END IF;
+ IF jsonb_typeof(items)='array' THEN
+  FOR i IN SELECT value FROM jsonb_array_elements(items) LOOP
+   IF i->>'source'='studio-v2' OR EXISTS(SELECT 1 FROM jsonb_each(i) AS k(key,value) WHERE k.key IN ('is_customized','customized','design_id','custom_design','design_data','customization','customization_id','custom_design_request_id','approved_design_id','approved_design_version','design_version','production_snapshot','studio_design_id','studio_approval','model_id') AND k.value NOT IN ('null'::jsonb,'false'::jsonb)) THEN
+    IF coalesce(i->>'quantity','') !~ '^[1-9][0-9]{0,5}$' THEN RAISE EXCEPTION 'Invalid customized quantity'; END IF;
     cq:=cq+(i->>'quantity')::numeric;
    END IF;
   END LOOP;
  END IF;
- IF NOT has_plan THEN IF cq>=10 THEN RAISE EXCEPTION 'Bulk ledger required'; END IF; RETURN false; END IF;
+ IF NOT has_plan THEN
+  IF cq>=10 OR lower(trim(coalesce(o->>'payment_status','')))='partially paid' OR o->>'payment_plan'='deposit' OR (o->'bulk_payment' IS NOT NULL AND o->'bulk_payment'<>'null'::jsonb) THEN RAISE EXCEPTION 'Bulk ledger required'; END IF;
+  IF o->>'required_downpayment' IS NOT NULL THEN
+   IF o->>'required_downpayment' !~ '^[0-9]+([.][0-9]{1,2})?$' THEN RAISE EXCEPTION 'Invalid downpayment'; END IF;
+   IF (o->>'required_downpayment')::numeric>0 THEN RAISE EXCEPTION 'Bulk ledger required'; END IF;
+  END IF;
+  RETURN false;
+ END IF;
  IF action_name IS NULL OR action_name NOT IN ('verify-order','start','ready','release') THEN RAISE EXCEPTION 'Bulk staff action blocked'; END IF;
  IF p.environment IS DISTINCT FROM 'sandbox' OR p.custom_quantity NOT BETWEEN 10 AND 30
  OR o->>'payment_method' IS DISTINCT FROM 'PayPal' OR coalesce(o->>'status','') NOT IN ('Processing','Preparing','To Ship')
@@ -707,9 +722,9 @@ BEGIN
  SELECT * INTO r FROM jcn_order_private.stock_reservations WHERE order_id=oid FOR UPDATE;
  IF NOT FOUND OR r.ended_at IS NOT NULL OR r.customer_id IS DISTINCT FROM (o->>'user_id')::uuid OR r.request_id IS DISTINCT FROM (o->>'checkout_request_id')::uuid THEN RAISE EXCEPTION 'Bulk reservation invalid'; END IF;
  IF jsonb_typeof(o->'inventory_items') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Bulk items invalid'; END IF;
- first_item:=o->'inventory_items'->0;
+ first_item:=items->0;
  IF coalesce(first_item->>'approved_design_version','') !~ '^[1-9][0-9]{0,8}$' OR coalesce(first_item->>'product_id','') !~ '^[0-9a-fA-F-]{36}$' OR coalesce(first_item->>'approved_snapshot_sha256','') !~ '^[0-9a-fA-F]{64}$' OR o->>'checkout_request_id' IS NULL THEN RAISE EXCEPTION 'Bulk approval invalid'; END IF;
- FOR i IN SELECT value FROM jsonb_array_elements(o->'inventory_items') LOOP
+ FOR i IN SELECT value FROM jsonb_array_elements(items) LOOP
   IF i->>'source' IS DISTINCT FROM 'studio-v2' OR i->'is_customized' IS DISTINCT FROM 'true'::jsonb
   OR i->>'approved_design_id' IS DISTINCT FROM o->>'checkout_request_id' OR i->>'custom_design_request_id' IS DISTINCT FROM o->>'checkout_request_id'
   OR i->>'approved_design_version' IS DISTINCT FROM first_item->>'approved_design_version' OR i->>'product_id' IS DISTINCT FROM first_item->>'product_id'
@@ -775,18 +790,34 @@ CREATE FUNCTION jcn_order_private.bulk_end_decision_v1(
  o jsonb,r jsonb,p jsonb,has_attempt boolean,has_capture boolean,action_name text,at_time timestamptz
 ) RETURNS text LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path TO ''
 AS $fn$
-DECLARE i jsonb; q numeric:=0; custom_qty numeric:=0; recognized boolean:=false;
+DECLARE i jsonb; items jsonb; q numeric:=0; custom_qty numeric:=0; recognized boolean:=false;
 BEGIN
- IF jsonb_typeof(o->'inventory_items')='array' THEN
-  FOR i IN SELECT value FROM jsonb_array_elements(o->'inventory_items') LOOP
-   IF i->>'source'='studio-v2' OR i->>'is_customized'='true' OR coalesce(i->>'approved_design_id','')<>'' OR coalesce(i->>'custom_design_request_id','')<>'' THEN
+ items:=o->'inventory_items';
+ IF items IS NULL OR items='null'::jsonb THEN items:='[]'::jsonb;
+ ELSIF jsonb_typeof(items)='string' THEN
+  BEGIN items:=(items#>>'{}')::jsonb;
+  EXCEPTION WHEN invalid_text_representation THEN RETURN 'hold'; END;
+ END IF;
+ IF jsonb_typeof(items) IS DISTINCT FROM 'array' THEN RETURN 'hold'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(items) AS e(value) WHERE jsonb_typeof(e.value) IS DISTINCT FROM 'object') THEN RETURN 'hold'; END IF;
+ IF jsonb_typeof(items)='array' THEN
+  FOR i IN SELECT value FROM jsonb_array_elements(items) LOOP
+   IF i->>'source'='studio-v2' OR EXISTS(SELECT 1 FROM jsonb_each(i) AS k(key,value) WHERE k.key IN ('is_customized','customized','design_id','custom_design','design_data','customization','customization_id','custom_design_request_id','approved_design_id','approved_design_version','design_version','production_snapshot','studio_design_id','studio_approval','model_id') AND k.value NOT IN ('null'::jsonb,'false'::jsonb)) THEN
     recognized:=true;
     IF coalesce(i->>'quantity','') !~ '^[1-9][0-9]{0,5}$' THEN RETURN 'hold'; END IF;
     custom_qty:=custom_qty+(i->>'quantity')::numeric;
    END IF;
   END LOOP;
  END IF;
- IF p IS NULL AND custom_qty<10 AND has_attempt IS FALSE AND has_capture IS FALSE THEN RETURN 'regular'; END IF;
+ IF p IS NULL AND custom_qty<10 AND has_attempt IS FALSE AND has_capture IS FALSE THEN
+  IF lower(trim(coalesce(o->>'payment_status','')))='partially paid' OR o->>'payment_plan'='deposit' OR (o->'bulk_payment' IS NOT NULL AND o->'bulk_payment'<>'null'::jsonb) THEN RETURN 'hold'; END IF;
+  IF o->>'required_downpayment' IS NOT NULL THEN
+   IF o->>'required_downpayment' !~ '^[0-9]+([.][0-9]{1,2})?$' THEN RETURN 'hold'; END IF;
+   IF (o->>'required_downpayment')::numeric>0 THEN RETURN 'hold'; END IF;
+  END IF;
+  RETURN 'regular';
+ END IF;
+ IF jsonb_typeof(o->'inventory_items') IS DISTINCT FROM 'array' THEN RETURN 'hold'; END IF;
  IF p IS NULL OR NOT recognized OR custom_qty NOT BETWEEN 10 AND 30 OR p->>'environment' IS DISTINCT FROM 'sandbox' OR p->>'order_id' IS DISTINCT FROM o->>'id'
  OR (p->>'custom_quantity')::numeric IS DISTINCT FROM custom_qty
  OR o->>'payment_method' IS DISTINCT FROM 'PayPal'
@@ -796,7 +827,7 @@ BEGIN
  OR o->>'checkout_request_id' IS NULL OR o->>'stock_reserved_at' IS NULL
  OR r IS NULL OR r->>'order_id' IS DISTINCT FROM o->>'id' OR r->>'customer_id' IS DISTINCT FROM o->>'user_id' OR r->>'request_id' IS DISTINCT FROM o->>'checkout_request_id'
  THEN RETURN 'hold'; END IF;
- FOR i IN SELECT value FROM jsonb_array_elements(o->'inventory_items') LOOP
+ FOR i IN SELECT value FROM jsonb_array_elements(items) LOOP
   IF i->>'source' IS DISTINCT FROM 'studio-v2' OR i->'is_customized' IS DISTINCT FROM 'true'::jsonb
   OR i->>'approved_design_id' IS DISTINCT FROM o->>'checkout_request_id'
   OR i->>'custom_design_request_id' IS DISTINCT FROM o->>'checkout_request_id'
@@ -867,8 +898,9 @@ DO $acl_verify$ DECLARE f record; n int:=0; BEGIN
     IF EXISTS(SELECT 1 FROM pg_class WHERE relnamespace='jcn_order_private'::regnamespace AND relname IN ('bulk_payment_plans','bulk_payment_attempts','bulk_payment_captures') AND NOT relrowsecurity) THEN RAISE EXCEPTION 'Missing RLS'; END IF;
     IF EXISTS(SELECT 1 FROM pg_class WHERE relnamespace='jcn_order_private'::regnamespace AND relname IN ('bulk_payment_plans','bulk_payment_captures','bulk_payment_attempts','bulk_payment_balances') AND (has_table_privilege('anon',oid,'SELECT') OR has_table_privilege('authenticated',oid,'SELECT') OR has_table_privilege('anon',oid,'INSERT') OR has_table_privilege('authenticated',oid,'INSERT'))) THEN RAISE EXCEPTION 'Unexpected browser access'; END IF;
 END $acl_verify$;
-SELECT 'PASS: exact candidate assembly and original 17 function ACL checks';
+SELECT 'PASS: corrected candidate assembly and original 17 function ACL checks';
 
+-- Step 12.5: normalized classification, invalid snapshots fail closed; active bulk rows still require native arrays.
 -- Proposed atomic application route guard promotion. Review only. No production activation.
 -- The exact cloned RPCs above were previously tested in isolation. Here we propose
 -- promoting their guard bodies to existing RPC names while preserving their ACL.

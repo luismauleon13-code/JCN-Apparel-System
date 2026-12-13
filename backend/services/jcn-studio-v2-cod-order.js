@@ -323,7 +323,7 @@ async function createStudioOrder({
 
   localRequest = false
 
-}, paymentMethod, bulkPrepare = false) {
+}, paymentMethod, bulkPrepare = false, bulkCommit = false) {
 
   if (bulkPrepare) {
     if (env.NODE_ENV !== "development" || env.VERCEL || env.VERCEL_ENV || env.VERCEL_TARGET_ENV ||
@@ -532,7 +532,7 @@ async function createStudioOrder({
   ===================================================== */
 
   if (row.order_id) {
-    if (bulkPrepare) fail("This design already has an order. Check My Orders.");
+    if (bulkPrepare && !bulkCommit) fail("This design already has an order. Check My Orders.");
 
     const {
 
@@ -596,7 +596,7 @@ async function createStudioOrder({
       );
     }
 
-    return safeOrder(existing);
+    return bulkCommit ? verifiedBulkResult(supabase, customerId, existing, totalQuantity, requestedTotal) : safeOrder(existing);
   }
 
 
@@ -932,7 +932,7 @@ async function createStudioOrder({
   ===================================================== */
 
   // Review-only: return monetary values, never the private commit arguments.
-  if (bulkPrepare) {
+  if (bulkPrepare && !bulkCommit) {
     return {
       quantity: totalQuantity, subtotal_minor: cents(subtotal),
       shipping_minor: cents(shipping.delivery_fee), total_minor: cents(plan.total_approved_amount),
@@ -950,7 +950,7 @@ async function createStudioOrder({
 
   } = await supabase.rpc(
 
-    paymentMethod === "COD"
+    bulkCommit ? "jcn_studio_v2_commit_bulk_v1" : paymentMethod === "COD"
       ? "jcn_studio_v2_commit_cod_v2"
       : "jcn_studio_v2_commit_paypal_v1",
 
@@ -986,7 +986,7 @@ async function createStudioOrder({
     );
   }
 
-  return safeOrder(order);
+  return bulkCommit ? verifiedBulkResult(supabase, customerId, order, totalQuantity, requestedTotal) : safeOrder(order);
 }
 
 
@@ -1006,8 +1006,24 @@ async function prepareStudioBulkOrder(options) {
   return createStudioOrder(options, "PayPal", true);
 }
 
+// Internal mutation candidate. Never mount this function against the current main database.
+async function verifiedBulkResult(supabase, customerId, order, quantity, expectedMinor) {
+  const result = safeOrder(order);
+  if (cents(result.total_amount) !== expectedMinor) fail("Bulk order confirmation requires reconciliation.", 503);
+  const {data, error} = await supabase.rpc("jcn_studio_v2_bulk_read_v1", {p_customer_id:customerId,p_order_id:result.id});
+  if (error || !data || data.customer_id !== customerId || data.order_id !== result.id || data.reservation_active !== true || data.cancelled === true || data.refunded === true || typeof data.reconciliation_required !== "boolean") fail("Bulk order confirmation requires reconciliation.", 503);
+  const {planSummary} = require("./jcn-studio-v2-bulk-payment");
+  const summary = planSummary(data);
+  if (summary.quantity !== quantity || summary.total_minor !== expectedMinor) fail("Bulk ledger mismatch. Check My Orders.", 503);
+  return {...result, bulk_payment:{...summary,reconciliation_required:data.reconciliation_required===true,payment_enabled:false,actual_payments_enabled:false}};
+}
+async function commitStudioBulkOrder(options) {
+  require("./jcn-studio-v2-bulk-local-gate").assertLocalBulkMutation(options);
+  return createStudioOrder(options, "PayPal", true, true);
+}
 module.exports = {
   createStudioCODOrder,
   createStudioPayPalOrder,
-  prepareStudioBulkOrder
+  prepareStudioBulkOrder,
+  commitStudioBulkOrder
 };

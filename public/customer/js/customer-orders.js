@@ -1222,12 +1222,14 @@ ${order.test_items?.length
   }
   if (bulkPaymentOrder && !cancelled) {
     void refreshSelectedBulkLedger(order, ledgerRequest);
+  } else if (bulkPaymentOrder && cancelled) {
+    void jcn129ClosedReceipt(order, ledgerRequest);
   }
 }
 
 // Read-only same-origin local ledger lookup; never submits payment or refund.
 async function refreshSelectedBulkLedger(order, requestId) {
-  if (!["localhost", "127.0.0.1"].includes(window.location.hostname) || window.location.port !== "5000") return;
+  if (window.location.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(window.location.hostname) || !["5000", "5500"].includes(window.location.port)) return;
   const token = localStorage.getItem("customerToken");
   if (!token) return;
   try {
@@ -1245,6 +1247,52 @@ async function refreshSelectedBulkLedger(order, requestId) {
     if (!target) return;
     order.bulk_payment = ledger;
     target.innerHTML = bulkOrderPaymentSummary(order);
+    // Only the isolated-contract server can enable these separate controls.
+    if (ledger.local_actions_enabled === true && typeof ledger.reconciliation_required === "boolean" && typeof document.createElement === "function") {
+      const current = () => requestId === bulkLedgerRequestId && selectedOrderId === String(order.id) && allOrders.includes(order) && localStorage.getItem("customerToken") === token;
+      const base = `/api/customer/studio-v2/bulk-local/orders/${encodeURIComponent(order.id)}`;
+      const post = async (action, body) => {
+        if (!current()) throw Error("Order selection or session changed.");
+        const res = await fetch(base + "/" + action, {method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify(body)});
+        const out = await res.json();
+        if (!res.ok || out.success !== true || out.local_sandbox !== true || out.actual_payments_enabled !== false) throw Error("Operation not confirmed. Reconcile before retrying.");
+        return out;
+      };
+      const button = (text, act) => {
+        const b = document.createElement("button"); b.type="button"; b.className="pay-btn"; b.textContent=text;
+        b.onclick=async()=>{if(b.disabled||!current())return;b.disabled=true;try{await act();}catch{await Swal.fire({icon:"warning",title:"Sandbox operation not confirmed",text:"Refresh My Orders or request reconciliation. Do not pay again blindly."});}finally{b.disabled=false;}};
+        target.appendChild(b);
+      };
+      if (ledger.reconciliation_required && ledger.local_refund_status_enabled === true) {
+        button("Sandbox refund status / receipt", async()=>{
+          if(!current())return;
+          const res=await fetch(base+"/refund-status",{cache:"no-store",headers:{Authorization:`Bearer ${token}`}});
+          const out=await res.json(),r=out.result;
+          if(!current()||!res.ok||out.success!==true||out.local_sandbox!==true||out.actual_payments_enabled!==false||r?.order_id!==order.id||r.hold!==true||!["review-required","refund-confirmed"].includes(r.status)||![r.captured_minor,r.refunded_minor,r.net_paid_minor].every(n=>Number.isSafeInteger(n)&&n>=0)||r.captured_minor-r.refunded_minor!==r.net_paid_minor)throw Error("Refund receipt unavailable");
+          await Swal.fire({icon:"info",title:r.status==="refund-confirmed"?"Sandbox refund confirmed":"Sandbox reconciliation pending",text:`Captured PHP ${(r.captured_minor/100).toFixed(2)}; verified refunds PHP ${(r.refunded_minor/100).toFixed(2)}; net paid PHP ${(r.net_paid_minor/100).toFixed(2)}. Order remains on hold.`});
+        });
+      }
+      if (!ledger.reconciliation_required && ["deposit","balance"].includes(ledger.next_stage)) {
+        const stage=ledger.next_stage;
+        button(stage==="deposit"?"Sandbox Downpayment / Verify":"Sandbox Balance / Verify",async()=>{
+          if(!window.confirm("Continue or verify the existing SANDBOX payment?"))return;
+          const {result}=await post("start",{stage});
+          if(!current()||result?.order_id!==order.id||result.stage!==stage||!(/^[A-Za-z0-9_-]{1,64}$/).test(result.paypal_order_id||""))throw Error("Payment reference mismatch");
+          if(result.approve_url){const url=new URL(result.approve_url);if(url.origin!=="https://www.sandbox.paypal.com"||url.username||url.password)throw Error("Invalid approval URL");try{sessionStorage.setItem("jcn128BulkReturn",JSON.stringify({orderId:String(order.id),stage,paypalId:result.paypal_order_id,customerId:String(getCurrentCustomer().id)}));}catch{} window.location.href=url.href;return;}
+          if(result.requires_capture_verification!==true||!window.confirm("Verify the existing approved SANDBOX payment?"))return;
+          const verified=await post("capture",{stage,paypal_id:result.paypal_order_id});
+          if(verified.result?.order_id!==order.id||verified.result?.stage!==stage)throw Error("Receipt mismatch");
+          await Swal.fire({icon:"success",title:"Sandbox payment verified",text:"Refresh My Orders for the current ledger."});
+          await loadOrders();
+        });
+      }
+      if(!ledger.reconciliation_required && ledger.requires_reconciliation === true)button("Request Sandbox Reconciliation",async()=>{
+        if(!window.confirm("Request reconciliation? This places a hold; no refund will be sent."))return;
+        const reason=ledger.amount_paid_minor>0?"refund-request":"uncertain-payment";
+        await post("reconciliation",{reason});
+        await Swal.fire({icon:"info",title:"Reconciliation hold requested",text:"No refund was issued."});await loadOrders();
+      });
+    }
   } catch { /* Existing unavailable notice remains; never infer payment from failed lookup. */ }
 }
 
@@ -2922,6 +2970,7 @@ async function handleRegularPayPalReturn(url) {
 }
 
 async function handlePaymentReturn() {
+    if (await jcn128BulkReturn()) return;
     if (await handleRegularPayPalReturn(new URL(window.location.href))) return;
 
 
@@ -3241,3 +3290,37 @@ window.loadOrders = loadOrders;
     initializeOrdersMobileSidebar();
   }
 })();
+
+// A provider return is not a receipt. Never use query parameters as payment evidence.
+async function jcn128BulkReturn(){
+ const url=new URL(window.location.href),mode=url.searchParams.get('jcn_bulk_return');
+ if(mode===null)return false;
+ const clean=()=>{for(const k of ['jcn_bulk_return','token','PayerID'])url.searchParams.delete(k);history.replaceState({},document.title,url.pathname+url.search+url.hash);};
+ try{
+  if(window.location.protocol!=='http:'||!['localhost','127.0.0.1'].includes(window.location.hostname)||!['5000','5500'].includes(window.location.port))return true;
+  const saved=JSON.parse(sessionStorage.getItem('jcn128BulkReturn')||'null'),customer=getCurrentCustomer();
+  if(!saved||String(customer.id)!==saved.customerId||!['deposit','balance'].includes(saved.stage)||!(/^[0-9a-f-]{36}$/).test(saved.orderId)||!(/^[A-Za-z0-9_-]{1,64}$/).test(saved.paypalId)||!allOrders.some(o=>String(o.id)===saved.orderId&&String(o.user_id)===saved.customerId&&isBulkStudioPaymentOrder(o)))throw Error('Sandbox return requires manual order review.');
+  selectOrder(saved.orderId);
+  if(mode==='cancel'){await Swal.fire({icon:'info',title:'Sandbox approval cancelled',text:'No capture was submitted by this return. Check the existing order before retrying.'});return true;}
+  if(mode!=='approved'||url.searchParams.get('token')!==saved.paypalId)throw Error('Sandbox reference mismatch. Verify the existing payment from My Orders.');
+  const result=await Swal.fire({icon:'question',title:'Verify existing sandbox payment?',text:'The server will check the existing approved transaction. This does not create a new PayPal order.',showCancelButton:true});
+  if(!result.isConfirmed)return true;
+  const token=localStorage.getItem('customerToken');if(!token||String(getCurrentCustomer().id)!==saved.customerId)throw Error('Session changed.');
+  const res=await fetch('/api/customer/studio-v2/bulk-local/orders/'+encodeURIComponent(saved.orderId)+'/capture',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({stage:saved.stage,paypal_id:saved.paypalId})});
+  const data=await res.json();if(!res.ok||data.success!==true||data.local_sandbox!==true||data.actual_payments_enabled!==false||data.result?.order_id!==saved.orderId||data.result?.stage!==saved.stage||!['Partially Paid','Paid'].includes(data.result.payment_status))throw Error('Capture not confirmed. Request reconciliation before paying again.');
+  sessionStorage.removeItem('jcn128BulkReturn');await loadOrders();selectOrder(saved.orderId);await Swal.fire({icon:'success',title:'Sandbox payment verified',text:'The ledger has been refreshed.'});
+ }catch(e){await Swal.fire({icon:'warning',title:'Sandbox payment needs review',text:e.message});}
+ finally{clean();}
+ return true;
+}
+
+
+// Read only: the original payment ledger intentionally rejects cancelled orders.
+async function jcn129ClosedReceipt(order,requestId){
+ if(window.location.protocol!=='http:'||!['localhost','127.0.0.1'].includes(window.location.hostname)||!['5000','5500'].includes(window.location.port))return;
+ const token=localStorage.getItem('customerToken');if(!token)return;
+ try{const r=await fetch('/api/customer/studio-v2/bulk-local/orders/'+encodeURIComponent(order.id)+'/refund-status',{cache:'no-store',headers:{Authorization:'Bearer '+token}});if(!r.ok)return;const d=await r.json(),v=d.result;
+  if(requestId!==bulkLedgerRequestId||selectedOrderId!==String(order.id)||!allOrders.includes(order)||localStorage.getItem('customerToken')!==token||d.success!==true||d.local_sandbox!==true||d.actual_payments_enabled!==false||v?.order_id!==order.id||v.status!=='refund-confirmed'||v.hold!==true||!Number.isSafeInteger(v.captured_minor)||v.captured_minor<=0||v.refunded_minor!==v.captured_minor||v.net_paid_minor!==0)return;
+  const target=document.getElementById('bulkLedgerSummary');if(target)target.textContent='Sandbox refund receipt: PHP '+(v.refunded_minor/100).toFixed(2)+' verified refunded. No remaining payment. Order cancelled.';
+ }catch{}
+}
