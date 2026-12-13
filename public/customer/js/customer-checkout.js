@@ -19,6 +19,8 @@ let checkoutSubmitting = false;
 let checkoutNavigating = false;
 
 let checkoutShippingQuote = null;
+let checkoutBulkPreview = null;
+let bulkReviewAvailable = false;
 let checkoutShippingLoading = false;
 let checkoutShippingError = "";
 
@@ -411,11 +413,47 @@ function calculateSubtotal() {
    VERIFY J&T SHIPPING FEE
 ========================================================= */
 
+
+function isBulkCheckoutCandidate() {
+
+    return cart.filter(isCustomizedCheckoutItem)
+        .reduce(
+            (sum, item) =>
+                sum + Number(item.quantity || 0),
+            0
+        ) >= 10;
+}
+
+function bulkCheckoutNotice(plan) {
+
+    if (!plan) {
+
+        return "Bulk customized orders require an online downpayment. Payment is temporarily unavailable.";
+    }
+
+    const money = n => "?" + (n / 100).toFixed(2);
+
+    return [
+        "BULK ORDER ? " + plan.quantity + " pieces",
+        "Required downpayment (50%): " +
+            money(plan.downpayment_minor),
+        "Shipping payable now: " +
+            money(plan.shipping_minor),
+        "Initial payment: " +
+            money(plan.initial_due_minor),
+        "Remaining balance: " +
+            money(plan.balance_due_minor),
+        "Payment unavailable during development."
+    ].join("\n");
+}
+
 async function refreshCheckoutShipping() {
   if (checkoutShippingLoading) return false;
 
   checkoutShippingLoading = true;
   checkoutShippingQuote = null;
+  checkoutBulkPreview = null;
+  bulkReviewAvailable = false;
   checkoutShippingError = "";
 
   updateTotals();
@@ -477,6 +515,33 @@ async function refreshCheckoutShipping() {
       !quote.region
     ) {
       throw new Error("Invalid shipping information.");
+    }
+
+    if (
+      data.preview?.bulk === true ||
+      isBulkCheckoutCandidate()
+    ) {
+
+      const model =
+        window.JCNStudioBulkPaymentView;
+
+      if (!model) {
+        throw new Error("Bulk payment preview unavailable.");
+      }
+
+      checkoutBulkPreview =
+        model.checkout(data.preview);
+
+      if (!checkoutBulkPreview) {
+        throw new Error("Verified bulk quote required.");
+      }
+      if (location.protocol === "http:" && ["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "5000") {
+        try {
+          const caps = await fetch("/api/customer/studio-v2/bulk-capabilities", {cache:"no-store",headers:{Authorization:`Bearer ${token}`}});
+          const c = caps.ok ? await caps.json() : null;
+          bulkReviewAvailable = c?.success === true && c.checkout_review === true && c.checkout_enabled === false && c.actual_payments_enabled === false;
+        } catch { bulkReviewAvailable = false; }
+      }
     }
 
     checkoutShippingQuote = quote;
@@ -625,8 +690,21 @@ function updateTotals() {
     note.style.display =
       isPayPal && quote ? "block" : "none";
 
-    note.textContent =
-      "PayPal charges the verified merchandise total plus shipping.";
+    const bulkOrder =
+      isBulkCheckoutCandidate() ||
+      Boolean(checkoutBulkPreview);
+
+    note.style.whiteSpace =
+      bulkOrder ? "pre-line" : "";
+
+    note.style.display =
+      bulkOrder || (isPayPal && quote)
+        ? "block"
+        : "none";
+
+    note.textContent = bulkOrder
+      ? bulkCheckoutNotice(checkoutBulkPreview)
+      : "PayPal charges the verified merchandise total plus shipping.";
   }
 
   // CHECKOUT BUTTON
@@ -635,7 +713,26 @@ function updateTotals() {
     document.getElementById("confirmOrderBtn");
 
   if (confirmButton) {
+    const bulkBlocked =
+      isBulkCheckoutCandidate() ||
+      Boolean(checkoutBulkPreview);
+
+    if (bulkBlocked) {
+
+      confirmButton.textContent =
+        bulkReviewAvailable ? "Review Downpayment (No Payment)" : "Bulk Payment Unavailable";
+
+    } else if (
+      ["Bulk Payment Unavailable", "Review Downpayment (No Payment)"].includes(confirmButton.textContent)
+    ) {
+
+      confirmButton.textContent = isPayPal
+        ? "Pay with PayPal"
+        : "Confirm Order";
+    }
+
     confirmButton.disabled =
+      (bulkBlocked && !bulkReviewAvailable) ||
       checkoutSubmitting ||
       checkoutNavigating ||
       checkoutShippingLoading ||
@@ -788,6 +885,32 @@ function setupCheckoutForm() {
 
 async function confirmOrder(event) {
   event.preventDefault();
+
+  if (
+    isBulkCheckoutCandidate() ||
+    checkoutBulkPreview
+  ) {
+
+    if (!bulkReviewAvailable || !checkoutBulkPreview || checkoutSubmitting || checkoutNavigating) {
+      await showAlert("info", "Bulk Payment", "Online downpayment integration is not yet available.");
+      return;
+    }
+    checkoutSubmitting = true;
+    setCheckoutLoading(true, "Verifying Downpayment...");
+    try {
+      const token = localStorage.getItem("customerToken");
+      const address = document.getElementById("address")?.value?.trim();
+      const phone = document.getElementById("phone")?.value?.trim();
+      const preview = checkoutBulkPreview;
+      if (!token || !address || !/^09[0-9]{9}$/.test(phone || "")) throw Error("Verify your contact and shipping details.");
+      const response = await fetch("/api/customer/studio-v2/bulk-checkout/prepare", {method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({payment_method:"PayPal",customer_phone:phone,shipping_address:address,total_amount:preview.total_minor/100,items:cart})});
+      const data = await response.json(), r = data.review;
+      if (!response.ok || data.success !== true || !r || r.payment_enabled !== false || r.actual_payments_enabled !== false || ["quantity","total_minor","initial_due_minor","balance_due_minor","subtotal_minor","shipping_minor","downpayment_minor"].some(k=>r[k]!==preview[k])) throw Error("Verified quote changed or is unavailable. Refresh checkout.");
+      await showAlert("info", "Verified Downpayment Review", `Initial payment: PHP ${(r.initial_due_minor/100).toFixed(2)}. Remaining balance: PHP ${(r.balance_due_minor/100).toFixed(2)}. No order was placed and no payment was made.`);
+    } catch (error) { await showAlert("error", "Bulk Review Failed", error.message); }
+    finally { checkoutSubmitting=false;setCheckoutLoading(false);updateTotals(); }
+    return;
+  }
 
   if (
     checkoutSubmitting ||
@@ -1138,13 +1261,311 @@ async function persistRegularCheckoutAttempt(method, payload, preferredId = null
 }
 
 // PayPal uses a normal form POST; no browser fetch or extra confirmation.
+
+/* =========================================================
+   STUDIO V2 ? CONTROLLED CUSTOMIZED PAYPAL CHECKOUT
+========================================================= */
+
+function studioPayPalTestEnabled() {
+
+    return (
+        location.protocol === "http:" &&
+        location.hostname === "127.0.0.1" &&
+        location.port === "5000" &&
+        new URLSearchParams(location.search)
+            .get("studio_paypal_test") === "1"
+    );
+}
+
+async function createCustomizedPayPalCheckout(token, user) {
+
+    if (!studioPayPalTestEnabled()) {
+        throw new Error(
+            "Customized PayPal checkout is not yet available."
+        );
+    }
+
+    const uuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    const session = getCheckoutSession();
+
+    if (!session || session.regularCheckoutAttempt) {
+        throw new Error(
+            "Previous checkout requires review."
+        );
+    }
+
+    if (
+        !cart.length ||
+        cart.some(item =>
+            item.source !== "studio-v2" ||
+            item.is_customized !== true
+        )
+    ) {
+        throw new Error(
+            "Mixed customized and regular checkout is not available."
+        );
+    }
+
+    const reviewId = cart[0].approved_design_id;
+    const version = Number(cart[0].approved_design_version);
+
+    const keys = new Set();
+
+    if (
+        !uuid.test(String(reviewId || "")) ||
+        !Number.isSafeInteger(version) ||
+        version < 1 ||
+        cart.some(item => {
+
+            if (
+                item.approved_design_id !== reviewId ||
+                item.custom_design_request_id !== reviewId ||
+                Number(item.approved_design_version) !== version ||
+                !uuid.test(String(item.product_id || "")) ||
+                !item.cartKey ||
+                keys.has(item.cartKey) ||
+                !item.size ||
+                !item.color ||
+                !Number.isSafeInteger(Number(item.quantity)) ||
+                Number(item.quantity) < 1
+            ) {
+                return true;
+            }
+
+            keys.add(item.cartKey);
+
+            return false;
+        })
+    ) {
+        throw new Error(
+            "Select all variants of one approved design."
+        );
+    }
+
+    const quantity = cart.reduce(
+        (sum, item) => sum + Number(item.quantity),
+        0
+    );
+
+    if (quantity >= 10) {
+        throw new Error(
+            "Bulk customized orders require the verified downpayment workflow."
+        );
+    }
+
+    if (!checkoutShippingQuote) {
+        throw new Error(
+            "Verify your shipping information first."
+        );
+    }
+
+    const address = (
+        document.getElementById("address")?.value ||
+        user.address ||
+        ""
+    ).trim();
+
+    const phone = (
+        document.getElementById("phone")?.value ||
+        user.phone ||
+        ""
+    ).trim();
+
+    if (
+        !address ||
+        address !== checkoutShippingQuote.address ||
+        !/^09[0-9]{9}$/.test(phone)
+    ) {
+        throw new Error(
+            "Verify your delivery address and contact number."
+        );
+    }
+
+    const total = Math.round(
+        (
+            calculateSubtotal() +
+            Number(checkoutShippingQuote.delivery_fee)
+        ) * 100
+    ) / 100;
+
+    if (!Number.isFinite(total) || total <= 0) {
+        throw new Error("Invalid checkout total.");
+    }
+
+    const items = cart.map(item => ({
+        cartKey: item.cartKey,
+        source: "studio-v2",
+        is_customized: true,
+        approved_design_id: reviewId,
+        custom_design_request_id: reviewId,
+        approved_design_version: version,
+        product_id: item.product_id,
+        size: item.size,
+        color: item.color,
+        quantity: Number(item.quantity)
+    }));
+
+    const payload = {
+        payment_method: "PayPal",
+        request_id: reviewId,
+        shipping_address: address,
+        customer_phone: phone,
+        total_amount: total,
+        items
+    };
+
+    // Preserve checkout identity before network submission.
+
+    const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(JSON.stringify(payload))
+    );
+
+    const fingerprint = Array.from(
+        new Uint8Array(digest),
+        b => b.toString(16).padStart(2, "0")
+    ).join("");
+
+    const key =
+        "jcnStudioPayPalAttempt_" +
+        user.id + "_" + reviewId;
+
+    const raw = localStorage.getItem(key);
+
+    const previous = raw ? JSON.parse(raw) : null;
+
+    if (
+        previous &&
+        previous.fingerprint !== fingerprint
+    ) {
+        throw new Error(
+            "Previous payment attempt needs review. Check My Orders."
+        );
+    }
+
+    if (
+        localStorage.getItem("customerToken") !== token ||
+        getCheckoutCustomer().id !== user.id ||
+        JSON.stringify(getCheckoutSession()) !==
+            JSON.stringify(session)
+    ) {
+        throw new Error(
+            "Checkout session changed. Review your cart."
+        );
+    }
+
+    localStorage.setItem(
+        key,
+        JSON.stringify({
+            fingerprint,
+            reviewId,
+            version,
+            requestId: reviewId
+        })
+    );
+
+    // Preserve the purchased cart snapshot.
+    // Do not clear cart items before verified capture.
+
+    if (session.source === "cart") {
+
+        const snapshotKey =
+            "jcnPayPalCart_" +
+            user.id + "_" + reviewId;
+
+        if (!localStorage.getItem(snapshotKey)) {
+
+            localStorage.setItem(
+                snapshotKey,
+                JSON.stringify({
+                    customer_id: user.id,
+                    request_id: reviewId,
+                    source: "cart",
+                    items,
+                    created_at: new Date().toISOString()
+                })
+            );
+        }
+    }
+
+    const response = await fetch(
+        API_URL + "/api/paypal/studio-v2/checkout",
+        {
+            method: "POST",
+            cache: "no-store",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer " + token
+            },
+            body: JSON.stringify(payload)
+        }
+    );
+
+    const data = await response.json();
+
+    if (
+        !response.ok ||
+        !data.success ||
+        !uuid.test(String(data.order_id || "")) ||
+        !/^[A-Za-z0-9_-]{1,64}$/.test(
+            String(data.paypal_order_id || "")
+        ) ||
+        String(data.actual_amount) !== total.toFixed(2)
+    ) {
+        throw new Error(
+            "Payment could not be confirmed. Check My Orders before retrying."
+        );
+    }
+
+    let destination;
+
+    if (data.requires_capture_verification === true) {
+
+        destination =
+            "/customer/html/customer-orders.html?" +
+            new URLSearchParams({
+                studio_paypal: "returned",
+                order_id: data.order_id,
+                paypal_order_id: data.paypal_order_id
+            });
+
+    } else {
+
+        const url = new URL(data.approve_url);
+
+        if (
+            !["https://www.paypal.com", "https://paypal.com"]
+                .includes(url.origin) ||
+            url.username ||
+            url.password
+        ) {
+            throw new Error(
+                "Invalid PayPal approval URL."
+            );
+        }
+
+        destination = url.href;
+    }
+
+    checkoutNavigating = true;
+
+    setCheckoutLoading(
+        true,
+        "Connecting to PayPal..."
+    );
+
+    location.assign(destination);
+}
+
 async function createPayPalOrder() {
   try {
     const token = localStorage.getItem("customerToken");
     const user = JSON.parse(localStorage.getItem("customerUser") || "null");
     if (!token || !user?.id) throw new Error("Please sign in again.");
     if (cart.some(isCustomizedCheckoutItem)) {
-      throw new Error("Customized PayPal checkout is not yet available.");
+      return await createCustomizedPayPalCheckout(token, user);
     }
     const signature = checkoutItemSignature(cart);
     if (!signature) throw new Error("Please review your checkout items.");
@@ -1542,6 +1963,17 @@ try {
     const reviewIds = new Set(
       cart.map(item => item.approved_design_id)
     );
+
+    if (cart.some(item =>
+      localStorage.getItem(
+        "jcnStudioPayPalAttempt_" +
+        user.id + "_" + item.approved_design_id
+      )
+    )) {
+      throw new Error(
+        "Previous PayPal attempt needs review. Check My Orders."
+      );
+    }
 
     if (
       reviewIds.size !== 1 ||

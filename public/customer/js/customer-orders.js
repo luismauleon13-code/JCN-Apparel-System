@@ -15,6 +15,7 @@ let currentFilter = "All";
 let selectedOrderId = null;
 let trackingRequestId = 0;
 let paymentBusy = false;
+let bulkLedgerRequestId = 0;
 
 /* ============================================
    PAGE INITIALIZATION
@@ -434,6 +435,131 @@ function isCancelledOrder(order) {
   );
 }
 
+
+function isBulkStudioPaymentOrder(order) {
+
+    if (
+        String(order?.payment_method || "")
+            .toLowerCase() !== "paypal"
+    ) {
+        return false;
+    }
+
+    let items = order.inventory_items;
+
+    if (typeof items === "string") {
+
+        try {
+            items = JSON.parse(items);
+        } catch {
+            return false;
+        }
+    }
+
+    if (!Array.isArray(items)) return false;
+
+    const custom = items.filter(item =>
+        item && (
+            item.source === "studio-v2" ||
+            item.is_customized === true
+        )
+    );
+
+    return custom.reduce(
+        (sum, item) =>
+            sum + Number(item.quantity || 0),
+        0
+    ) >= 10;
+}
+
+function bulkOrderPaymentSummary(order) {
+
+    if (!isBulkStudioPaymentOrder(order)) {
+        return "";
+    }
+
+    let summary = null;
+
+    try {
+
+        const saved = order.bulk_payment;
+
+        if (
+            saved &&
+            String(saved.order_id) === String(order.id) &&
+            window.JCNStudioBulkPaymentView
+        ) {
+
+            const verified =
+                window.JCNStudioBulkPaymentView.orders(
+                    saved
+                );
+
+            if (
+                verified &&
+                verified.payment_status ===
+                    (order.payment_status === "Pending" ? "Unpaid" : order.payment_status) &&
+                verified.total_minor ===
+                    Math.round(
+                        Number(order.total_amount) * 100
+                    )
+            ) {
+                summary = verified;
+            }
+        }
+
+    } catch {
+        summary = null;
+    }
+
+    let html =
+        '<div class="jcn-order-summary">' +
+        '<div class="jcn-section-title">' +
+        '<span>BULK PAYMENT SUMMARY</span></div>';
+
+    if (!summary) {
+
+        return html +
+            '<p>Verified payment balance is not yet available.</p>' +
+            '<button type="button" class="pay-btn" disabled>' +
+            'Bulk Payment Unavailable</button></div>';
+    }
+
+    html += detailRow(
+        "Payment Status",
+        summary.payment_status
+    );
+
+    html += detailRow(
+        "Verified Amount Paid",
+        formatCurrency(
+            summary.amount_paid_minor / 100
+        )
+    );
+
+    html += detailRow(
+        "Remaining Balance",
+        formatCurrency(
+            summary.outstanding_minor / 100
+        ),
+        true
+    );
+
+    if (order.bulk_payment?.requires_reconciliation === true) {
+        html += '<p>Payment requires support reconciliation before cancellation or refund. No refund has been issued.</p>';
+    }
+
+    if (summary.button_label) {
+
+        html +=
+            '<button type="button" class="pay-btn" disabled>' +
+            escapeHtml(summary.button_label) +
+            '</button>';
+    }
+
+    return html + "</div>";
+}
+
 function isWaitingPayment(order) {
   if (isCancelledOrder(order)) return false;
 
@@ -713,6 +839,7 @@ function selectOrder(orderId) {
 
   selectedOrderId = String(order.id);
   trackingRequestId++;
+  const ledgerRequest = ++bulkLedgerRequestId;
 
   document.querySelectorAll(".order-card").forEach(card => {
     card.classList.toggle(
@@ -871,6 +998,8 @@ ${order.test_items?.length
   const displayStatus = getDisplayStatus(order);
   const cancelled = isCancelledOrder(order);
   const waitingPayment = isWaitingPayment(order);
+  const bulkPaymentOrder =
+    isBulkStudioPaymentOrder(order);
 
   details.innerHTML = `
 
@@ -927,6 +1056,8 @@ ${order.test_items?.length
 
     </div>
 
+    ${bulkPaymentOrder ? `<div id="bulkLedgerSummary">${bulkOrderPaymentSummary(order)}</div>` : ""}
+
     <!-- J&T TRACKING -->
     <div class="jcn-tracking-section">
 
@@ -981,12 +1112,12 @@ ${order.test_items?.length
         : ''}
 
       ${
-        waitingPayment
+        waitingPayment && !bulkPaymentOrder
           ? `
             <button
               type="button"
               class="pay-btn"
-              data-action="${order.paypal_order_id || order.paypal_capture_id ? "verify-payment" : "pay"}"
+              data-action="${isStudioPayPalOrder(order) && isLocalStudioPaymentPage() && !order.paypal_capture_started_at && !order.paypal_capture_id ? "pay" : (order.paypal_order_id || order.paypal_capture_id ? "verify-payment" : "pay")}"
             >
               <i class="fa-brands fa-paypal"></i>
               Continue to Pay
@@ -995,8 +1126,18 @@ ${order.test_items?.length
           : ""
       }
 
+      ${waitingPayment && !bulkPaymentOrder &&
+        isStudioPayPalOrder(order) &&
+        isLocalStudioPaymentPage() &&
+        order.paypal_order_id &&
+        !order.paypal_capture_started_at &&
+        !order.paypal_capture_id
+          ? '<button type="button" class="pay-btn" data-action="verify-payment">Verify Existing Payment</button>'
+          : ""
+      }
+
       ${
-        canCancelOrder(order)
+        !bulkPaymentOrder && canCancelOrder(order)
           ? `
             <button
               type="button"
@@ -1070,6 +1211,32 @@ ${order.test_items?.length
   if (order.tracking_number && !cancelled) {
     loadLatestJntUpdate(order);
   }
+  if (bulkPaymentOrder && !cancelled) {
+    void refreshSelectedBulkLedger(order, ledgerRequest);
+  }
+}
+
+// Read-only same-origin local ledger lookup; never submits payment or refund.
+async function refreshSelectedBulkLedger(order, requestId) {
+  if (!["localhost", "127.0.0.1"].includes(window.location.hostname) || window.location.port !== "5000") return;
+  const token = localStorage.getItem("customerToken");
+  if (!token) return;
+  try {
+    const response = await fetch(`/api/customer/studio-v2/bulk-orders/${encodeURIComponent(order.id)}/payment`, {
+      cache: "no-store", headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!response.ok) return;
+    const data = await response.json();
+    const ledger = data.bulk_payment;
+    if (data.success !== true || !ledger || ledger.order_id !== order.id ||
+        ledger.payment_enabled !== false || ledger.actual_payments_enabled !== false) return;
+    if (requestId !== bulkLedgerRequestId || selectedOrderId !== String(order.id) ||
+        !allOrders.includes(order) || localStorage.getItem("customerToken") !== token) return;
+    const target = document.getElementById("bulkLedgerSummary");
+    if (!target) return;
+    order.bulk_payment = ledger;
+    target.innerHTML = bulkOrderPaymentSummary(order);
+  } catch { /* Existing unavailable notice remains; never infer payment from failed lookup. */ }
 }
 
 /* ============================================
@@ -1417,6 +1584,259 @@ function shouldShowDeliveryActions(order) {
    CUSTOMER ORDER CANCELLATION RULES
 ============================================ */
 
+
+function isLocalStudioPaymentPage() {
+
+    return (
+        window.location.protocol === "http:" &&
+        window.location.hostname === "127.0.0.1" &&
+        window.location.port === "5000"
+    );
+}
+
+function canCancelStudioPayment(order) {
+
+    return Boolean(
+        isLocalStudioPaymentPage() &&
+        isStudioPayPalOrder(order) &&
+        order.payment_method === "PayPal" &&
+        order.stock_reserved_at &&
+        ["Pending", "Pending Payment"]
+            .includes(order.status) &&
+        ["Unpaid", "Pending"]
+            .includes(order.payment_status) &&
+        [
+            "paypal_order_id",
+            "paypal_capture_id",
+            "paypal_started_at",
+            "paypal_capture_started_at",
+            "paypal_verified_at",
+            "paypal_environment",
+            "paypal_amount_minor"
+        ].every(field => order[field] == null)
+    );
+}
+
+async function cancelStudioPayment(orderId) {
+
+    if (paymentBusy) return;
+
+    paymentBusy = true;
+
+    try {
+
+        requireStudioPaymentLocalOrigin();
+
+        const order =
+            await fetchFreshPaymentOrder(orderId);
+
+        if (!canCancelStudioPayment(order)) {
+            throw new Error(
+                "This payment requires reconciliation before cancellation."
+            );
+        }
+
+        const customer = getCurrentCustomer();
+
+        const token =
+            localStorage.getItem("customerToken");
+
+        if (!token || order.user_id !== customer.id) {
+            throw new Error("Invalid customer session.");
+        }
+
+        const confirmed = await Swal.fire({
+            icon: "warning",
+            title: "Cancel Customized Order?",
+            text:
+                "Cancel this unpaid order and release its reserved inventory?",
+            showCancelButton: true,
+            confirmButtonText: "Cancel Order",
+            cancelButtonText: "Keep Order"
+        });
+
+        if (!confirmed.isConfirmed) return;
+
+        if (
+            localStorage.getItem("customerToken") !== token ||
+            getCurrentCustomer().id !== customer.id
+        ) {
+            throw new Error("Customer session changed.");
+        }
+
+        const response = await fetch(
+            API_URL +
+                "/api/paypal/studio-v2/cancel-order",
+            {
+                method: "POST",
+                cache: "no-store",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: "Bearer " + token
+                },
+                body: JSON.stringify({
+                    system_order_id: order.id
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (
+            !response.ok ||
+            !data.success ||
+            data.order_id !== order.id ||
+            data.status !== "Cancelled"
+        ) {
+            throw new Error(
+                "Cancellation could not be confirmed."
+            );
+        }
+
+        const saved =
+            await fetchFreshPaymentOrder(order.id);
+
+        if (
+            saved.user_id !== customer.id ||
+            saved.status !== "Cancelled"
+        ) {
+            throw new Error(
+                "Cancellation needs further verification."
+            );
+        }
+
+        // Preserve the cart and payment attempt history.
+
+        await loadOrders();
+
+        showSuccess("Order cancellation confirmed.");
+
+    } catch (error) {
+
+        await showError(error.message);
+
+    } finally {
+
+        paymentBusy = false;
+    }
+}
+
+async function resumeStudioPayment(order) {
+
+    requireStudioPaymentLocalOrigin();
+
+    if (
+        !isStudioPayPalOrder(order) ||
+        !isWaitingPayment(order) ||
+        order.paypal_capture_id ||
+        order.paypal_capture_started_at ||
+        order.paypal_verified_at
+    ) {
+        throw new Error(
+            "Use Verify Existing Payment or contact JCN support."
+        );
+    }
+
+    const customer = getCurrentCustomer();
+
+    const token =
+        localStorage.getItem("customerToken");
+
+    const amount = Number(order.total_amount);
+
+    if (
+        !token ||
+        order.user_id !== customer.id ||
+        !Number.isFinite(amount) ||
+        amount <= 0
+    ) {
+        throw new Error("Invalid payment session.");
+    }
+
+    const confirmed = await Swal.fire({
+        icon: "question",
+        title: "Continue Customized Payment",
+        text:
+            "Resume this order for " +
+            formatCurrency(amount) +
+            ". No duplicate system order will be created.",
+        showCancelButton: true,
+        confirmButtonText: "Continue",
+        cancelButtonText: "Cancel"
+    });
+
+    if (!confirmed.isConfirmed) return;
+
+    if (
+        localStorage.getItem("customerToken") !== token ||
+        getCurrentCustomer().id !== customer.id
+    ) {
+        throw new Error("Customer session changed.");
+    }
+
+    const response = await fetch(
+        API_URL + "/api/paypal/studio-v2/resume",
+        {
+            method: "POST",
+            cache: "no-store",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer " + token
+            },
+            body: JSON.stringify({
+                system_order_id: order.id
+            })
+        }
+    );
+
+    const data = await response.json();
+
+    if (
+        !response.ok ||
+        !data.success ||
+        data.order_id !== order.id ||
+        String(data.actual_amount) !== amount.toFixed(2) ||
+        !/^[A-Za-z0-9_-]{1,64}$/.test(
+            String(data.paypal_order_id || "")
+        ) ||
+        (
+            order.paypal_order_id &&
+            order.paypal_order_id !== data.paypal_order_id
+        )
+    ) {
+        throw new Error(
+            "Payment could not be safely resumed."
+        );
+    }
+
+    if (data.requires_capture_verification === true) {
+
+        window.location.assign(
+            "/customer/html/customer-orders.html?" +
+            new URLSearchParams({
+                studio_paypal: "returned",
+                order_id: order.id,
+                paypal_order_id: data.paypal_order_id
+            })
+        );
+
+        return;
+    }
+
+    const url = new URL(data.approve_url);
+
+    if (
+        !["https://www.paypal.com", "https://paypal.com"]
+            .includes(url.origin) ||
+        url.username ||
+        url.password
+    ) {
+        throw new Error("Invalid PayPal approval URL.");
+    }
+
+    window.location.assign(url.href);
+}
+
 function canCancelOrder(order) {
 
   if (!order || isCancelledOrder(order)) {
@@ -1434,6 +1854,10 @@ function canCancelOrder(order) {
     .toLowerCase();
 
   // RETAIN EXISTING PAYPAL CANCELLATION RESTRICTION
+
+  if (method === "paypal" && isStudioPayPalOrder(order)) {
+    return canCancelStudioPayment(order);
+  }
 
   if (method !== "cod") {
     return false;
@@ -1459,6 +1883,13 @@ async function cancelOrder(orderId) {
   const order = allOrders.find(item =>
     String(item.id) === String(orderId)
   );
+
+  if (
+    order?.payment_method === "PayPal" &&
+    isStudioPayPalOrder(order)
+  ) {
+    return await cancelStudioPayment(orderId);
+  }
 
   if (!order || !canCancelOrder(order)) {
     await showError("This order can no longer be cancelled.");
@@ -1594,7 +2025,8 @@ async function fetchFreshPaymentOrder(orderId) {
 
 function isVerifiedPaid(order) {
   return String(order.payment_method).toLowerCase() === "paypal" &&
-    order.payment_status === "Paid" && Boolean(order.paypal_capture_id) && !isCancelledOrder(order);
+    order.payment_status === "Paid" && Boolean(order.paypal_capture_id) && !isCancelledOrder(order) &&
+    (!isStudioPayPalOrder(order) || isStudioPaymentVerified(order));
 }
 
 /* ============================================
@@ -2117,7 +2549,253 @@ async function handleCapstonePaymentReturn(url) {
 }
 
 
+
+/* ============================================
+   STUDIO V2 CUSTOMIZED PAYPAL VERIFICATION
+============================================ */
+
+function isStudioPayPalOrder(order) {
+
+    let items = order?.inventory_items;
+
+    if (typeof items === "string") {
+        try {
+            items = JSON.parse(items);
+        } catch {
+            return false;
+        }
+    }
+
+    return Array.isArray(items) &&
+        items.some(item =>
+            item.source === "studio-v2" ||
+            item.is_customized === true ||
+            Boolean(item.approved_design_id)
+        );
+}
+
+function requireStudioPaymentLocalOrigin() {
+
+    if (
+        window.location.protocol !== "http:" ||
+        window.location.hostname !== "127.0.0.1" ||
+        window.location.port !== "5000"
+    ) {
+        throw new Error(
+            "Customized payment verification is not available in this environment."
+        );
+    }
+}
+
+function isStudioPaymentVerified(order) {
+
+    const totalMinor =
+        Math.round(Number(order.total_amount) * 100);
+
+    return (
+        order.paypal_environment === "live" &&
+        Boolean(order.paypal_verified_at) &&
+        Boolean(order.paypal_order_id) &&
+        Boolean(order.stock_reserved_at) &&
+        Number.isSafeInteger(totalMinor) &&
+        totalMinor > 0 &&
+        Number(order.paypal_amount_minor) === totalMinor
+    );
+}
+
+function studioPaymentCaptureEndpoint(order) {
+
+    if (!isStudioPayPalOrder(order)) {
+        return "/api/paypal/capture-order";
+    }
+
+    requireStudioPaymentLocalOrigin();
+
+    return "/api/paypal/studio-v2/capture";
+}
+
+async function handleStudioPayPalReturn(url) {
+
+    const state =
+        url.searchParams.get("studio_paypal");
+
+    if (!state) return false;
+
+    try {
+
+        requireStudioPaymentLocalOrigin();
+
+        if (state === "cancelled") {
+
+            await Swal.fire({
+                icon: "info",
+                title: "Payment Cancelled",
+                text:
+                    "Payment was not confirmed. Check My Orders before retrying."
+            });
+
+            return true;
+        }
+
+        if (state !== "returned") {
+            throw new Error("Invalid payment return.");
+        }
+
+        const orderId =
+            url.searchParams.get("order_id");
+
+        const paypalId =
+            url.searchParams.get("paypal_order_id");
+
+        const uuid =
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+        if (
+            !uuid.test(String(orderId || "")) ||
+            !/^[A-Za-z0-9_-]{1,64}$/.test(
+                String(paypalId || "")
+            )
+        ) {
+            throw new Error(
+                "Invalid payment reference."
+            );
+        }
+
+        const token =
+            localStorage.getItem("customerToken");
+
+        const customer = getCurrentCustomer();
+
+        if (!token || !customer?.id) {
+            throw new Error("Please sign in again.");
+        }
+
+        let order =
+            await fetchFreshPaymentOrder(orderId);
+
+        if (
+            !isStudioPayPalOrder(order) ||
+            String(order.user_id) !== String(customer.id) ||
+            order.paypal_order_id !== paypalId ||
+            order.payment_method !== "PayPal"
+        ) {
+            throw new Error(
+                "Payment reference does not match your order."
+            );
+        }
+
+        if (!isVerifiedPaid(order)) {
+
+            if (!isWaitingPayment(order)) {
+                throw new Error(
+                    "This payment requires reconciliation."
+                );
+            }
+
+            const response = await fetch(
+                API_URL +
+                studioPaymentCaptureEndpoint(order),
+                {
+                    method: "POST",
+                    cache: "no-store",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: "Bearer " + token
+                    },
+                    body: JSON.stringify({
+                        system_order_id: orderId,
+                        paypal_order_id: paypalId
+                    })
+                }
+            );
+
+            const data = await response.json();
+
+            if (
+                !response.ok ||
+                !data.success ||
+                !data.paypal_capture_id
+            ) {
+                throw new Error(
+                    "Payment needs review. Do not pay again."
+                );
+            }
+
+            order =
+                await fetchFreshPaymentOrder(orderId);
+
+            if (
+                !isStudioPayPalOrder(order) ||
+                String(order.user_id) !== String(customer.id) ||
+                order.paypal_order_id !== paypalId ||
+                order.paypal_capture_id !==
+                    data.paypal_capture_id ||
+                !isVerifiedPaid(order)
+            ) {
+                throw new Error(
+                    "Payment is not yet confirmed in JCN."
+                );
+            }
+        }
+
+        if (
+            localStorage.getItem("customerToken") !== token ||
+            getCurrentCustomer().id !== customer.id
+        ) {
+            throw new Error(
+                "Customer session changed."
+            );
+        }
+
+        await clearVerifiedAttempt(order);
+
+        await loadOrders();
+
+        selectOrder(order.id);
+
+        await Swal.fire({
+            icon: "success",
+            title: "Payment Verified",
+            text:
+                "Your customized order payment has been confirmed."
+        });
+
+        return true;
+
+    } catch (error) {
+
+        await showError(error.message);
+
+        return true;
+
+    } finally {
+
+        for (const key of [
+            "studio_paypal",
+            "order_id",
+            "paypal_order_id"
+        ]) {
+            url.searchParams.delete(key);
+        }
+
+        history.replaceState(
+            {},
+            document.title,
+            url.pathname + url.search + url.hash
+        );
+    }
+}
+
 async function handlePaymentReturn() {
+
+    if (
+        await handleStudioPayPalReturn(
+            new URL(window.location.href)
+        )
+    ) {
+        return;
+    }
+
 
     const capstoneUrl = new URL(window.location.href);
 
@@ -2159,7 +2837,7 @@ async function verifyExistingPayment(orderId) {
     if (!isWaitingPayment(order) || !order.paypal_order_id) throw new Error("Payment needs manual review. Contact JCN support.");
     const result = await Swal.fire({ icon: "question", title: "Verify Existing PayPal Payment", text: "Check the existing transaction. If already approved for the full amount, the server may complete its capture. No new PayPal order will be created.", showCancelButton: true, confirmButtonText: "Verify Existing Payment", cancelButtonText: "Cancel" });
     if (!result.isConfirmed) return;
-    const response = await fetch(`${API_URL}/api/paypal/capture-order`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("customerToken")}` }, body: JSON.stringify({ system_order_id: order.id, paypal_order_id: order.paypal_order_id }) });
+    const response = await fetch(`${API_URL}${studioPaymentCaptureEndpoint(order)}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("customerToken")}` }, body: JSON.stringify({ system_order_id: order.id, paypal_order_id: order.paypal_order_id }) });
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || "Payment needs review. Do not pay again.");
     const updated = await fetchFreshPaymentOrder(order.id);
@@ -2178,6 +2856,10 @@ async function continueToPay(orderId) {
     const order = await fetchFreshPaymentOrder(orderId);
     if (isVerifiedPaid(order)) { await clearVerifiedAttempt(order); await loadOrders(); showSuccess("Payment already verified."); return; }
     if (!isWaitingPayment(order)) throw new Error("This order is not awaiting PayPal payment.");
+
+    if (isStudioPayPalOrder(order)) {
+        return await resumeStudioPayment(order);
+    }
     if (order.paypal_order_id || order.paypal_capture_id) throw new Error("Existing payment attempt. Refresh My Orders and use Verify Existing Payment.");
     const result = await Swal.fire({ icon: "question", title: "Continue to PayPal", text: `Pay ${formatCurrency(order.total_amount)} only if you have not already paid this order. Check PayPal activity first.`, showCancelButton: true, confirmButtonText: "Continue", cancelButtonText: "Cancel" });
     if (!result.isConfirmed) return;

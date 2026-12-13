@@ -1,6 +1,10 @@
 
 const express = require("express");
 
+const {
+    staffPaymentEligible
+} = require("../services/unified-order-policy");
+
 /* ==========================================
    JCN APPAREL - INVENTORY ROUTES
 ========================================== */
@@ -528,6 +532,16 @@ router.get(
           "shipping_address",
           "payment_method",
           "payment_status",
+          "subtotal",
+          "delivery_fee",
+          "total_amount",
+          "paypal_environment",
+          "paypal_amount_minor",
+          "paypal_order_id",
+          "paypal_capture_id",
+          "paypal_verified_at",
+          "paypal_refund_id",
+          "stock_reserved_at",
           "status",
           "tracking_number",
           "courier",
@@ -688,14 +702,7 @@ router.get(
          PAYMENT ELIGIBILITY
       ---------------------------------------- */
 
-      const paymentEligible =
-
-        paymentMethod === "cod" ||
-
-        (
-          paymentMethod === "paypal" &&
-          paymentStatus === "paid"
-        );
+      const paymentEligible = staffPaymentEligible(order);
 
 
       /* ========================================
@@ -1038,6 +1045,16 @@ router.patch(
           "status",
           "payment_method",
           "payment_status",
+          "subtotal",
+          "delivery_fee",
+          "total_amount",
+          "paypal_environment",
+          "paypal_amount_minor",
+          "paypal_order_id",
+          "paypal_capture_id",
+          "paypal_verified_at",
+          "paypal_refund_id",
+          "stock_reserved_at",
           "cashier_verified_at",
           "cashier_released_at",
           "inventory_preparation",
@@ -1111,14 +1128,7 @@ router.patch(
        PAYMENT ELIGIBILITY
     ---------------------------------- */
 
-    const paymentEligible =
-
-      paymentMethod === "cod" ||
-
-      (
-        paymentMethod === "paypal" &&
-        paymentStatus === "paid"
-      );
+    const paymentEligible = staffPaymentEligible(order);
 
     if (!paymentEligible) {
 

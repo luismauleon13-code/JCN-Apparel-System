@@ -29,7 +29,7 @@ const {
 const supabase = require("./backend/config/supabaseClient");
 
 
-const { isCustomized, verifiedPayableTotal, releaseBalanceSatisfied } =
+const { isCustomized, verifiedPayableTotal, releaseBalanceSatisfied, staffPaymentEligible, assertRegularPayPalOrder } =
   require("./backend/services/unified-order-policy");
 
 const app = express();
@@ -306,6 +306,15 @@ function allowRoles(...roles) {
 // CUSTOMER JWT AUTH - GRAPHIC DESIGN SUBMISSION
 // Matches /api/auth/customer-login: HS256, JWT_SECRET, id, role=customer.
 // =========================================================
+// STEP 11H.6.3 — existing customer authentication, review-only bulk application.
+require("./backend/services/jcn-studio-v2-bulk-application").mountBulkApplicationRoutes({
+  app, supabase, authenticate: verifyCustomerToken, env: process.env
+});
+// STEP 11H.1 — local authenticated bulk ledger; all payment mutations disabled.
+require("./backend/services/jcn-studio-v2-bulk-routes").mountStudioBulkRoutes({
+  app, supabase, authenticate: verifyCustomerToken, env: process.env
+});
+
 async function verifyCustomerToken(req, res, next) {
   const match = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || "");
   if (!match) {
@@ -5029,8 +5038,7 @@ const isCOD = paymentMethod === "cod";
 const isPayPal = paymentMethod === "paypal";
 
 const paymentEligible =
-  isCOD ||
-  (isPayPal && paymentStatus === "paid");
+  staffPaymentEligible(row);
 
 // VERIFY ORDER ELIGIBILITY
 
@@ -5374,6 +5382,31 @@ function cashierActionHandler(action) {
       // Additional server boundary; the existing cashier RPC still owns the
       // transaction and all verification/preparation/release conditions.
       // Deposit checkout stays disabled until the RPC's balance lock is audited.
+      if (action === 'verify-order') {
+
+        const { data: current, error: readError } =
+          await supabase.from("orders")
+            .select("*")
+            .eq("id", id)
+            .maybeSingle();
+
+        if (readError) throw readError;
+
+        if (!current) {
+          return res.status(404).json({
+            success: false,
+            message: "Order not found."
+          });
+        }
+
+        if (!staffPaymentEligible(current)) {
+          return res.status(409).json({
+            success: false,
+            message: "Verified payment is required before order verification."
+          });
+        }
+      }
+
       if (action === 'release') {
         const {data:current,error:readError} = await supabase.from('orders').select('*').eq('id',id).maybeSingle();
         if (readError) throw readError;
@@ -9847,6 +9880,8 @@ async function createPayPalOrder(systemOrderId, customerId, redirectMode = false
   if (atomic) return atomic.create(systemOrderId, customerId, redirectMode);
   const order = await getPayPalSystemOrder(systemOrderId);
   ensurePayPalOrderOwner(order, customerId);
+
+  assertRegularPayPalOrder(order);
   if (order.payment_method !== "PayPal" || !PAYPAL_UNPAID_STATUSES.includes(order.payment_status) || !PAYPAL_PAYABLE_STATUSES.includes(order.status)) {
     console.warn("PAYPAL ORDER NOT PAYABLE", { orderId: order.id, status: order.status, paymentStatus: order.payment_status, paymentMethod: order.payment_method });
     throw new Error("This order cannot be paid. Check its order and payment status.");
@@ -10109,6 +10144,8 @@ async function capturePayPalOrder(systemOrderId, paypalOrderId, customerId = nul
   if (atomic) return atomic.capture(systemOrderId, paypalOrderId, customerId);
   const order = await getPayPalSystemOrder(systemOrderId);
   if (customerId) ensurePayPalOrderOwner(order, customerId);
+
+  assertRegularPayPalOrder(order);
   if (order.payment_method !== "PayPal" || order.paypal_order_id !== paypalOrderId) {
     throw new Error("PayPal order ID mismatch.");
   }
@@ -11590,6 +11627,17 @@ app.patch(
     }
 );
 
+
+require(
+  "./backend/services/jcn-studio-v2-paypal-routes"
+).mountStudioPayPalRoutes({
+  app,
+  supabase,
+  env: process.env,
+  authenticate: requirePayPalCustomer,
+  provider: paypalLiveRequest,
+  getOrder: getPayPalSystemOrder
+});
 
 app.get("/api/paypal/cancel", (req, res) => {
   let page;

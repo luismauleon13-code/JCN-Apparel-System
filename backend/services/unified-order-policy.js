@@ -28,7 +28,46 @@ function cents(value, label = 'Amount', allowZero = true) {
   return result;
 }
 
+// Stored order classification only; never accept client-supplied payment authority.
+function storedItems(order) {
+  let items = order?.inventory_items;
+  if (items == null) return []; // Historical regular orders may not have item snapshots.
+  if (typeof items === 'string') {
+    try { items = JSON.parse(items); } catch { return null; }
+  }
+  if (!Array.isArray(items) || items.some(i => !i || typeof i !== 'object' || Array.isArray(i))) return null;
+  return items;
+}
+function requiresBulkPaymentIsolation(order) {
+  if (order?.payment_plan === 'deposit' || order?.bulk_payment != null ||
+      String(order?.payment_status || '').trim().toLowerCase() === 'partially paid') return true;
+  if (order?.required_downpayment != null) {
+    try { if (cents(order.required_downpayment) > 0) return true; } catch { return true; }
+  }
+  const items = storedItems(order);
+  if (!items) return true;
+  let quantity = 0;
+  for (const item of items.filter(isCustomized)) {
+    const n = Number(item.quantity);
+    if (!['number','string'].includes(typeof item.quantity) || !Number.isSafeInteger(n) || n < 1) return true;
+    quantity += n;
+    if (!Number.isSafeInteger(quantity) || quantity >= 10) return true;
+  }
+  return false;
+}
+function assertRegularPayPalOrder(order) {
+  const items = storedItems(order);
+  if (!items || items.some(isCustomized) || requiresBulkPaymentIsolation(order)) {
+    throw new OrderPolicyError('Customized payments require the dedicated verified payment workflow.');
+  }
+  if (order?.paypal_refund_id || order?.refunded_at) throw new OrderPolicyError('Refunded payment requires reconciliation.');
+}
+
 function verifiedPayableTotal(order) {
+  if (String(order?.payment_method || '').trim().toLowerCase() === 'paypal' && requiresBulkPaymentIsolation(order)) {
+    throw new OrderPolicyError('This order requires the verified deposit payment workflow.');
+  }
+  if (order?.paypal_refund_id || order?.refunded_at) throw new OrderPolicyError('Refunded payment requires reconciliation.');
   const total = cents(order.total_amount, 'Stored total', false);
   const subtotal = cents(order.subtotal, 'Stored subtotal');
   const shipping = cents(order.delivery_fee, 'Stored shipping fee');
@@ -76,13 +115,156 @@ function paymentPlan({items, deliveryFee, paymentMethod, bulkPolicy = BULK_POLIC
   });
 }
 
+
+function requiresStudioPaymentProof(order) {
+
+    if (
+        String(order?.payment_method || "")
+            .trim()
+            .toLowerCase() !== "paypal"
+    ) {
+        return false;
+    }
+
+    let items = order.inventory_items;
+
+    if (typeof items === "string") {
+
+        try {
+            items = JSON.parse(items);
+        } catch {
+            return true;
+        }
+    }
+
+    return Array.isArray(items) &&
+        items.some(item =>
+            item &&
+            (
+                item.source === "studio-v2" ||
+                Boolean(item.approved_design_id) ||
+                Boolean(item.custom_design_request_id)
+            )
+        );
+}
+
+function verifiedStudioFullPayment(order) {
+
+    try {
+
+        const reference =
+            /^[A-Za-z0-9_-]{1,64}$/;
+
+        if (
+            String(order.payment_status || "")
+                .trim()
+                .toLowerCase() !== "paid" ||
+            order.paypal_environment !== "live" ||
+            !reference.test(order.paypal_order_id || "") ||
+            !reference.test(order.paypal_capture_id || "") ||
+            !order.paypal_verified_at ||
+            !Number.isFinite(
+                Date.parse(order.paypal_verified_at)
+            ) ||
+            !order.stock_reserved_at ||
+            order.paypal_refund_id
+        ) {
+            return false;
+        }
+
+        const amount = cents(
+            verifiedPayableTotal(order)
+        );
+
+        if (
+            Number(order.paypal_amount_minor) !== amount
+        ) {
+            return false;
+        }
+
+        let items = order.inventory_items;
+
+        if (typeof items === "string") {
+            items = JSON.parse(items);
+        }
+
+        if (!Array.isArray(items) || !items.length) {
+            return false;
+        }
+
+        let quantity = 0;
+
+        for (const item of items) {
+
+            if (
+                item.source !== "studio-v2" ||
+                item.is_customized !== true ||
+                !Number.isSafeInteger(Number(item.quantity)) ||
+                Number(item.quantity) < 1
+            ) {
+                return false;
+            }
+
+            quantity += Number(item.quantity);
+        }
+
+        // Full-payment workflow currently supports
+        // only 1-9 customized pieces.
+
+        if (quantity < 1 || quantity >= 10) {
+            return false;
+        }
+
+        return true;
+
+    } catch {
+        return false;
+    }
+}
+
+function staffPaymentEligible(order) {
+
+    const method = String(
+        order?.payment_method || ""
+    ).trim().toLowerCase();
+
+    const status = String(
+        order?.payment_status || ""
+    ).trim().toLowerCase();
+
+    // Dedicated bulk ledger workflow has not been activated.
+    if (method === "paypal" && (requiresBulkPaymentIsolation(order) || order.paypal_refund_id || order.refunded_at)) return false;
+
+    // Preserve existing COD behavior.
+
+    if (method === "cod") return true;
+
+    if (method !== "paypal" || status !== "paid") {
+        return false;
+    }
+
+    // Preserve existing regular PayPal behavior.
+
+    if (!requiresStudioPaymentProof(order)) {
+        return true;
+    }
+
+    return releaseBalanceSatisfied(order);
+}
+
 function releaseBalanceSatisfied(order) {
+  if (String(order?.payment_method || '').trim().toLowerCase() === 'paypal' && (requiresBulkPaymentIsolation(order) || order.paypal_refund_id || order.refunded_at)) return false;
   if (String(order.payment_status || '').trim().toLowerCase() !== 'paid') return false;
   try {
     if (order.outstanding_balance != null && cents(order.outstanding_balance) !== 0) return false;
     if (order.amount_paid != null && cents(order.amount_paid) !== cents(order.total_amount)) return false;
+
+    if (
+      requiresStudioPaymentProof(order) &&
+      !verifiedStudioFullPayment(order)
+    ) return false;
     return true;
   } catch { return false; }
 }
 
-module.exports = {OrderPolicyError, CUSTOM_FIELDS, BULK_POLICY, isCustomized, cents, verifiedPayableTotal, paymentPlan, releaseBalanceSatisfied};
+module.exports = {requiresBulkPaymentIsolation, assertRegularPayPalOrder, OrderPolicyError, CUSTOM_FIELDS, BULK_POLICY, isCustomized, cents, verifiedPayableTotal, paymentPlan, releaseBalanceSatisfied, staffPaymentEligible, requiresStudioPaymentProof, verifiedStudioFullPayment};

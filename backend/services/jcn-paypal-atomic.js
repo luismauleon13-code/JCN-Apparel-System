@@ -1,7 +1,7 @@
 'use strict';
 // Candidate for local staging sandbox only. No direct order writes.
 const {createHash} = require('node:crypto');
-const {verifiedPayableTotal,cents,isCustomized} = require('./unified-order-policy');
+const {verifiedPayableTotal,cents,isCustomized,assertRegularPayPalOrder} = require('./unified-order-policy');
 const STAGE='https://zyjjnskkwiittzrjlode.supabase.co';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF=/^[A-Za-z0-9_-]{1,64}$/;
@@ -28,7 +28,7 @@ function createAtomicPayPal({supabase,env,provider,getOrder,returnBase}){
   assert(local.protocol==='http:' && ['localhost','127.0.0.1'].includes(local.hostname) && local.origin===returnBase,'Invalid staging return origin.');
   async function rpc(name,args){const {data,error}=await supabase.rpc(name,args);if(error)throw new Error('Payment requires reconciliation.');return data;}
   function attempt(order,action,id=null){return rpc('jcn_paypal_attempt',{p_order_id:order.id,p_customer_id:order.user_id,p_environment:environment,p_action:action,p_paypal_id:id});}
-  function checkOrder(order,customer){assert(order && UUID.test(order.id) && UUID.test(order.user_id) && (!customer || order.user_id===customer) && order.payment_method==='PayPal' && order.stock_reserved_at,'Order requires verified stock reservation and ownership.');return verifiedPayableTotal(order);}
+  function checkOrder(order,customer){assert(order && UUID.test(order.id) && UUID.test(order.user_id) && (!customer || order.user_id===customer) && order.payment_method==='PayPal' && order.stock_reserved_at,'Order requires verified stock reservation and ownership.');assertRegularPayPalOrder(order);return verifiedPayableTotal(order);} 
   function detailsFor(details,order,id,amount){const unit=details?.purchase_units?.[0];assert(REF.test(id)&&details?.id===id&&details.intent==='CAPTURE'&&details.purchase_units.length===1&&unit?.reference_id===order.id&&unit?.amount?.currency_code==='PHP'&&unit.amount.value===amount,'PayPal reference or amount mismatch.');return unit;}
   async function checkout(customer,input,payload=null){return rpc('jcn_order_checkout',{...identity(customer,input),p_payload:payload});}
   async function create(orderId,customer,redirect=false){

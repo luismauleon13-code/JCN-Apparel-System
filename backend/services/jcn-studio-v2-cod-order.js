@@ -92,6 +92,52 @@ function verifyEnvironment(supabase, env, customerId, localRequest = false) {
    03. EXACT VARIANT SIGNATURE
 ========================================================= */
 
+function verifyPayPalEnvironment(
+        supabase,
+        env,
+        customerId,
+        localRequest
+    ) {
+        const main =
+            "https://wxnhqntrydzzwzwrqghk.supabase.co";
+
+        let configuredOrigin;
+        let clientOrigin;
+
+        try {
+            configuredOrigin =
+                new URL(env.SUPABASE_URL).origin;
+
+            clientOrigin =
+                new URL(supabase.supabaseUrl).origin;
+        } catch {
+            fail("Payment database unavailable.", 503);
+        }
+
+        if (
+            env.NODE_ENV !== "development" ||
+            env.VERCEL ||
+            env.VERCEL_ENV ||
+            env.VERCEL_TARGET_ENV ||
+            configuredOrigin !== main ||
+            clientOrigin !== main ||
+            env.JCN_STAGING_LOCAL_ONLY === "true" ||
+            env.JCN_STUDIO_V2_PAYPAL_ENABLED !== "true" ||
+            env.JCN_STUDIO_V2_DB_CONFIG_ENABLED !== "true" ||
+            env.JCN_PAYPAL_CHECKOUT_MODE !== "verified" ||
+            env.JCN_PAYPAL_ENVIRONMENT !== "live" ||
+            env.JCN_PAYPAL_CAPSTONE_TEST_MODE !== "false" ||
+            localRequest !== true ||
+            !UUID.test(String(customerId || "")) ||
+            env.JCN_STUDIO_V2_PAYPAL_TEST_CUSTOMER_ID !== customerId
+        ) {
+            fail(
+                "Customized PayPal checkout is not enabled in this environment.",
+                503
+            );
+        }
+    }
+
 function itemSignature(items) {
 
   if (
@@ -223,7 +269,7 @@ function safeOrder(order) {
    05. CREATE VERIFIED CUSTOMIZED COD ORDER
 ========================================================= */
 
-async function createStudioCODOrder({
+async function createStudioOrder({
 
   supabase,
 
@@ -235,9 +281,31 @@ async function createStudioCODOrder({
 
   localRequest = false
 
-}) {
+}, paymentMethod, bulkPrepare = false) {
 
-  verifyEnvironment(supabase, env, customerId, localRequest);
+  if (bulkPrepare) {
+    if (env.NODE_ENV !== "development" || env.VERCEL || env.VERCEL_ENV || env.VERCEL_TARGET_ENV ||
+        env.JCN_BULK_APPLICATION_REVIEW_ENABLED !== "true" || env.JCN_BULK_LEDGER_READ_ENABLED !== "true" || env.JCN_PAYPAL_ENVIRONMENT !== "sandbox" ||
+        env.JCN_PAYPAL_CAPSTONE_TEST_MODE !== "false" || localRequest !== true || paymentMethod !== "PayPal") {
+      fail("Bulk checkout review is unavailable.", 503);
+    }
+  } else if (paymentMethod === "COD") {
+
+    verifyEnvironment(
+      supabase, env, customerId, localRequest
+    );
+
+  } else if (paymentMethod === "PayPal") {
+
+    verifyPayPalEnvironment(
+      supabase, env, customerId, localRequest
+    );
+
+  } else {
+
+    fail("Unsupported payment method.", 400);
+
+  }
 
 
   /* CUSTOMER AUTHENTICATION */
@@ -253,10 +321,10 @@ async function createStudioCODOrder({
 
   /* PAYMENT VALIDATION */
 
-  if (body?.payment_method !== "COD") {
+  if (body?.payment_method !== paymentMethod) {
 
     fail(
-      "Only Cash on Delivery is supported.",
+      "Invalid payment method for this checkout.",
       400
     );
   }
@@ -265,6 +333,23 @@ async function createStudioCODOrder({
 
   const signature =
     itemSignature(items);
+
+  const totalQuantity = items.reduce((sum, item) => sum + Number(item.quantity), 0);
+  if (bulkPrepare && (totalQuantity < 10 || totalQuantity > 30)) {
+    fail("Select 10 to 30 approved customized pieces.", 400);
+  }
+
+  if (
+    !bulkPrepare && paymentMethod === "PayPal" &&
+    items.reduce(
+      (sum, item) => sum + Number(item.quantity),
+      0
+    ) >= 10
+  ) {
+    fail(
+      "Bulk customized payments require the verified downpayment workflow."
+    );
+  }
 
 
   /* CONTACT VALIDATION */
@@ -405,6 +490,7 @@ async function createStudioCODOrder({
   ===================================================== */
 
   if (row.order_id) {
+    if (bulkPrepare) fail("This design already has an order. Check My Orders.");
 
     const {
 
@@ -448,7 +534,7 @@ async function createStudioCODOrder({
 
       !existing ||
 
-      existing.payment_method !== "COD" ||
+      existing.payment_method !== paymentMethod ||
 
       ["cancelled", "canceled"].includes(String(existing.status || "").toLowerCase()) ||
 
@@ -650,7 +736,7 @@ async function createStudioCODOrder({
     );
   }
 
-  if (shipping.total_weight_grams > 3000) {
+  if (shipping.total_weight_grams > (bulkPrepare ? 33000 : 3000)) {
 
     fail(
       "This order requires another shipping quotation."
@@ -668,11 +754,11 @@ async function createStudioCODOrder({
 
     deliveryFee: shipping.delivery_fee,
 
-    paymentMethod: "COD"
+    paymentMethod
 
   });
 
-  if (plan.bulk) {
+  if (plan.bulk !== bulkPrepare) {
 
     fail(
       "Bulk customized orders require online downpayment."
@@ -772,7 +858,7 @@ async function createStudioCODOrder({
 
     shipping_address: shipping.address,
 
-    payment_method: "COD",
+    payment_method: paymentMethod,
 
     subtotal,
 
@@ -803,6 +889,17 @@ async function createStudioCODOrder({
      - Duplicate-order protection
   ===================================================== */
 
+  // Review-only: return monetary values, never the private commit arguments.
+  if (bulkPrepare) {
+    return {
+      quantity: totalQuantity, subtotal_minor: cents(subtotal),
+      shipping_minor: cents(shipping.delivery_fee), total_minor: cents(plan.total_approved_amount),
+      downpayment_minor: cents(plan.required_downpayment), initial_due_minor: cents(plan.amount_due_now),
+      balance_due_minor: cents(plan.balance_after_initial_payment),
+      payment_enabled: false, actual_payments_enabled: false
+    };
+  }
+
   const {
 
     data: order,
@@ -811,7 +908,9 @@ async function createStudioCODOrder({
 
   } = await supabase.rpc(
 
-    "jcn_studio_v2_commit_cod_v2",
+    paymentMethod === "COD"
+      ? "jcn_studio_v2_commit_cod_v2"
+      : "jcn_studio_v2_commit_paypal_v1",
 
     {
 
@@ -836,7 +935,7 @@ async function createStudioCODOrder({
   if (commitError) {
 
     console.error(
-      "STUDIO COD COMMIT ERROR:",
+      "STUDIO ORDER COMMIT ERROR:",
       commitError.code
     );
 
@@ -853,8 +952,20 @@ async function createStudioCODOrder({
    16. EXPORT
 ========================================================= */
 
+async function createStudioCODOrder(options) {
+  return createStudioOrder(options, "COD");
+}
+
+async function createStudioPayPalOrder(options) {
+  return createStudioOrder(options, "PayPal");
+}
+
+async function prepareStudioBulkOrder(options) {
+  return createStudioOrder(options, "PayPal", true);
+}
+
 module.exports = {
-
-  createStudioCODOrder
-
+  createStudioCODOrder,
+  createStudioPayPalOrder,
+  prepareStudioBulkOrder
 };

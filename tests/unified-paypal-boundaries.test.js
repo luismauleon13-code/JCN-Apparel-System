@@ -3,13 +3,13 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {verifiedPayableTotal,releaseBalanceSatisfied}=require('../backend/services/unified-order-policy');
+const {verifiedPayableTotal,releaseBalanceSatisfied,assertRegularPayPalOrder}=require('../backend/services/unified-order-policy');
 const source=fs.readFileSync(require.resolve('../server'),'utf8').replace(/\r\n/g, '\n');
 function extract(start,end) {const a=source.indexOf(start),b=source.indexOf(end,a);assert.ok(a>=0&&b>a);return source.slice(a,b);}
 function paymentContext() {
   const state={order:{id:'order-fixture',user_id:'customer-fixture',subtotal:200,delivery_fee:85,total_amount:285,
     payment_method:'PayPal',payment_status:'Unpaid',status:'Pending',paypal_order_id:null,paypal_capture_id:null},calls:[],updates:[]};
-  const context={require,jcnAtomicPayPal:()=>null,console:{error(){},warn(){}},verifiedPayableTotal,
+  const context={require,jcnAtomicPayPal:()=>null,console:{error(){},warn(){}},verifiedPayableTotal,assertRegularPayPalOrder,
     PAYPAL_PAYABLE_STATUSES:['Pending','Pending Payment'],PAYPAL_UNPAID_STATUSES:['Unpaid','Pending'],PAYPAL_BACKEND_URL:'https://fixture.invalid',
     getPayPalSystemOrder:async()=>({...state.order}),
     ensurePayPalOrderOwner:(order,customer)=>{if(order.user_id!==customer)throw Error('owner');},
@@ -69,4 +69,13 @@ test('server release boundary blocks mislabeled partially paid order before cash
   const res={status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
   await c.cashierActionHandler('release')({params:{id:'fixture'},body:{revision:1},get:()=> 'valid-idempotency-key',staff:{id:'staff'}},res);
   assert.equal(res.code,409);assert.equal(calls,0);
+});
+
+test('actual legacy server create/capture reject bulk and string encoded custom orders before provider calls',async()=>{
+  for(const inventory_items of [[{source:'studio-v2',quantity:10}],JSON.stringify([{approved_design_id:'design',quantity:1}]),'{broken']) {
+    const {context:c,state:s}=paymentContext();s.order.inventory_items=inventory_items;s.order.paypal_order_id='PAYPAL-FIXTURE';
+    await assert.rejects(c.createPayPalOrder(s.order.id,s.order.user_id),/dedicated verified/);
+    await assert.rejects(c.capturePayPalOrder(s.order.id,'PAYPAL-FIXTURE',s.order.user_id),/dedicated verified/);
+    assert.equal(s.calls.length,0);assert.equal(s.updates.length,0);
+  }
 });

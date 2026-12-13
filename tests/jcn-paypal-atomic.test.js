@@ -22,3 +22,11 @@ test('prepare and bind precede capture, duplicate settles without new capture',a
 test('rejects wrong amount before capture',async()=>{const {api,calls,details}=fixture();await api.create(orderId,user);details.purchase_units[0].amount.value='1.00';await assert.rejects(api.capture(orderId,'PP1',user),/mismatch/);assert.equal(calls.filter(c=>c[0].endsWith('/capture')).length,0);});
 test('rejects historical unreserved orders and wrong owner without provider calls',async()=>{const {api,calls,order}=fixture();await assert.rejects(api.create(orderId,orderId),/ownership/);delete order.stock_reserved_at;await assert.rejects(api.create(orderId,user),/reservation/);assert.equal(calls.length,0);});
 test('uncertain capture claim does not perform another capture',async()=>{const {api,calls,options}=fixture();await api.create(orderId,user);const orig=options.supabase.rpc;options.supabase.rpc=async(n,p)=>p.p_action==='claim'?{data:{capture_claimed:false}}:orig(n,p);await assert.rejects(api.capture(orderId,'PP1',user),/not verified/);assert.equal(calls.filter(c=>c[0].endsWith('/capture')).length,0);});
+
+test('atomic legacy path blocks custom orders and refunded orders before RPC/provider',async()=>{
+ for(const change of [{inventory_items:[{source:'studio-v2',quantity:10}]},{inventory_items:JSON.stringify([{is_customized:true,quantity:2}])},{paypal_refund_id:'REFUND-1'}]){
+  const {api,order,calls}=fixture();Object.assign(order,change);
+  await assert.rejects(api.create(orderId,user),/dedicated verified|Refunded/);
+  await assert.rejects(api.capture(orderId,'PP1',user),/dedicated verified|Refunded/);assert.equal(calls.length,0);
+ }
+});
