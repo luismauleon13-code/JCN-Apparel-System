@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+  <title>JCN Smart Support - Staff Preview</title>
+  <link rel="stylesheet"
+        href="../shared/jcn-smart-support-staff.css">
+</head>
+<body>
+
+<div class="preview-note">
+  OFFLINE PREVIEW: All agents, customer messages and
+  conversations are simulated. No database or AI connection.
+  To test transfer, use the sample target ID agent-b.
+</div>
+
+<div id="support"></div>
+
+<script src="../shared/js/jcn-smart-support-staff.js"></script>
+
+<script>
+"use strict";
+
+let counter = 10;
+
+function nextUuid() {
+
+  return "10000000-0000-4000-8000-" +
+    String(++counter).padStart(12, "0");
+}
+
+let availability = {
+
+  agentId: "agent-a",
+  role: "admin",
+  online: true,
+  accepting: true,
+  availability: "available"
+};
+
+const chats = [
+
+  {
+    conversationId: nextUuid(),
+    category: "payment",
+    state: "waiting",
+    assignedToMe: false,
+    version: 1,
+    hasPendingMessage: true
+  },
+
+  {
+    conversationId: nextUuid(),
+    category: "customization",
+    state: "waiting",
+    assignedToMe: false,
+    version: 1,
+    hasPendingMessage: true
+  },
+
+  {
+    conversationId: nextUuid(),
+    category: "order",
+    state: "human",
+    assignedToMe: true,
+    version: 2,
+    hasPendingMessage: true
+  }
+];
+
+const histories = new Map();
+
+for (const chat of chats) {
+
+  histories.set(chat.conversationId, [
+
+    {
+      id: nextUuid(),
+      senderType: "customer",
+      content: "Hello po! I need assistance with my " +
+        chat.category + " inquiry."
+    },
+
+    {
+      id: nextUuid(),
+      senderType: "ai",
+      content: "Welcome to JCN Apparel. How can I help?"
+    }
+  ]);
+}
+
+function response(data, status = 200, code = null) {
+
+  return {
+
+    ok: status >= 200 && status < 300,
+
+    status,
+
+    async json() {
+
+      return status >= 200 && status < 300
+        ? { success: true, data }
+        : { success: false, code };
+    }
+  };
+}
+
+async function demoFetch(url, options) {
+
+  const path = new URL(
+    url,
+    "https://preview.invalid"
+  ).pathname;
+
+  if (path.endsWith("/availability")) {
+
+    if (options.method === "PATCH") {
+
+      availability = {
+        ...availability,
+        ...JSON.parse(options.body)
+      };
+    }
+
+    return response(availability);
+  }
+
+  if (path.endsWith("/inbox")) {
+
+    const visible = chats.filter(chat =>
+      chat.assignedToMe ||
+      (
+        chat.state === "waiting" &&
+        availability.accepting
+      )
+    );
+
+    return response({
+      mode: "hybrid",
+      conversations: visible,
+      nextAfterId: null
+    });
+  }
+
+  const match = path.match(
+    /\/conversations\/([^/]+)\/([^/]+)$/
+  );
+
+  if (!match) {
+    return response(null, 404);
+  }
+
+  const chat = chats.find(
+    row => row.conversationId === match[1]
+  );
+
+  if (!chat) {
+    return response(null, 404);
+  }
+
+  const action = match[2];
+
+  if (action === "messages") {
+
+    if (!chat.assignedToMe) {
+      return response(null, 404);
+    }
+
+    return response({
+
+      conversationId: chat.conversationId,
+      version: chat.version,
+      state: "human",
+      messages: histories.get(chat.conversationId)
+    });
+  }
+
+  const body = JSON.parse(options.body);
+
+  if (body.expectedVersion !== chat.version) {
+    return response(null, 409, "STATE_CONFLICT");
+  }
+
+  if (action === "accept") {
+
+    if (!availability.accepting || chat.assignedToMe) {
+      return response(null, 409);
+    }
+
+    chat.state = "human";
+    chat.assignedToMe = true;
+
+  } else {
+
+    if (!chat.assignedToMe) {
+      return response(null, 409);
+    }
+
+    if (action === "reply") {
+
+      histories.get(chat.conversationId).unshift({
+
+        id: nextUuid(),
+        senderType: "agent",
+        content: body.content
+      });
+
+    } else if (action === "transfer") {
+
+      if (body.targetAgentId !== "agent-b") {
+        return response(null, 409);
+      }
+
+      chat.assignedToMe = false;
+      chat.state = "transferred";
+
+    } else if (action === "return-ai") {
+
+      chat.assignedToMe = false;
+      chat.state = "ai";
+
+    } else if (action === "resolve") {
+
+      chat.assignedToMe = false;
+      chat.state = "resolved";
+    }
+  }
+
+  chat.version++;
+
+  return response({
+
+    conversationId: chat.conversationId,
+
+    version: chat.version,
+
+    state: chat.state
+  });
+}
+
+JCNSmartSupportStaff.mount({
+
+  host: document.getElementById("support"),
+
+  readToken: () => "offline-preview-token",
+
+  fetchImpl: demoFetch,
+
+  randomUUID: nextUuid
+});
+</script>
+
+</body>
+</html>

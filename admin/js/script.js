@@ -201,6 +201,8 @@ function formatDate(value) {
 }
 
   function clearAdminSession() {
+  window.JCNAdminSupportPresence?.end();
+
 
   [
     "adminToken",

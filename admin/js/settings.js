@@ -3850,6 +3850,8 @@
         /* CLEAR ADMIN SESSION ONLY */
 
         try {
+          window.JCNAdminSupportPresence?.end();
+
 
           localStorage.removeItem(
 

@@ -61,6 +61,8 @@ let profilePictureRenderVersion = 0;
 ========================================================== */
 
 function clearAdminSession() {
+  window.JCNAdminSupportPresence?.end();
+
 
   // INVALIDATE PROFILE PICTURE REQUESTS
 

@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+  <title>JCN Smart Support - Offline Preview</title>
+
+  <link rel="stylesheet"
+        href="../customer/css/jcn-smart-support.css">
+
+  <style>
+    body {
+      background: #111;
+      color: #eee;
+      font: 16px/1.6 system-ui, sans-serif;
+      padding: 32px;
+      margin: 0;
+    }
+
+    main {
+      max-width: 680px;
+    }
+
+    h1 {
+      color: #d4af37;
+      font-size: 30px;
+    }
+
+    button.demo {
+      margin: 5px;
+      padding: 10px 15px;
+      background: #262626;
+      color: #eee;
+      border: 1px solid #777;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+
+<body>
+
+<main>
+  <h1>JCN Smart Support</h1>
+
+  <p>Offline interface preview. All messages and
+     account data are simulated. No server, database
+     or AI provider connection is used.</p>
+
+  <p>Send a sample message or simulate a customer
+     service state using these controls:</p>
+
+  <button class="demo" data-state="ai">
+    AI Assistant
+  </button>
+
+  <button class="demo" data-state="waiting">
+    Waiting for staff
+  </button>
+
+  <button class="demo" data-state="human">
+    Human Agent
+  </button>
+
+  <button class="demo" data-state="resolved">
+    Resolve conversation
+  </button>
+</main>
+
+<script src="../customer/js/jcn-smart-support-client.js"></script>
+<script src="../customer/js/jcn-smart-support-ui.js"></script>
+
+<script>
+"use strict";
+
+let sequence = 0;
+
+function nextUuid() {
+
+  sequence++;
+
+  return "10000000-0000-4000-8000-" +
+    String(sequence).padStart(12, "0");
+}
+
+let conversationId = nextUuid();
+
+let version = 0;
+
+let state = "ai";
+
+let rows = [];
+
+
+function addMessage(
+  senderType,
+  content,
+  clientMessageId = null,
+  replyToId = null
+) {
+
+  const row = {
+
+    id: nextUuid(),
+
+    senderType,
+
+    content,
+
+    createdAt:
+      new Date().toISOString(),
+
+    clientMessageId,
+
+    replyToId
+  };
+
+  rows.unshift(row);
+
+  version++;
+
+  return row;
+}
+
+
+function response(data, status = 200) {
+
+  return {
+
+    ok: status >= 200 && status < 300,
+
+    status,
+
+    async json() {
+
+      return {
+        success: true,
+        data
+      };
+    }
+  };
+}
+
+
+async function demoFetch(url, options) {
+
+  const parsed = new URL(
+    url,
+    "https://preview.invalid"
+  );
+
+  if (parsed.pathname.endsWith("/open")) {
+
+    if (state === "resolved") {
+
+      conversationId = nextUuid();
+
+      rows = [];
+
+      version = 0;
+
+      state = "ai";
+    }
+
+    return response({
+      conversationId,
+      version,
+      state
+    });
+  }
+
+  if (options.method === "POST") {
+
+    const body =
+      JSON.parse(options.body);
+
+    let message = rows.find(
+
+      row => row.clientMessageId ===
+        body.clientMessageId
+    );
+
+    const duplicate = Boolean(message);
+
+    if (!message) {
+
+      if (state === "resolved") {
+
+        return response({}, 409);
+      }
+
+      message = addMessage(
+
+        "customer",
+
+        body.content,
+
+        body.clientMessageId
+      );
+
+      if (state !== "waiting") {
+
+        addMessage(
+
+          state === "human"
+            ? "agent"
+            : "ai",
+
+          state === "human"
+
+            ? "Hello po! I am your sample customer service agent. How may I assist you?"
+
+            : "Hello po! This is a simulated JCN Assistant reply. The actual AI engine is not running.",
+
+          null,
+
+          message.id
+        );
+      }
+    }
+
+    return response({
+
+      conversationId,
+
+      messageId: message.id,
+
+      clientMessageId:
+        message.clientMessageId,
+
+      duplicate,
+
+      version,
+
+      state
+
+    }, duplicate ? 200 : 201);
+  }
+
+  const cursor =
+    parsed.searchParams.get(
+      "beforeMessageId"
+    );
+
+  const offset = cursor
+
+    ? rows.findIndex(
+        row => row.id === cursor
+      ) + 1
+
+    : 0;
+
+  const page =
+    rows.slice(offset, offset + 50);
+
+  return response({
+
+    conversationId,
+
+    version,
+
+    state,
+
+    messages: page,
+
+    nextBeforeMessageId:
+
+      page.length === 50
+        ? page.at(-1).id
+        : null
+  });
+}
+
+
+const ui = JCNSmartSupportUI.mount({
+
+  readSession: () => ({
+
+    id: "offline-demo",
+
+    token: "synthetic-preview-token"
+  }),
+
+  fetchImpl: demoFetch,
+
+  randomUUID: nextUuid
+});
+
+
+document.querySelectorAll("[data-state]")
+  .forEach(button => {
+
+    button.addEventListener("click", () => {
+
+      if (state === "resolved") {
+
+        alert(
+          "Start a new conversation in the chat first."
+        );
+
+        return;
+      }
+
+      state = button.dataset.state;
+
+      version++;
+
+      if (state === "human") {
+
+        addMessage(
+
+          "agent",
+
+          "A sample customer service agent has joined the chat."
+        );
+      }
+
+      const refresh =
+        document.getElementById(
+          "jcnSSRefresh"
+        );
+
+      if (refresh && !refresh.disabled) {
+
+        refresh.click();
+      }
+    });
+  });
+
+
+ui.open();
+
+</script>
+</body>
+</html>

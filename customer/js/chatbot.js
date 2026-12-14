@@ -61,7 +61,146 @@ function jcnSaveHistory(key, history) {
   }
 }
 
+// JCN SMART SUPPORT UI BOOTSTRAP - BEGIN
+// Local preview opt-in only.
+// Existing chatbot stays the default.
+
+const jcnSmartSupportScriptUrl =
+  document.currentScript?.src || null;
+
+let jcnSmartSupportMountPromise = null;
+
+function jcnSmartSupportLocalPreviewEnabled() {
+
+  return (
+    ["localhost", "127.0.0.1"]
+      .includes(location.hostname) &&
+
+    new URLSearchParams(location.search)
+      .get("jcnSmartSupport") === "1"
+  );
+}
+
+function jcnSmartSupportLoadAsset(relative, css = false) {
+
+  return new Promise((resolve, reject) => {
+
+    if (!jcnSmartSupportScriptUrl) {
+      return reject(new Error("Missing script URL"));
+    }
+
+    const url = new URL(
+      relative,
+      jcnSmartSupportScriptUrl
+    );
+
+    if (url.origin !== location.origin) {
+      return reject(new Error("Invalid asset origin"));
+    }
+
+    const element = document.createElement(
+      css ? "link" : "script"
+    );
+
+    if (css) {
+
+      element.rel = "stylesheet";
+      element.href = url.href;
+
+    } else {
+
+      element.src = url.href;
+      element.async = true;
+    }
+
+    element.onload = resolve;
+
+    element.onerror = () => {
+
+      element.remove();
+
+      reject(
+        new Error("Smart Support asset unavailable")
+      );
+    };
+
+    document.head.append(element);
+  });
+}
+
+async function jcnSmartSupportTryMount() {
+
+  if (!jcnSmartSupportLocalPreviewEnabled()) {
+    return false;
+  }
+
+  if (jcnSmartSupportMountPromise) {
+    return jcnSmartSupportMountPromise;
+  }
+
+  if (!jcnReadCustomerSession()) {
+    return false;
+  }
+
+  jcnSmartSupportMountPromise = (async () => {
+
+    try {
+
+      await jcnSmartSupportLoadAsset(
+        "../css/jcn-smart-support.css",
+        true
+      );
+
+      await jcnSmartSupportLoadAsset(
+        "./jcn-smart-support-client.js"
+      );
+
+      await jcnSmartSupportLoadAsset(
+        "./jcn-smart-support-ui.js"
+      );
+
+      if (!jcnReadCustomerSession()) {
+        return false;
+      }
+
+      window.JCNSmartSupportUI.mount({
+
+        readSession:
+          jcnReadCustomerSession
+      });
+
+      return true;
+
+    } catch {
+
+      console.warn(
+        "Smart Support preview could not initialize."
+      );
+
+      // No Smart Support message is sent
+      // during initialization.
+      // Legacy chatbot remains available.
+
+      return false;
+    }
+
+  })();
+
+  return jcnSmartSupportMountPromise;
+}
+// JCN SMART SUPPORT UI BOOTSTRAP - END
+
 async function initializeJCNChatbot() {
+
+  // Explicit local UI preview only.
+  if (
+    jcnSmartSupportLocalPreviewEnabled() &&
+    await jcnSmartSupportTryMount()
+  ) {
+    return;
+  }
+
+
   if (document.getElementById("jcnChatbotContainer")) return;
 
   // Hide chatbot outside an authenticated customer session.

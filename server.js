@@ -544,7 +544,7 @@ app.post(
     ================================================= */
 
     const presenceSessionId =
-      role !== "admin"
+      require("./backend/services/jcn-support-admin-presence").shouldCreateSession(role)
         ? require("node:crypto").randomUUID()
         : null;
 
@@ -633,7 +633,7 @@ app.post(
    CREATE STAFF PRESENCE SESSION
 ================================================= */
 
-if (role !== "admin") {
+if (presenceSessionId !== null) {
 
   const tokenClaims = jwt.decode(token);
 
@@ -747,9 +747,7 @@ app.post(
   verifyStaffToken,
 
   allowRoles(
-    "inventory_staff",
-    "cashier",
-    "graphic_designer"
+    ...require("./backend/services/jcn-support-admin-presence").rolesForPresence()
   ),
 
   async (req, res) => {
@@ -855,9 +853,7 @@ app.post(
   verifyStaffToken,
 
   allowRoles(
-    "inventory_staff",
-    "cashier",
-    "graphic_designer"
+    ...require("./backend/services/jcn-support-admin-presence").rolesForPresence()
   ),
 
   async (req, res) => {
@@ -13089,7 +13085,40 @@ app.get("/api/paypal/cancel", (req, res) => {
    AUTOMATIC CUSTOMER SUPPORT
 ============================================ */
 
-app.post("/api/chatbot", verifyCustomerToken, async (req, res) => {
+// JCN SMART SUPPORT SETTINGS MOUNT - BEGIN
+// The API flag is independent of the database
+// master enabled setting.
+if (process.env.JCN_SMART_SUPPORT_API_ENABLED === "true") {
+  app.use(
+    require("./backend/routes/jcn-smart-support-settings")
+      .createSettingsRouter({
+        express,
+        supabase,
+        verifyStaffToken,
+        enabled: true
+      })
+  );
+}
+// JCN SMART SUPPORT SETTINGS MOUNT - END
+
+// JCN SMART SUPPORT API MOUNT - BEGIN
+// Disabled unless explicitly enabled by server configuration.
+// No automatic scheduler or AI provider is started here.
+if (process.env.JCN_SMART_SUPPORT_API_ENABLED === "true") {
+  require("./backend/services/jcn-support-integration")
+    .mountSmartSupport({
+      app,
+      express,
+      supabase,
+      verifyCustomerToken,
+      verifyStaffToken,
+      enabled: true
+    });
+}
+// JCN SMART SUPPORT API MOUNT - END
+
+// JCN SHARED CHATBOT ENGINE - BEGIN
+async function jcnLegacyChatbotHandler(req, res) {
   try {
     const message = String(req.body?.message || "")
       .trim()
@@ -13247,7 +13276,29 @@ app.post("/api/chatbot", verifyCustomerToken, async (req, res) => {
       message: "Chatbot service error."
     });
   }
-});
+}
+// JCN SHARED CHATBOT ENGINE - END
+
+app.post("/api/chatbot", verifyCustomerToken, jcnLegacyChatbotHandler);
+
+// JCN SMART SUPPORT RUNTIME - BEGIN
+// Internal runtime only. Registration does not start
+// a timer, query the database or invoke the AI provider.
+if (
+  process.env.JCN_SMART_SUPPORT_API_ENABLED === "true" &&
+  process.env.JCN_SMART_SUPPORT_RUNTIME_ENABLED === "true"
+) {
+  app.locals.jcnSmartSupportRuntime =
+    require("./backend/services/jcn-support-runtime")
+      .createSmartSupportRuntime({
+        supabase,
+        handler: jcnLegacyChatbotHandler,
+        enabled: true
+      });
+}
+// JCN SMART SUPPORT RUNTIME - END
+
+
 
 
 // =========================================================
@@ -13797,6 +13848,30 @@ const server = HOST
       PORT,
       showStartup
     );
+
+// JCN SMART SUPPORT LOCAL STARTUP - BEGIN
+// Local automatic execution only.
+// Production and remote databases remain blocked.
+
+if (
+  process.env.JCN_SMART_SUPPORT_LOCAL_SCHEDULER_ENABLED === "true"
+) {
+  require("./backend/services/jcn-support-local-startup")
+    .attachLocalSupportStartup({
+      server,
+      runtime: app.locals.jcnSmartSupportRuntime,
+      supabase,
+      env: process.env,
+      signalTarget: process,
+      onEvent(event) {
+        console.log(
+          "[JCN SMART SUPPORT LOCAL]",
+          event.code
+        );
+      }
+    });
+}
+// JCN SMART SUPPORT LOCAL STARTUP - END
 
 server.on("error", error => {
 

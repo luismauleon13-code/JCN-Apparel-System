@@ -35,6 +35,8 @@
   // ========================================================
 
   function clearAdminSession() {
+  window.JCNAdminSupportPresence?.end();
+
     localStorage.removeItem("adminToken");
     localStorage.removeItem("adminUser");
     localStorage.removeItem("admin");

@@ -30,12 +30,253 @@
 
   let leaving = false;
 
+  /* ======================================================
+     JCN SMART SUPPORT ADMIN PRESENCE
+     Separate from staff session expiration behavior.
+  ====================================================== */
+
+  let adminPresenceTimer = null;
+  let adminPresenceController = null;
+  let adminPresenceBusy = false;
+
+  const ADMIN_PRESENCE_INTERVAL = 30000;
+
+  // Client-side capability hint only.
+  // Server still verifies JWT signature,
+  // role and presence session ownership.
+
+  function hasPresenceClaim(value) {
+    try {
+      const parts = String(value).split(".");
+
+      if (parts.length !== 3) {
+        return false;
+      }
+
+      const payload = JSON.parse(
+        atob(
+          parts[1]
+            .replace(/-/g, "+")
+            .replace(/_/g, "/")
+        )
+      );
+
+      return Boolean(
+        payload.role === "admin" &&
+        typeof payload.presence_session_id === "string" &&
+        payload.presence_session_id.trim()
+      );
+
+    } catch {
+      return false;
+    }
+  }
+
+  function isCurrentAdminPresence() {
+    return Boolean(
+      verified &&
+      !leaving &&
+      token &&
+      localStorage.getItem("adminToken") === token &&
+      localStorage.getItem("staffToken") === token &&
+      hasPresenceClaim(token)
+    );
+  }
+
+  function stopAdminPresence() {
+
+    if (adminPresenceTimer !== null) {
+      clearInterval(adminPresenceTimer);
+      adminPresenceTimer = null;
+    }
+
+    if (adminPresenceController) {
+      adminPresenceController.abort();
+      adminPresenceController = null;
+    }
+
+    adminPresenceBusy = false;
+  }
+
+  async function adminHeartbeat() {
+
+    if (adminPresenceTimer === null) {
+      return false;
+    }
+
+    if (!isCurrentAdminPresence()) {
+      stopAdminPresence();
+      return false;
+    }
+
+    if (
+      adminPresenceBusy ||
+      !navigator.onLine
+    ) {
+      return false;
+    }
+
+    const currentToken = token;
+    const controller = new AbortController();
+
+    adminPresenceController = controller;
+    adminPresenceBusy = true;
+
+    const timeout = setTimeout(
+      () => controller.abort(),
+      10000
+    );
+
+    try {
+
+      const response = await fetch(
+        "/api/staff/heartbeat",
+        {
+          method: "POST",
+          cache: "no-store",
+          signal: controller.signal,
+
+          headers: {
+            Accept: "application/json",
+            Authorization: "Bearer " + currentToken
+          }
+        }
+      );
+
+      if (
+        controller.signal.aborted ||
+        !isCurrentAdminPresence() ||
+        token !== currentToken
+      ) {
+        return false;
+      }
+
+      // Smart Support presence must not
+      // terminate the existing Admin login.
+
+      if (
+        [401, 403, 409].includes(
+          response.status
+        )
+      ) {
+        stopAdminPresence();
+        return false;
+      }
+
+      if (!response.ok) {
+        return false;
+      }
+
+      const data = await response.json();
+
+      return Boolean(
+        data.success === true
+      );
+
+    } catch {
+
+      // Temporary network failure.
+      // Retry on the next heartbeat.
+
+      return false;
+
+    } finally {
+
+      clearTimeout(timeout);
+
+      if (
+        adminPresenceController === controller
+      ) {
+        adminPresenceController = null;
+        adminPresenceBusy = false;
+      }
+    }
+  }
+
+  function startAdminPresence() {
+
+    if (
+      adminPresenceTimer !== null ||
+      !isCurrentAdminPresence()
+    ) {
+      return;
+    }
+
+    adminPresenceTimer = setInterval(
+      adminHeartbeat,
+      ADMIN_PRESENCE_INTERVAL
+    );
+
+    void adminHeartbeat();
+  }
+
+  function endAdminPresence(currentToken) {
+
+    stopAdminPresence();
+
+    if (
+      !verified ||
+      !currentToken ||
+      !hasPresenceClaim(currentToken) ||
+      localStorage.getItem("adminToken") !== currentToken
+    ) {
+      return;
+    }
+
+    // Best-effort logout notification.
+    // Existing Admin logout remains authoritative.
+
+    try {
+
+      void fetch(
+        "/api/staff/logout",
+        {
+          method: "POST",
+          cache: "no-store",
+          keepalive: true,
+
+          headers: {
+            Accept: "application/json",
+            Authorization: "Bearer " + currentToken
+          }
+        }
+      ).catch(() => {});
+
+    } catch {
+      // Never block normal Admin logout.
+    }
+  }
+
+  window.addEventListener(
+    "online",
+    () => void adminHeartbeat()
+  );
+
+  window.addEventListener(
+    "pageshow",
+    () => void adminHeartbeat()
+  );
+
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (
+        document.visibilityState === "visible"
+      ) {
+        void adminHeartbeat();
+      }
+    }
+  );
+
+
 
   /* ======================================================
      02. REDIRECT TO ADMIN LOGIN
   ====================================================== */
 
   function redirect() {
+
+    stopAdminPresence();
 
     verified = false;
 
@@ -71,6 +312,8 @@
           localStorage.getItem('staffToken')
         )
       ) {
+
+        endAdminPresence(token);
 
         keys.forEach(key => {
 
@@ -251,6 +494,8 @@
       verified = true;
 
       root.dataset.jcnAdminOperations = 'ready';
+
+      startAdminPresence();
 
       return true;
 
