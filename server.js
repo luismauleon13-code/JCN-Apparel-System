@@ -13873,6 +13873,12 @@ if (
 }
 // JCN SMART SUPPORT LOCAL STARTUP - END
 
+// JCN SMART SUPPORT MAIN-LOCAL STARTUP - BEGIN
+require("./backend/services/jcn-support-main-local-startup").attachMainLocalSupport({
+  server, supabase, runtime: app.locals.jcnSmartSupportRuntime
+});
+// JCN SMART SUPPORT MAIN-LOCAL STARTUP - END
+
 server.on("error", error => {
 
   if (error.code === "EADDRINUSE") {

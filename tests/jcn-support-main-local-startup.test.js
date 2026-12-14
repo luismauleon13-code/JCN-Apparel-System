@@ -1,0 +1,13 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {EventEmitter}=require('node:events');
+const {mainLocalAllowed,attachMainLocalSupport}=require('../backend/services/jcn-support-main-local-startup');
+const main='https://wxnhqntrydzzwzwrqghk.supabase.co';
+const env=()=>({NODE_ENV:'development',JCN_STUDIO_V2_REVIEW_ENV:'normal-local',JCN_SMART_SUPPORT_API_ENABLED:'true',JCN_SMART_SUPPORT_RUNTIME_ENABLED:'true',JCN_SMART_SUPPORT_MAIN_LOCAL_SCHEDULER_ENABLED:'true',JCN_SMART_SUPPORT_LOCAL_SCHEDULER_ENABLED:'false',SUPABASE_URL:main,JCN_STUDIO_V2_MAIN_SUPABASE_URL:main});
+const runtime={enabled:true,async runOnce(){return {status:'TEST'};}};
+const db={supabaseUrl:main},addr={address:'127.0.0.1',port:5000};
+test('explicit pinned local guard allows',()=>assert.equal(mainLocalAllowed(env(),db,runtime,addr),true));
+test('remote or hosted and incorrect port blocked',()=>{for(const e of [{VERCEL:'1'},{VERCEL_TARGET_ENV:'preview'},{NODE_ENV:'production'},{JCN_SMART_SUPPORT_MAIN_LOCAL_SCHEDULER_ENABLED:'false'},{JCN_SMART_SUPPORT_LOCAL_SCHEDULER_ENABLED:'true'},{SUPABASE_URL:'https://other.supabase.co'}])assert.equal(mainLocalAllowed({...env(),...e},db,runtime,addr),false); assert.equal(mainLocalAllowed(env(),db,runtime,{...addr,address:'0.0.0.0'}),false);assert.equal(mainLocalAllowed(env(),db,runtime,{...addr,port:5088}),false);assert.equal(mainLocalAllowed(env(),{supabaseUrl:'http://localhost:54321'},runtime,addr),false);});
+test('starts only on listening, checks gate on each run, drains on close',async()=>{let opts,stops=0;const server=new EventEmitter();server.listening=false;server.address=()=>addr;const signals=new EventEmitter();const e=env();attachMainLocalSupport({server,supabase:db,runtime,env:e,signals,log(){},createRunner(o){opts=o;return {start(){return true;},async stop(){stops++;}};}});assert.equal(opts,undefined);server.listening=true;server.emit('listening');assert.equal(opts.env.JCN_SMART_SUPPORT_LOCAL_SCHEDULER_ENABLED,'true');assert.deepEqual(await opts.runOnce(),{status:'TEST'});e.JCN_SMART_SUPPORT_MAIN_LOCAL_SCHEDULER_ENABLED='false';await assert.rejects(opts.runOnce());server.emit('close');assert.equal(stops,1);});
+test('default off does not register listeners',()=>{const server=new EventEmitter();attachMainLocalSupport({server,supabase:db,runtime,env:{},log(){},createRunner(){throw Error('unexpected');}});assert.equal(server.listenerCount('listening'),0);});
