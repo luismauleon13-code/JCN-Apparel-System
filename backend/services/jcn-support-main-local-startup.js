@@ -10,7 +10,7 @@ function mainLocalAllowed(env, supabase, runtime, address) {
     env.JCN_SMART_SUPPORT_API_ENABLED === 'true' && env.JCN_SMART_SUPPORT_RUNTIME_ENABLED === 'true' &&
     env.JCN_SMART_SUPPORT_MAIN_LOCAL_SCHEDULER_ENABLED === 'true' &&
     env.JCN_SMART_SUPPORT_LOCAL_SCHEDULER_ENABLED !== 'true' &&
-    hostedKeys.every(k => !env[k]) && address && loopback(address.address) && address.port === 5000 &&
+    hostedKeys.every(k => !env[k]) && address && loopback(address.address) && [5000, 5500].includes(address.port) &&
     origin(env.SUPABASE_URL) === MAIN && origin(env.JCN_STUDIO_V2_MAIN_SUPABASE_URL) === MAIN &&
     supabase && origin(supabase.supabaseUrl) === MAIN);
 }
@@ -30,7 +30,7 @@ function attachMainLocalSupport({server, supabase, runtime, env = process.env,
         return runtime.runOnce();
       }});
     if (runner.start() !== true) { runner = null; log('BLOCKED: Main-local worker did not start.'); return; }
-    log('PASS: MAIN-LOCAL SMART SUPPORT WORKER READY (port 5000).');
+    log(`PASS: MAIN-LOCAL SMART SUPPORT WORKER READY (port ${server.address().port}).`);
     log('Master switch is separate; enable only for controlled testing.');
     server.once('close',()=>{void shutdown(false);});
     signals.once('SIGINT', onSignal);

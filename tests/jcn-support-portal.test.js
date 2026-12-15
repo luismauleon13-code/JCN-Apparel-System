@@ -98,11 +98,30 @@ test("01 - Preview requires explicit local same-origin server opt-in", () => {
     true
   );
 
+  assert.equal(
+    portal.localPreview(location({ port: "5500" })),
+    true
+  );
+
+  assert.equal(
+    portal.localPreview(location({
+      hostname: "127.0.0.1",
+      port: "5500"
+    })),
+    true
+  );
+
   for (const overrides of [
 
     { hostname: "production.example" },
 
-    { port: "5500" },
+    { port: "5501" },
+
+    { port: "3000" },
+
+    { port: "5500", search: "" },
+
+    { port: "5500", hostname: "production.example" },
 
     { protocol: "file:" },
 

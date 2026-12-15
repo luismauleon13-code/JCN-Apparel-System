@@ -818,6 +818,10 @@ test("10 - Actual server runtime requires both exact feature flags", () => {
 
       require(name) {
 
+        if (name === "./backend/services/jcn-support-inquiries") {
+          return require('../backend/services/jcn-support-inquiries');
+        }
+
         assert.equal(
 
           name,

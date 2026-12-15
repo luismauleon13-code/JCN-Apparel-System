@@ -3,11 +3,16 @@
    Each signed-in customer has separate history.
 ============================================ */
 
+const JCN_IS_LOCAL = [
+  "localhost",
+  "127.0.0.1"
+].includes(location.hostname);
+
+const JCN_API_ORIGIN = location.origin;
+
 const JCN_CHAT_API =
-  ["localhost","127.0.0.1"].includes(location.hostname) &&
-  location.port==="5500"
-    ? "/api/chatbot"
-    : "/api/chatbot";
+  `${JCN_API_ORIGIN}/api/chatbot`;
+
 const JCN_CHAT_STORAGE_PREFIX = "jcnChatHistory_customer_";
 const JCN_CHAT_HISTORY_LIMIT = 20;
 const JCN_CHAT_TIMEOUT_MS = 20000;
@@ -165,6 +170,7 @@ async function jcnSmartSupportTryMount() {
 
       window.JCNSmartSupportUI.mount({
 
+        classicAppearance: true,
         readSession:
           jcnReadCustomerSession
       });
@@ -190,10 +196,267 @@ async function jcnSmartSupportTryMount() {
 }
 // JCN SMART SUPPORT UI BOOTSTRAP - END
 
+// JCN STRUCTURED RESPONSE FORMATTER - BEGIN
+
+function jcnFormatAssistantReply(target, raw) {
+
+  const value = String(raw ?? "");
+  const doc = target.ownerDocument;
+
+  const lines = value.split(/\r?\n/);
+
+  function el(tag, className, content) {
+    const node = doc.createElement(tag);
+    node.className = className;
+
+    if (content !== undefined) {
+      node.textContent = String(content);
+    }
+
+    return node;
+  }
+
+  function card(title, label) {
+
+    const box = el("span", "jcn-reply-card");
+
+    box.append(
+      el("span", "jcn-reply-label", label),
+      el("strong", "jcn-reply-title", title)
+    );
+
+    return box;
+  }
+
+  const sharedNote =
+    "These quantities are shared across listed colors; " +
+    "an exact color-size quantity is not recorded.";
+
+  const fragment = doc.createDocumentFragment();
+
+  let recognized = false;
+  let sharedStock = false;
+
+  for (const rawLine of lines) {
+
+    const line = rawLine.trim();
+
+    if (!line) continue;
+
+    // PRODUCT STOCK
+
+    const stock = line.match(
+      /^(.+?)\s*\u2014\s*(shared-size|exact color-size) stock:\s*(.+)$/i
+    );
+
+    if (stock) {
+
+      const box = card(
+        stock[1],
+        stock[2] === "shared-size"
+          ? "SHARED-SIZE STOCK"
+          : "EXACT COLOR-SIZE STOCK"
+      );
+
+      let body = stock[3];
+
+      if (
+        stock[2] === "shared-size" &&
+        body.includes(sharedNote)
+      ) {
+        body = body.replace(sharedNote, "");
+        sharedStock = true;
+      }
+
+      const grid = el("span", "jcn-reply-grid");
+      const extra = [];
+
+      let quantityCount = 0;
+
+      for (const part of body.split(";")) {
+
+        const entry = part.trim();
+
+        if (!entry) continue;
+
+        const match = entry.match(
+          /^(.+?):\s*(\d+)\.?$/
+        );
+
+        if (!match) {
+          extra.push(entry);
+          continue;
+        }
+
+        const cell = el("span", "jcn-reply-size");
+
+        cell.append(
+          el("strong", "", match[1]),
+          el(
+            "span",
+            "jcn-reply-quantity",
+            match[2] + " pcs"
+          )
+        );
+
+        grid.appendChild(cell);
+        quantityCount++;
+      }
+
+      if (quantityCount > 0) {
+
+        box.appendChild(grid);
+
+        for (const note of extra) {
+          box.appendChild(
+            el("span", "jcn-reply-note", note)
+          );
+        }
+
+        fragment.appendChild(box);
+        recognized = true;
+        continue;
+      }
+    }
+
+    // PRODUCT PRICING
+
+    const price = line.match(
+      /^(.+?):\s*PHP\s+([\d,]+\.\d{2})(.*)$/i
+    );
+
+    if (price) {
+
+      const box = card(price[1], "CATALOG PRICE");
+
+      box.appendChild(
+        el(
+          "strong",
+          "jcn-reply-price",
+          "\u20b1" + price[2]
+        )
+      );
+
+      if (price[3].trim()) {
+        box.appendChild(
+          el(
+            "span",
+            "jcn-reply-note",
+            price[3].trim()
+          )
+        );
+      }
+
+      fragment.appendChild(box);
+
+      recognized = true;
+      continue;
+    }
+
+    // LISTED PRODUCT COLORS AND SIZES
+
+    const options = line.match(
+      /^(.+?):\s*(Listed (?:colors|sizes):.+)$/i
+    );
+
+    if (options) {
+
+      const box = card(
+        options[1],
+        "PRODUCT OPTIONS"
+      );
+
+      for (const entry of options[2].split(";")) {
+
+        const match = entry.trim().match(
+          /^(Listed colors|Listed sizes):\s*(.+)$/i
+        );
+
+        if (!match) {
+
+          box.appendChild(
+            el("span", "jcn-reply-note", entry)
+          );
+
+          continue;
+        }
+
+        box.appendChild(
+          el("strong", "jcn-reply-option-label", match[1])
+        );
+
+        const tags = el("span", "jcn-reply-tags");
+
+        for (const item of match[2].split(",")) {
+
+          tags.appendChild(
+            el(
+              "span",
+              "jcn-reply-tag",
+              item.trim()
+            )
+          );
+        }
+
+        box.appendChild(tags);
+      }
+
+      fragment.appendChild(box);
+
+      recognized = true;
+      continue;
+    }
+
+    // DISCLAIMERS AND NORMAL TEXT
+
+    const isNotice =
+      /^(Stock was checked|Catalog garment prices|Showing up to|These are catalog options|Listed catalog prices)/i
+        .test(line);
+
+    fragment.appendChild(
+      el(
+        "span",
+        isNotice
+          ? "jcn-reply-note"
+          : "jcn-reply-paragraph",
+        line
+      )
+    );
+  }
+
+  // Preserve normal messages exactly as received.
+
+  if (!recognized) {
+    target.textContent = value;
+    return;
+  }
+
+  if (sharedStock) {
+
+    fragment.appendChild(
+      el(
+        "span",
+        "jcn-reply-note",
+        "For shared-size stock above: " + sharedNote
+      )
+    );
+  }
+
+  target.classList.add("jcn-reply-structured");
+  target.replaceChildren(fragment);
+}
+
+// JCN STRUCTURED RESPONSE FORMATTER - END
+
 async function initializeJCNChatbot() {
 
-  // Explicit local UI preview only.
+  const useManualSupport =
+    JCN_IS_LOCAL &&
+    ["5000", "5500"].includes(location.port) &&
+    location.pathname.endsWith("/dashboard.html");
+
   if (
+    !useManualSupport &&
     jcnSmartSupportLocalPreviewEnabled() &&
     await jcnSmartSupportTryMount()
   ) {
@@ -242,6 +505,602 @@ async function initializeJCNChatbot() {
       throw new Error("Missing required chatbot HTML elements.");
     }
 
+
+
+// ==========================================
+// JCN MANUAL SMART SUPPORT INTEGRATION
+// ==========================================
+
+if (useManualSupport) {
+
+  await jcnSmartSupportLoadAsset(
+    "./jcn-smart-support-client.js"
+  );
+
+  const current = jcnReadCustomerSession();
+
+  if (
+    !current ||
+    current.id !== session.id ||
+    current.token !== session.token
+  ) {
+    container.remove();
+    return;
+  }
+
+  const get = id => container.querySelector("#" + id);
+
+  const availability = get("jcnChatAvailability");
+  const indicator = get("jcnChatOnlineIndicator");
+  const info = get("jcnChatConversationInfo");
+  const stateText = get("jcnChatConversationState");
+
+  const requestStaff = get("jcnChatRequestStaff");
+  const refresh = get("jcnChatRefresh");
+  const retryArea = get("jcnChatRetryArea");
+  const retry = get("jcnChatRetry");
+
+  const resolvedArea = get("jcnChatResolvedArea");
+  const startNew = get("jcnChatNewConversation");
+  const older = get("jcnChatLoadOlder");
+
+  const required = [
+    availability,
+    indicator,
+    info,
+    stateText,
+    requestStaff,
+    refresh,
+    retryArea,
+    retry,
+    resolvedArea,
+    startNew,
+    older
+  ];
+
+  if (required.some(node => !node)) {
+    throw new Error(
+      "Updated chatbot.html is required."
+    );
+  }
+
+  let client;
+  let destroyed = false;
+  let messageSignature = "";
+
+  const welcome =
+    "Hello po! Welcome to JCN Apparel Printing Services. " +
+    "I can help you with products, prices, stock, " +
+    "customization, payments, delivery and order tracking.";
+
+  const states = {
+    ai: "JCN AI Assistant",
+    waiting: "Waiting for available staff",
+    human: "Connected to customer service",
+    resolved: "Conversation resolved",
+    offline: "Customer Support"
+  };
+
+  const colors = {
+    ai: "#35c66f",
+    waiting: "#f4bd50",
+    human: "#60a5fa",
+    resolved: "#9ca3af",
+    offline: "#9ca3af"
+  };
+
+  const errors = {
+    HTTP_404: "Smart Support API is unavailable.",
+    HTTP_409: "Support is disabled or conversation changed. Refresh and try again.",
+    HTTP_503: "Customer support is temporarily unavailable.",
+    CONNECTION_ERROR: "Cannot connect to the support server.",
+    REQUEST_TIMEOUT: "Connection timed out. Please try again.",
+    HISTORY_CHANGED: "Refresh before loading older messages.",
+    STALE_RESPONSE: "Refresh the conversation.",
+    PENDING_MESSAGE: "Retry or confirm your previous message first.",
+    SESSION_REQUIRED: "Please sign in again."
+  };
+
+  function supportFetch(path, options) {
+
+    const url = new URL(path, JCN_API_ORIGIN);
+    const base = "/api/customer/support/conversations";
+
+    if (
+      url.origin !== JCN_API_ORIGIN ||
+      !(
+        url.pathname === base ||
+        url.pathname.startsWith(base + "/")
+      )
+    ) {
+      throw new Error("Invalid support endpoint.");
+    }
+
+    return fetch(url.href, {
+      ...options,
+      credentials: "omit",
+      redirect: "error"
+    });
+  }
+
+  function renderMessage(content, sender, createdAt) {
+
+    const roles = {
+      customer: "user",
+      ai: "bot",
+      agent: "agent",
+      system: "system"
+    };
+
+    const bubble = document.createElement("div");
+
+    bubble.className =
+      "jcn-msg jcn-msg-" + (roles[sender] || "bot");
+
+    if (sender === "agent") {
+
+      const name = document.createElement("span");
+      name.className = "jcn-chat-sender";
+      name.textContent = "JCN Customer Service";
+
+      bubble.appendChild(name);
+    }
+
+    const text = document.createElement("span");
+    if (sender === "ai") {
+          jcnFormatAssistantReply(text, content);
+        } else {
+          text.textContent = String(content);
+        }
+
+    bubble.appendChild(text);
+
+    if (createdAt) {
+
+      const time = document.createElement("small");
+
+      time.className = "jcn-chat-message-time";
+
+      time.textContent = new Date(
+        createdAt
+      ).toLocaleTimeString("en-PH", {
+        hour: "numeric",
+        minute: "2-digit"
+      });
+
+      bubble.appendChild(time);
+    }
+
+    messages.appendChild(bubble);
+  }
+
+  function destroy() {
+
+    if (destroyed) return;
+    destroyed = true;
+
+    window.removeEventListener("storage", checkSession);
+    window.removeEventListener("focus", checkSession);
+    window.removeEventListener("pagehide", destroy);
+    document.removeEventListener("visibilitychange", visibilityChanged);
+    document.removeEventListener("keydown", handleEscape);
+
+    client?.dispose();
+    container.remove();
+  }
+
+  function render(snapshot) {
+
+    if (destroyed) return;
+
+    if (snapshot.disposed) {
+      destroy();
+      return;
+    }
+
+    const state =
+      snapshot.conversation?.state || "offline";
+
+    const isResolved = state === "resolved";
+    const hasPending = Boolean(snapshot.pending);
+
+    const connected = Boolean(
+      snapshot.conversation &&
+      !snapshot.lastError
+    );
+
+    const locked =
+      snapshot.busy || hasPending || isResolved;
+
+    chatWindow.dataset.supportState = state;
+
+    availability.textContent = states[state];
+    indicator.style.color = colors[state];
+
+    const dot = container.querySelector(".jcn-chat-dot");
+
+    if (dot) {
+      dot.style.backgroundColor = colors[state];
+    }
+
+    info.hidden = ![
+      "waiting",
+      "human"
+    ].includes(state);
+
+    stateText.textContent = states[state];
+
+    input.disabled = isResolved;
+    send.disabled = !connected || locked;
+
+    shortcuts.forEach(button => {
+      button.disabled = !connected || locked;
+    });
+
+    requestStaff.disabled =
+      !connected ||
+      locked ||
+      state === "waiting" ||
+      state === "human";
+
+    refresh.disabled = snapshot.busy;
+    refresh.hidden = true;
+
+    retryArea.hidden = !hasPending;
+    retry.disabled = snapshot.busy;
+
+    resolvedArea.hidden = !isResolved;
+    startNew.disabled = snapshot.busy || hasPending;
+
+    older.hidden =
+      !snapshot.nextBeforeMessageId ||
+      snapshot.messages.length >= 500;
+
+    older.disabled = snapshot.busy;
+
+    const signature = JSON.stringify([
+      snapshot.conversation?.conversationId,
+      snapshot.messages
+    ]);
+
+    if (signature !== messageSignature) {
+
+      const previousHeight = messages.scrollHeight;
+      const previousTop = messages.scrollTop;
+
+      const nearBottom =
+        previousHeight -
+        previousTop -
+        messages.clientHeight < 70;
+
+      messages.replaceChildren();
+
+      if (!snapshot.messages.length) {
+
+        renderMessage(welcome, "ai");
+
+      } else {
+
+        [...snapshot.messages]
+          .reverse()
+          .forEach(message => {
+
+            renderMessage(
+              message.content,
+              message.senderType,
+              message.createdAt
+            );
+          });
+      }
+
+      messageSignature = signature;
+
+      messages.scrollTop = nearBottom
+        ? messages.scrollHeight
+        : Math.max(
+            0,
+            previousTop +
+            messages.scrollHeight -
+            previousHeight
+          );
+    }
+
+    status.textContent = snapshot.lastError
+      ? errors[snapshot.lastError] ||
+        "Unable to synchronize conversation."
+      : snapshot.busy && (!connected || hasPending)
+      ? "Synchronizing..."
+      : hasPending
+      ? "Message not yet confirmed. Retry or refresh."
+      : state === "waiting"
+      ? "Waiting for staff assistance..."
+      : state === "human"
+      ? "Live customer support"
+      : state === "ai"
+      ? "Automated customer support"
+      : states[state];
+
+    if (
+      snapshot.lastError &&
+      !snapshot.conversation &&
+      !snapshot.busy &&
+      snapshot.polling
+    ) {
+      client.stopPolling();
+    }
+  }
+
+  client = window.JCNSmartSupportClient.create({
+
+    readSession: jcnReadCustomerSession,
+
+    fetchImpl: supportFetch,
+
+    pollMs: 3000,
+
+    requestTimeoutMs: 10000,
+
+    onChange: render
+
+  });
+
+  function checkSession() {
+
+    if (destroyed) return;
+
+    const snapshot = client.snapshot();
+
+    if (snapshot.disposed) {
+      destroy();
+    }
+  }
+
+  async function run(action) {
+
+    if (destroyed) return false;
+
+    const snapshot = client.snapshot();
+
+    if (snapshot.busy || snapshot.disposed) {
+      return false;
+    }
+
+    try {
+
+      await action();
+
+      return true;
+
+    } catch {
+
+      if (!destroyed) {
+        render(client.snapshot());
+      }
+
+      return false;
+    }
+  }
+
+  async function refreshConversation() {
+
+    const success = await run(
+      () => client.refresh()
+    );
+
+    if (
+      success &&
+      !destroyed &&
+      !chatWindow.hidden &&
+      !document.hidden &&
+      client.snapshot().conversation?.state !== "resolved"
+    ) {
+      client.startPolling();
+    }
+  }
+
+  function setSupportOpen(open) {
+
+    checkSession();
+
+    if (destroyed) return;
+
+    chatWindow.hidden = !open;
+
+    toggle.setAttribute(
+      "aria-expanded",
+      String(open)
+    );
+
+    toggle.setAttribute(
+      "aria-label",
+      open
+        ? "Minimize JCN AI Assistant"
+        : "Open JCN AI Assistant"
+    );
+
+    if (open) {
+
+      messages.scrollTop = messages.scrollHeight;
+
+      void refreshConversation();
+
+    } else {
+
+      client.stopPolling();
+      toggle.focus();
+    }
+  }
+
+  async function sendSupportMessage(rawText) {
+
+    const content = String(rawText || "").trim();
+
+    if (
+      destroyed ||
+      send.disabled ||
+      !content
+    ) return;
+
+    if (content.length > 600) {
+
+      status.textContent =
+        "Maximum 600 characters per message.";
+
+      return;
+    }
+
+    const success = await run(
+      () => client.send(content)
+    );
+
+    if (destroyed) return;
+
+    if (
+      success ||
+      client.snapshot().pending?.content === content
+    ) {
+
+      if (input.value.trim() === content) {
+        input.value = "";
+      }
+
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    if (!input.disabled) {
+      input.focus();
+    }
+  }
+
+  toggle.addEventListener("click", () => {
+
+    setSupportOpen(chatWindow.hidden);
+
+  });
+
+  close.addEventListener("click", () => {
+
+    setSupportOpen(false);
+
+  });
+
+  form.addEventListener("submit", event => {
+
+    event.preventDefault();
+
+    void sendSupportMessage(input.value);
+
+  });
+
+  shortcuts.forEach(button => {
+
+    button.addEventListener("click", () => {
+
+      void sendSupportMessage(
+        button.dataset.jcnQuestion
+      );
+
+    });
+  });
+
+  requestStaff.addEventListener("click", () => {
+
+    if (requestStaff.disabled) return;
+
+    void sendSupportMessage(
+      "I want to talk to a human agent."
+    );
+
+  });
+
+  refresh.addEventListener("click", () => {
+
+    void refreshConversation();
+
+  });
+
+  retry.addEventListener("click", () => {
+
+    void run(() => client.retryPending());
+
+  });
+
+  older.addEventListener("click", () => {
+
+    void run(() => client.loadOlder());
+
+  });
+
+  startNew.addEventListener("click", async () => {
+
+    const success = await run(
+      () => client.newConversation()
+    );
+
+    if (
+      success &&
+      !destroyed &&
+      !chatWindow.hidden &&
+      !document.hidden
+    ) {
+      client.startPolling();
+    }
+
+  });
+
+  function handleEscape(event) {
+
+    if (
+      event.key === "Escape" &&
+      !chatWindow.hidden
+    ) {
+      setSupportOpen(false);
+    }
+  }
+
+  function visibilityChanged() {
+
+    checkSession();
+
+    if (destroyed) return;
+
+    if (document.hidden) {
+
+      client.stopPolling();
+
+    } else if (!chatWindow.hidden) {
+
+      void refreshConversation();
+    }
+  }
+
+  document.addEventListener("keydown", handleEscape);
+
+  document.addEventListener(
+    "visibilitychange",
+    visibilityChanged
+  );
+
+  window.addEventListener("storage", checkSession);
+  window.addEventListener("focus", checkSession);
+  window.addEventListener("pagehide", destroy);
+
+  chatWindow.hidden = true;
+
+  render(client.snapshot());
+
+  console.log(
+    "JCN Classic Smart Support initialized."
+  );
+
+  return;
+}
+
+// ==========================================
+// END MANUAL SMART SUPPORT INTEGRATION
+// ==========================================
+
+
     let busy = false;
     let history = jcnReadHistory(session.storageKey);
     let activeController = null;
@@ -288,7 +1147,11 @@ async function initializeJCNChatbot() {
       if (!belongsToCurrentCustomer() || !container.isConnected) return;
       const item = document.createElement("div");
       item.className = `jcn-msg jcn-msg-${role}`;
-      item.textContent = String(text);
+      if (role === "bot") {
+          jcnFormatAssistantReply(item, text);
+        } else {
+          item.textContent = String(text);
+        }
       messages.appendChild(item);
       messages.scrollTop = messages.scrollHeight;
     }

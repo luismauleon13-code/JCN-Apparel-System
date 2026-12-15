@@ -13148,6 +13148,18 @@ async function jcnLegacyChatbotHandler(req, res) {
       "./backend/services/jcn-variant-inventory"
     );
 
+    // JCN SUPPORT LOCAL PRICE HELP - BEGIN
+    // JCN SUPPORT INQUIRY CONTEXT - BEGIN
+    // Keep local-only modules unloaded when the feature is disabled.
+    if (typeof process !== "undefined" && process.env?.JCN_SMART_SUPPORT_MAIN_LOCAL_PRICE_ENABLED === "true") {
+      const inquiryReply = await require("./backend/services/jcn-support-inquiry-context").getInquiryReply({message, history: req.body?.history, supabase, price: engine.price, env: process.env});
+      if (inquiryReply) return res.json(inquiryReply);
+      const localPriceReply = await require("./backend/services/jcn-support-price-help").getPriceReply({message, supabase, price: engine.price, env: process.env});
+      if (localPriceReply) return res.json(localPriceReply);
+    }
+    // JCN SUPPORT INQUIRY CONTEXT - END
+    // JCN SUPPORT LOCAL PRICE HELP - END
+
     const intent=engine.parseIntent(message);
 
     const productionCatalogTools = inventory.productionCatalogToolsEnabled(process.env);
@@ -13292,11 +13304,21 @@ if (
     require("./backend/services/jcn-support-runtime")
       .createSmartSupportRuntime({
         supabase,
-        handler: jcnLegacyChatbotHandler,
+        handler: require("./backend/services/jcn-support-inquiries")
+          .createSupportInquiryHandler({supabase}),
         enabled: true
       });
 }
 // JCN SMART SUPPORT RUNTIME - END
+
+// Protected, awaited worker invocation for Vercel; no background timer.
+if (process.env.JCN_SMART_SUPPORT_CRON_ENABLED === "true") {
+  app.all("/api/internal/support/worker",
+    require("./backend/services/jcn-support-cron").createSupportCronHandler({
+      getRuntime: () => app.locals.jcnSmartSupportRuntime,
+      supabase
+    }));
+}
 
 
 

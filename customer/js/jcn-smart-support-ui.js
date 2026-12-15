@@ -398,6 +398,7 @@
 
     const {
 
+      classicAppearance = false,
       doc = root.document,
 
       eventTarget = root,
@@ -554,7 +555,7 @@
     );
 
     const title = el(
-      "h2",
+      classicAppearance ? "h4" : "h2",
       "",
       "JCN Smart Support"
     );
@@ -609,9 +610,14 @@
 
     refresh.id = "jcnSSRefresh";
 
+    const requestStaff = button("Request staff", "jcn-ss-secondary");
+    requestStaff.id = "jcnSSRequestStaff";
+    requestStaff.title = "Request human assistance; availability is confirmed only after acceptance.";
+
     toolbar.append(
       older,
-      refresh
+      refresh,
+      requestStaff
     );
 
     const messages = el(
@@ -665,7 +671,7 @@
     form.id = "jcnSSForm";
 
     const input = el(
-      "textarea",
+      classicAppearance ? "input" : "textarea",
       "jcn-ss-input"
     );
 
@@ -709,6 +715,59 @@
       panel
     );
 
+
+    // JCN CLASSIC SUPPORT SKIN: keep the proven support controller and IDs.
+    const classicQuick = [];
+    if (classicAppearance) {
+      container.className += " jcn-ss-classic";
+      function iconize(node, name) {
+        const glyph = el("i", "fa-solid fa-" + name);
+        glyph.setAttribute("aria-hidden", "true");
+        node.replaceChildren(glyph);
+      }
+      launcher.className = "jcn-chat-toggle";
+      iconize(launcher, "comments");
+      const dot = el("span", "jcn-chat-dot");
+      dot.setAttribute("aria-hidden", "true");
+      launcher.append(dot);
+      panel.className = "jcn-chat-window";
+      header.className = "jcn-chat-header";
+      logo.className = "jcn-chat-avatar";
+      iconize(logo, "shirt");
+      heading.className = "jcn-chat-heading";
+      title.textContent = "JCN AI Assistant";
+      close.className = "jcn-chat-close";
+      iconize(close, "minus");
+      messages.className = "jcn-chat-messages";
+      toolbar.className = "jcn-chat-quick-actions";
+      form.className = "jcn-chat-form";
+      input.placeholder = "Ask JCN AI...";
+      send.className = "";
+      iconize(send, "paper-plane");
+      notice.className = "jcn-chat-status";
+      // Use the original shortcut topics; all messages use the shared client.
+      toolbar.append(requestStaff, older, refresh);
+      for (const [label, question] of [
+        ["Design Ideas", "Suggest a minimalist design for a school event."],
+        ["Budget Picks", "What T-shirt prices are below 500 pesos?"],
+        ["Products", "What products are available?"],
+        ["Customize", "How can I customize a shirt?"],
+        ["Sizes", "How do I choose a size?"],
+        ["Track Order", "Where is my order?"],
+        ["Payment", "What payment methods are available?"],
+        ["Delivery", "How much is delivery?"]
+      ]) {
+        const shortcut = button(label, "");
+        shortcut.addEventListener("click", () => {
+          if (destroyed || shortcut.disabled) return;
+          jumpToLatest = true;
+          run(() => client.send(question));
+        });
+        toolbar.insertBefore(shortcut, older);
+        classicQuick.push(shortcut);
+      }
+      panel.insertBefore(toolbar, notice);
+    }
 
     function destroy(disposeClient = true) {
 
@@ -969,14 +1028,20 @@
 
       const allowed = controls(snapshot);
 
-      status.textContent =
-        state.label;
+      status.textContent = classicAppearance && state.tone === "ai"
+        ? (snapshot.lastError ? "Support connection needs attention" : "Ready to assist")
+        : state.label;
+      if (classicAppearance) {
+        launcher.dataset.supportTone = snapshot.lastError ? "offline" : state.tone;
+      }
 
       status.className =
         "jcn-ss-status jcn-ss-" +
         state.tone;
 
       send.disabled = !allowed.canSend;
+      for (const shortcut of classicQuick) shortcut.disabled = !allowed.canSend;
+      requestStaff.disabled = !allowed.canSend || ['human', 'waiting'].includes(snapshot.conversation?.state);
 
       // Background history polling must not disable or blur the composer.
       // The send control and client still enforce the exclusive request lock.
@@ -1040,7 +1105,7 @@
 
       const waitingForAI = !note && awaitingAiReply(snapshot);
       if (waitingForAI) note = "Waiting for JCN Assistant to respond...";
-      notice.className = "jcn-ss-notice" +
+      notice.className = (classicAppearance ? "jcn-chat-status" : "jcn-ss-notice") +
         (waitingForAI ? " jcn-ss-response-pending" : "");
       notice.textContent = note;
       notice.hidden = !note;
@@ -1091,7 +1156,7 @@
 
           el(
             "div",
-            "jcn-ss-empty",
+            classicAppearance ? "jcn-msg jcn-msg-bot" : "jcn-ss-empty",
             "Welcome to JCN Apparel. How can we help you?"
           )
         );
@@ -1120,8 +1185,11 @@
 
           "div",
 
-          "jcn-ss-bubble jcn-ss-" +
-            row.senderType
+          classicAppearance
+            ? "jcn-msg " + (row.senderType === "customer" ? "jcn-msg-user" :
+                row.senderType === "system" ? "jcn-ss-classic-system" : "jcn-msg-bot") +
+                " jcn-ss-classic-" + row.senderType
+            : "jcn-ss-bubble jcn-ss-" + row.senderType
         );
 
         const label = el(
@@ -1162,7 +1230,9 @@
 
           "div",
 
-          "jcn-ss-bubble jcn-ss-customer jcn-ss-pending"
+          classicAppearance
+            ? "jcn-msg jcn-msg-user jcn-ss-pending"
+            : "jcn-ss-bubble jcn-ss-customer jcn-ss-pending"
         );
 
         bubble.append(
@@ -1363,6 +1433,8 @@
         () => client.retryPending()
       )
     );
+
+    requestStaff.addEventListener('click', () => run(() => client.send('I would like to speak to staff.')));
 
     startNew.addEventListener(
 

@@ -152,6 +152,8 @@ function createChatbotProvider(handler) {
 
       const req = {
 
+        signal: input.signal,
+
         body: {
 
           message: input.message.trim(),

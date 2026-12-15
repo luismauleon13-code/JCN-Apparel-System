@@ -350,7 +350,9 @@ function createCustomerSupportService(supabase) {
       messageContent(content);
 
     const data = await call(
-      "jcn_support_append_customer_v1",
+      require('./jcn-support-inquiries').humanRequest(message)
+        ? "jcn_support_request_human_v1"
+        : "jcn_support_append_customer_v1",
       {
         p_customer_id: customerId,
         p_conversation_id: id,

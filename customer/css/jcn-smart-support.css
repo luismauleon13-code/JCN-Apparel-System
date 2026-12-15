@@ -133,6 +133,7 @@
 
 .jcn-ss-toolbar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding: 8px 12px;
@@ -387,3 +388,26 @@
 @media (prefers-reduced-motion: reduce) {
   .jcn-ss-root .jcn-ss-response-pending::before { animation: none; }
 }
+
+
+/* JCN CLASSIC SUPPORT SKIN - original chatbot.css + Smart Support controls */
+.jcn-ss-root.jcn-ss-classic { position: static; font-family: Inter, Arial, sans-serif; }
+.jcn-ss-classic .jcn-chat-toggle { font-size: 25px; }
+.jcn-ss-classic .jcn-chat-close { font-size: 17px; }
+.jcn-ss-classic .jcn-chat-heading h4 { margin: 0 0 4px; }
+.jcn-ss-classic .jcn-chat-quick-actions button { font-size: 11px; }
+.jcn-ss-classic #jcnSSRequestStaff { border-color: #e4b94f; color: #f8d77c; font-weight: 700; }
+.jcn-ss-classic .jcn-chat-form input { font-size: 13px; width: auto; }
+.jcn-ss-classic .jcn-chat-form button { font-size: 16px; }
+.jcn-ss-classic .jcn-chat-status { flex-shrink: 0; padding-top: 6px; }
+.jcn-ss-classic .jcn-msg { flex-shrink: 0; }
+.jcn-ss-classic .jcn-ss-classic-agent { border-left: 3px solid #75bd8b; }
+.jcn-ss-classic .jcn-ss-classic-system { align-self: center; text-align: center; color: #c6bba5; font-size: 11px; }
+.jcn-ss-classic .jcn-ss-classic-ai .jcn-ss-sender,
+.jcn-ss-classic .jcn-ss-classic-customer .jcn-ss-sender { display: none; }
+.jcn-ss-classic .jcn-chat-dot { background: #888; }
+.jcn-ss-classic .jcn-chat-toggle[data-support-tone="ai"] .jcn-chat-dot,
+.jcn-ss-classic .jcn-chat-toggle[data-support-tone="human"] .jcn-chat-dot { background: #35c66f; }
+.jcn-ss-classic .jcn-chat-toggle[data-support-tone="waiting"] .jcn-chat-dot { background: #e4b94f; }
+.jcn-ss-classic .jcn-chat-window .jcn-ss-action { flex-shrink: 0; font-size: 11px; padding: 5px; margin: 3px 12px; }
+@media (max-width: 520px) { .jcn-ss-classic .jcn-chat-form input { font-size: 16px; } }

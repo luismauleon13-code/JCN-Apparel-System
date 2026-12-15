@@ -381,6 +381,38 @@ function createSettingsRouter(options = {}) {
     handleError
   );
 
+  router.get(
+    '/api/admin/support/operations',
+    gate,
+    verifyStaffToken,
+    wrap(async req => {
+      // The settings read validates the active Admin presence session in DB,
+      // including when the master switch is disabled.
+      const settings = await service.read(req.staff);
+      const states = ['ai', 'waiting', 'human', 'resolved'];
+      const counts = await Promise.all(states.map(state => supabase
+        .from('jcn_support_conversations').select('id', {count: 'exact', head: true})
+        .eq('state', state).abortSignal(AbortSignal.timeout(5000))));
+      if (counts.some(r => r.error || !Number.isSafeInteger(r.count) || r.count < 0)) throw unavailable();
+      const checkpoint = await supabase.from('jcn_support_worker_checkpoint')
+        .select('last_started_at,last_finished_at,last_outcome,consecutive_failures')
+        .eq('id', 1).maybeSingle().abortSignal(AbortSignal.timeout(5000));
+      if (checkpoint.error || !checkpoint.data) throw unavailable();
+      const c = checkpoint.data;
+      const time = value => value == null ? null : Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+      return {
+        enabled: settings.enabled, mode: settings.mode,
+        conversations: Object.fromEntries(states.map((state, i) => [state, counts[i].count])),
+        worker: {
+          lastStartedAt: time(c.last_started_at), lastFinishedAt: time(c.last_finished_at),
+          lastOutcome: ['success', 'failure'].includes(c.last_outcome) ? c.last_outcome : null,
+          consecutiveFailures: Number.isInteger(c.consecutive_failures) ? c.consecutive_failures : null
+        }
+      };
+    }),
+    handleError
+  );
+
   router.patch(
     ENDPOINT,
     gate,

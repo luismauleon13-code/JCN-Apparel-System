@@ -1,0 +1,244 @@
+/* JCN PREMIUM SMART SUPPORT UI */
+
+body[data-jcn-support-view] {
+    color-scheme: dark;
+    min-height: 100vh;
+    background:
+        radial-gradient(
+            ellipse at top right,
+            #252015 0%,
+            #101114 48%
+        ) !important;
+    color: #f5f1e8;
+    font-family: Inter, Arial, sans-serif;
+}
+
+body[data-jcn-support-view] main {
+    max-width: 1440px;
+    margin-inline: auto;
+}
+
+body[data-jcn-support-view] nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px !important;
+    padding: 16px;
+    background: #18191c;
+    border: 1px solid #403723;
+    border-radius: 14px;
+}
+
+body[data-jcn-support-view] nav a {
+    display: inline-flex;
+    align-items: center;
+    padding: 11px 16px;
+    border: 1px solid #514527;
+    background: #272218;
+    color: #eac65e !important;
+    border-radius: 9px;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background .2s, border-color .2s;
+}
+
+body[data-jcn-support-view] nav a:hover {
+    background: #3c311c;
+    border-color: #eac65e;
+}
+
+body[data-jcn-support-view] h1 {
+    font-size: clamp(25px, 3vw, 34px);
+    letter-spacing: -.6px;
+    color: #fff7e5;
+    margin-bottom: 12px;
+}
+
+body[data-jcn-support-view] h2 {
+    color: #f0cf76;
+    font-size: 17px;
+}
+
+body[data-jcn-support-view] .ss-card {
+    background: #191b1f !important;
+    border: 1px solid #3b3528 !important;
+    border-radius: 18px !important;
+    padding: 24px !important;
+    box-shadow: 0 12px 32px rgba(0,0,0,.18);
+}
+
+body[data-jcn-support-view] .ss-muted {
+    color: #a7a9b1 !important;
+    line-height: 1.65;
+}
+
+body[data-jcn-support-view] .ss-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding-block: 12px;
+}
+
+body[data-jcn-support-view] button {
+    min-height: 42px;
+    border-radius: 10px !important;
+    padding: 10px 16px;
+    font-weight: 600;
+    transition: background .2s, border-color .2s;
+}
+
+body[data-jcn-support-view] .ss-button {
+    background: #25272b;
+    border: 1px solid #47494d;
+    color: #f2eee5;
+}
+
+body[data-jcn-support-view] .ss-gold {
+    background: linear-gradient(
+        135deg, #f5da89, #d3a329
+    ) !important;
+    color: #15110a !important;
+    border: 1px solid #e8c45d;
+}
+
+body[data-jcn-support-view] button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+body[data-jcn-support-view] .ss-input,
+body[data-jcn-support-view] textarea {
+    width: 100%;
+    box-sizing: border-box;
+    background: #111216 !important;
+    color: #f5f1e8 !important;
+    border: 1px solid #41434a !important;
+    border-radius: 10px !important;
+    padding: 13px 14px !important;
+}
+
+body[data-jcn-support-view] :is(
+    button, input, select, textarea, a
+):focus-visible {
+    outline: 2px solid #eac65e;
+    outline-offset: 3px;
+}
+
+body[data-jcn-support-view] .ss-notice {
+    color: #e8c45d;
+    background: #242117;
+    border-radius: 10px;
+    padding: 12px;
+    line-height: 1.6;
+}
+
+body[data-jcn-support-view] .ss-notice:empty {
+    display: none;
+}
+
+/* SETTINGS PAGE */
+
+body[data-jcn-support-view="settings"] .ss-card {
+    max-width: 980px !important;
+    width: 100%;
+    box-sizing: border-box;
+    margin-inline: auto;
+}
+
+body[data-jcn-support-view="settings"] form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+body[data-jcn-support-view="settings"] form > * {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
+body[data-jcn-support-view="settings"] form > label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+body[data-jcn-support-view="settings"] form > label:first-child {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    background: #252219;
+    border: 1px solid #514527;
+    border-radius: 12px;
+    padding: 18px;
+    font-weight: 600;
+}
+
+body[data-jcn-support-view="settings"] input[type="checkbox"] {
+    appearance: none;
+    position: relative;
+    width: 48px;
+    height: 26px;
+    flex-shrink: 0;
+    border-radius: 20px;
+    background: #52545a;
+    cursor: pointer;
+    transition: background .2s;
+}
+
+body[data-jcn-support-view="settings"] input[type="checkbox"]::before {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #ffffff;
+    transition: transform .2s;
+}
+
+body[data-jcn-support-view="settings"] input[type="checkbox"]:checked {
+    background: #d4af37;
+}
+
+body[data-jcn-support-view="settings"] input[type="checkbox"]:checked::before {
+    transform: translateX(22px);
+}
+
+body[data-jcn-support-view="settings"] form > label:nth-child(4),
+body[data-jcn-support-view="settings"] form > label:nth-child(5) {
+    grid-column: span 1;
+}
+
+/* STAFF INBOX */
+
+body[data-jcn-support-view="staff"] textarea {
+    min-height: 90px;
+    resize: vertical;
+}
+
+body[data-jcn-support-view="staff"] .ss-card {
+    min-width: 0;
+}
+
+@media (max-width: 768px) {
+
+    body[data-jcn-support-view] .ss-card {
+        padding: 16px !important;
+    }
+
+    body[data-jcn-support-view="settings"] form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    body[data-jcn-support-view] nav a {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    body[data-jcn-support-view] .ss-toolbar {
+        flex-wrap: wrap;
+    }
+}

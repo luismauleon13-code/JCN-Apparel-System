@@ -57,7 +57,7 @@
       ["localhost", "127.0.0.1"]
         .includes(location.hostname) &&
 
-      location.port === "5000" &&
+      ["5000", "5500"].includes(location.port) &&
 
       new URLSearchParams(location.search)
         .get("jcnSmartSupport") === "1"

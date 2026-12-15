@@ -552,3 +552,16 @@ test("12 - Duplicate widget mount prevented", () => {
 
   f.ui.destroy();
 });
+
+test('Request staff uses the persisted message flow and prevents duplicate requests while waiting', async () => {
+  const f = fixture();
+  await f.get('jcnSSRequestStaff').fire('click');
+  assert.deepEqual(f.calls.at(-1), ['send', 'I would like to speak to staff.']);
+  f.change({conversation:{state:'waiting'}});
+  assert.equal(f.get('jcnSSRequestStaff').disabled,true);
+  f.change({conversation:{state:'human'}});
+  assert.equal(f.get('jcnSSRequestStaff').disabled,true);
+  f.change({conversation:{state:'ai'}});
+  assert.equal(f.get('jcnSSRequestStaff').disabled,false);
+  f.ui.destroy();
+});

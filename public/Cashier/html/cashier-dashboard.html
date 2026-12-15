@@ -1003,6 +1003,62 @@
   <!-- 11F.2 local-only synthetic staff payment preview -->
   <script src="../../shared/js/jcn-studio-v2-bulk-staff-view.js?v=11f2"></script>
   <script src="../../shared/js/jcn-studio-v2-bulk-staff-preview.js?v=11f2"></script>
+<!-- JCN SUPPORT PORTAL INTEGRATION -->
+<script src="../../shared/js/jcn-smart-support-portal.js" data-jcn-role="cashier"></script>
+<!-- JCN CASHIER SMART SUPPORT NAVIGATION - BEGIN -->
+<script>
+(function () {
+
+  if (
+    !["localhost", "127.0.0.1"].includes(location.hostname) ||
+    !["5000", "5500"].includes(location.port)
+  ) return;
+
+  function addSupportNavigation() {
+
+    const nav = document.querySelector(
+      'nav[aria-label="Cashier navigation"]'
+    );
+
+    if (!nav) return;
+
+    if (nav.querySelector(
+      'a[href*="jcn-smart-support-staff.html"]'
+    )) return;
+
+    if (document.getElementById("jcnCashierSupportLink")) return;
+
+    const link = document.createElement("a");
+
+    link.id = "jcnCashierSupportLink";
+    link.className = "nav-button";
+
+    link.href =
+      "/shared/jcn-smart-support-staff.html" +
+      "?jcnSmartSupport=1&portal=staff";
+
+    link.textContent = "Smart Support";
+
+    link.style.cssText =
+      "display:block;text-decoration:none;text-align:left;" +
+      "box-sizing:border-box;width:100%;";
+
+    nav.appendChild(link);
+  }
+
+  if (document.readyState === "complete") {
+    addSupportNavigation();
+  } else {
+    window.addEventListener(
+      "load",
+      addSupportNavigation,
+      { once: true }
+    );
+  }
+
+})();
+</script>
+<!-- JCN CASHIER SMART SUPPORT NAVIGATION - END -->
 </body>
 
 </html>

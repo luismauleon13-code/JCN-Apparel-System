@@ -44,6 +44,7 @@ const TABLES = new Set([
 const RPCS = new Set([
   "jcn_support_admin_settings_v1", "jcn_support_customer_allowed_v1",
   "jcn_support_open_customer_v1", "jcn_support_append_customer_v1",
+  "jcn_support_request_human_v1",
   "jcn_support_customer_history_v1", "jcn_support_staff_session_v1",
   "jcn_support_staff_availability_v1", "jcn_support_staff_inbox_v1",
   "jcn_support_staff_history_v1", "jcn_support_lifecycle_v1",
@@ -407,6 +408,279 @@ test("Integrated signed HTTP, runtime and isolated PostgreSQL lifecycle", {timeo
     assert.equal(db.errors.length,0,"Unexpected local database adapter errors");
     report(10,"Master disable, scheduler drain and persistent integrity");
     console.log("PASS: 10 integrated HTTP/runtime/database acceptance groups.");
+
+    // EXTENDED HUMAN REQUEST ACCEPTANCE
+    // Disposable database only. Original checks remain unchanged.
+
+    await settings.load();
+
+    await settings.save({
+      enabled: true,
+      mode: "hybrid",
+      handoverSeconds: 60,
+      heartbeatSeconds: 90
+    });
+
+    await db.raw(
+      "UPDATE public.staff_presence_sessions " +
+      "SET last_seen_at=clock_timestamp() WHERE id::text IN (" +
+      [SA,SB,SD].map(lit).join(",") + ");",
+      {service:false}
+    );
+
+    await b.refresh();
+    await d.refresh();
+
+    await b.setAvailability("available");
+    await d.setAvailability("available");
+
+    async function checkedRpc(name, args) {
+      const result = await db.client.rpc(name, args);
+      assert.equal(result.error, null);
+      return result.data;
+    }
+
+    // 11: Explicit human request before any AI response.
+    const early = customer(OTHER, to);
+
+    await early.refresh();
+
+    const earlyId =
+      early.snapshot().conversation.conversationId;
+
+    const requestText =
+      "I want to talk to a human agent.";
+
+    await early.send(requestText);
+
+    let earlyView = await refreshCustomer(early);
+
+    assert.equal(
+      earlyView.conversation.state,
+      "waiting"
+    );
+
+    const earlyRow = await db.json(
+      "SELECT to_jsonb(c) FROM " +
+      "public.jcn_support_conversations c WHERE id=" +
+      lit(earlyId) + "::uuid;"
+    );
+
+    assert.equal(earlyRow.first_answered, false);
+    assert.equal(earlyRow.human_requested, true);
+
+    assert.ok(earlyView.messages.some(m =>
+      m.senderType === "system" &&
+      m.content.includes("No staff member has accepted")
+    ));
+
+    const requestMessage = earlyView.messages.find(m =>
+      m.senderType === "customer" &&
+      m.content === requestText
+    );
+
+    assert.ok(requestMessage?.clientMessageId);
+
+    const retry = ok(await req(
+      to,
+      CUSTOMER + "/" + earlyId + "/messages",
+      "POST",
+      {
+        content: requestText,
+        clientMessageId: requestMessage.clientMessageId
+      }
+    ));
+
+    assert.equal(retry.duplicate, true);
+    assert.equal(retry.messageId, requestMessage.id);
+
+    console.log(
+      "PASS EXTENDED 11: First-message human request and duplicate retry."
+    );
+
+    // 12: Two staff accounts compete for one conversation.
+    await b.refresh();
+    await d.refresh();
+
+    assert.ok(b.snapshot().inbox.some(x =>
+      x.conversationId === earlyId
+    ));
+
+    assert.ok(d.snapshot().inbox.some(x =>
+      x.conversationId === earlyId
+    ));
+
+    const expectedVersion =
+      earlyView.conversation.version;
+
+    const accept = (actor, session) =>
+      checkedRpc("jcn_support_lifecycle_v1", {
+        p_conversation_id: earlyId,
+        p_expected_version: expectedVersion,
+        p_action: "accept",
+        p_actor_id: actor,
+        p_session_id: session,
+        p_target_agent_id: null,
+        p_content: null,
+        p_client_message_id: null
+      });
+
+    const claims = await Promise.all([
+      accept(B, SB),
+      accept(D, SD)
+    ]);
+
+    assert.equal(
+      claims.filter(result => result !== null).length,
+      1
+    );
+
+    earlyView = await refreshCustomer(early);
+
+    assert.equal(
+      earlyView.conversation.state,
+      "human"
+    );
+
+    const assigned = await db.json(
+      "SELECT to_jsonb(c) FROM " +
+      "public.jcn_support_conversations c WHERE id=" +
+      lit(earlyId) + "::uuid;"
+    );
+
+    assert.ok(
+      [B,D].includes(assigned.assigned_agent_id)
+    );
+
+    assert.equal(assigned.human_requested, false);
+
+    console.log(
+      "PASS EXTENDED 12: Simultaneous staff acceptance has exactly one winner."
+    );
+
+    // 13: Request staff while an AI claim already exists.
+    const fourthId =
+      "90000000-0000-4000-8000-000000000004";
+
+    const fourthToken =
+      signed(fourthId, "customer");
+
+    const fourth =
+      customer(fourthId, fourthToken);
+
+    await fourth.refresh();
+
+    await fourth.send(
+      "What is the price of a T-shirt?"
+    );
+
+    let fourthView =
+      await refreshCustomer(fourth);
+
+    const fourthChat =
+      fourthView.conversation.conversationId;
+
+    const claim = await checkedRpc(
+      "jcn_support_dispatch_v1",
+      {
+        p_conversation_id: fourthChat,
+        p_expected_version:
+          fourthView.conversation.version
+      }
+    );
+
+    assert.equal(claim.action, "CLAIM_AI");
+
+    await fourth.send(requestText);
+
+    fourthView = await refreshCustomer(fourth);
+
+    assert.equal(
+      fourthView.conversation.state,
+      "waiting"
+    );
+
+    const cancelled = await db.json(
+      "SELECT to_jsonb(c) FROM " +
+      "public.jcn_support_conversations c WHERE id=" +
+      lit(fourthChat) + "::uuid;"
+    );
+
+    assert.equal(cancelled.ai_claim_token, null);
+    assert.equal(cancelled.ai_reply_to, null);
+    assert.equal(cancelled.human_requested, true);
+
+    const staleReply = await checkedRpc(
+      "jcn_support_finish_ai_v1",
+      {
+        p_conversation_id: fourthChat,
+        p_claim_token: claim.claim_token,
+        p_content: "Obsolete synthetic AI reply.",
+        p_metadata: {}
+      }
+    );
+
+    assert.equal(staleReply, null);
+
+    console.log(
+      "PASS EXTENDED 13: Explicit handover invalidates obsolete AI claim."
+    );
+
+    // 14: Expire the explicit request without real waiting.
+    await db.raw(
+      "UPDATE public.jcn_support_conversations " +
+      "SET waiting_since=clock_timestamp()-interval '61 seconds' " +
+      "WHERE id=" + lit(fourthChat) + "::uuid;",
+      {service:false}
+    );
+
+    fourthView = await refreshCustomer(fourth);
+
+    const fallbackClaim = await checkedRpc(
+      "jcn_support_dispatch_v1",
+      {
+        p_conversation_id: fourthChat,
+        p_expected_version:
+          fourthView.conversation.version
+      }
+    );
+
+    assert.equal(fallbackClaim.action, "CLAIM_AI");
+
+    fourthView = await refreshCustomer(fourth);
+
+    assert.equal(fourthView.conversation.state, "ai");
+
+    assert.ok(fourthView.messages.some(m =>
+      m.senderType === "system" &&
+      m.content.includes("No staff member accepted within")
+    ));
+
+    console.log(
+      "PASS EXTENDED 14: Explicit request timeout returns to AI."
+    );
+
+    // Restore disabled fixture state.
+    await settings.load();
+
+    await settings.save({
+      enabled: false,
+      mode: "hybrid",
+      handoverSeconds: 60,
+      heartbeatSeconds: 90
+    });
+
+    assert.equal(
+      (await settings.load()).enabled,
+      false
+    );
+
+    assert.equal(db.errors.length, 0);
+
+    console.log(
+      "PASS: 4 extended human-request acceptance groups."
+    );
+
     console.log("Actual local SQL statements: "+db.queries());
     console.log("Synthetic AI handler calls: "+aiCalls);
   } finally {

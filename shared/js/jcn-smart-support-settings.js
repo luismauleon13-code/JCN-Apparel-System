@@ -163,7 +163,7 @@
       return view();
     }
 
-    async function request(method, body) {
+    async function request(method, body, endpoint = ENDPOINT, normalizeResult = normalize) {
 
       assertSession();
 
@@ -178,7 +178,7 @@
       try {
 
         const response = await fetchImpl(
-          ENDPOINT,
+          endpoint,
           {
 
             method,
@@ -254,7 +254,7 @@
           throw error("INVALID_RESPONSE");
         }
 
-        return normalize(json.data);
+        return normalizeResult(json.data);
 
       } catch (err) {
 
@@ -406,6 +406,16 @@
     return Object.freeze({
       load,
       save,
+      operations() {
+        return exclusive(() => request('GET', undefined, '/api/admin/support/operations', data => {
+          if (!data || typeof data.enabled !== 'boolean' || !MODES.includes(data.mode) ||
+              !data.conversations || !data.worker ||
+              !['ai', 'waiting', 'human', 'resolved'].every(key => Number.isSafeInteger(data.conversations[key]) && data.conversations[key] >= 0)) {
+            throw error('INVALID_RESPONSE');
+          }
+          return data;
+        }));
+      },
       snapshot,
       dispose
     });
@@ -552,6 +562,11 @@
     toolbar.append(save, reload);
 
     const details = el("p", "ss-muted");
+    const operations = el('button', 'ss-button', 'Check queue and worker');
+    operations.type = 'button';
+    const health = el('p', 'ss-muted');
+    health.setAttribute('aria-live', 'polite');
+    toolbar.append(operations);
 
     const notice = el("div", "ss-notice");
 
@@ -578,6 +593,8 @@
       toolbar,
 
       details,
+
+      health,
 
       notice
     );
@@ -649,6 +666,7 @@
 
       reload.disabled =
         state.busy || state.disposed;
+      operations.disabled = state.busy || state.disposed;
 
       if (
         state.settings &&
@@ -666,6 +684,7 @@
         handover.value = "";
         heartbeat.value = "";
         details.textContent = "";
+        health.textContent = "";
       }
 
       notice.textContent = state.lastError
@@ -704,6 +723,16 @@
     }
 
     reload.addEventListener("click", load);
+    operations.addEventListener('click', async () => {
+      try {
+        const data = await client.operations();
+        const time = data.worker.lastFinishedAt;
+        health.textContent = `Support ${data.enabled ? 'enabled' : 'disabled'}; mode: ${data.mode}. ` +
+          `AI: ${data.conversations.ai}; waiting: ${data.conversations.waiting}; human: ${data.conversations.human}; resolved: ${data.conversations.resolved}. ` +
+          `Last worker completion: ${time && Number.isFinite(Date.parse(time)) ? new Date(time).toLocaleString() : 'not recorded'}. ` +
+          `Outcome: ${['success', 'failure'].includes(data.worker.lastOutcome) ? data.worker.lastOutcome : 'not recorded'}.`;
+      } catch { health.textContent = client.snapshot().disposed ? '' : 'Operational status could not be verified. Try again.'; }
+    });
 
     form.addEventListener("submit", async event => {
 

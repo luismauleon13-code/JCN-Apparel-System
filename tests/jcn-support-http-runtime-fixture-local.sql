@@ -67,6 +67,9 @@ TO service_role;
 
 \ir ../sql/jcn_smart_support_design_metadata_REVIEW_ONLY.sql
 
+-- Disposable local fixture only; never run this fixture against main Supabase.
+\ir ../sql/jcn_smart_support_human_request_REVIEW_ONLY.sql
+
 
 SET plpgsql.check_asserts = on;
 

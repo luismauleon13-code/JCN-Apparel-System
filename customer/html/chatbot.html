@@ -28,11 +28,21 @@
     </div>
 
     <div class="jcn-chat-heading">
+
       <h4>JCN AI Assistant</h4>
-      <small>
-        <span class="jcn-online-indicator">●</span>
-        Ready to assist
+
+      <small aria-live="polite">
+        <span
+          id="jcnChatOnlineIndicator"
+          class="jcn-online-indicator"
+          aria-hidden="true"
+        >●</span>
+
+        <span id="jcnChatAvailability">
+          Customer Support
+        </span>
       </small>
+
     </div>
 
     <button
@@ -47,6 +57,31 @@
 
   </header>
 
+  <!-- CONVERSATION INFORMATION -->
+  <div
+    id="jcnChatConversationInfo"
+    class="jcn-chat-conversation-info"
+    aria-live="polite"
+    hidden
+  >
+    <i class="fa-solid fa-circle-info"></i>
+
+    <span id="jcnChatConversationState">
+      Connecting to customer support...
+    </span>
+  </div>
+
+  <!-- LOAD OLDER MESSAGES -->
+  <button
+    id="jcnChatLoadOlder"
+    class="jcn-chat-history-button"
+    type="button"
+    hidden
+  >
+    <i class="fa-solid fa-clock-rotate-left"></i>
+    Load older messages
+  </button>
+
   <!-- MESSAGES -->
   <div
     id="jcnChatMessages"
@@ -56,8 +91,10 @@
     aria-relevant="additions"
   >
     <div class="jcn-msg jcn-msg-bot">
-      Hello! Welcome to JCN Apparel Printing Services.
-      How can I help you today?
+      Hello po! Welcome to JCN Apparel Printing Services.
+      I can help you with products, prices, stock availability,
+      customization, payments, delivery and order tracking.
+      Ano po ang maitutulong ko sa inyo?
     </div>
   </div>
 
@@ -66,48 +103,133 @@
 
     <button
       type="button"
-      data-jcn-question="Suggest a minimalist design for a school event."
-    >Design Ideas</button>
-
-    <button
-      type="button"
-      data-jcn-question="Recommend available black shirts under PHP 500."
-    >Budget Picks</button>
-
-    <button
-      type="button"
       data-jcn-question="What products are available?"
-    >👕 Products</button>
+    >
+      <i class="fa-solid fa-shirt"></i>
+      Products
+    </button>
+
+    <button
+      type="button"
+      data-jcn-question="Recommend shirts below PHP 500."
+    >
+      <i class="fa-solid fa-tags"></i>
+      Budget Picks
+    </button>
+
+    <button
+      type="button"
+      data-jcn-question="Can you help me check available stock?"
+    >
+      <i class="fa-solid fa-boxes-stacked"></i>
+      Stock
+    </button>
 
     <button
       type="button"
       data-jcn-question="How can I customize a shirt?"
-    >✨ Customize</button>
+    >
+      <i class="fa-solid fa-wand-magic-sparkles"></i>
+      Customize
+    </button>
 
     <button
       type="button"
       data-jcn-question="How do I choose a size?"
-    >📏 Sizes</button>
+    >
+      <i class="fa-solid fa-ruler"></i>
+      Sizes
+    </button>
 
     <button
       type="button"
-      data-jcn-question="How can I track my order?"
-    >📦 Track Order</button>
+      data-jcn-question="What is the status of my order?"
+    >
+      <i class="fa-solid fa-box"></i>
+      Track Order
+    </button>
 
     <button
       type="button"
       data-jcn-question="What payment methods are available?"
-    >💳 Payment</button>
+    >
+      <i class="fa-solid fa-credit-card"></i>
+      Payment
+    </button>
 
     <button
       type="button"
       data-jcn-question="How much is delivery?"
-    >🚚 Delivery</button>
+    >
+      <i class="fa-solid fa-truck"></i>
+      Delivery
+    </button>
 
   </div>
 
+  <!-- LIVE STAFF SUPPORT -->
+  <div class="jcn-chat-support-actions">
+
+    <button
+      id="jcnChatRequestStaff"
+      class="jcn-chat-request-staff"
+      type="button"
+      disabled
+    >
+      <i class="fa-solid fa-headset"></i>
+      Request Staff
+    </button>
+
+    <button
+      id="jcnChatRefresh"
+      class="jcn-chat-refresh"
+      type="button"
+      aria-label="Refresh conversation"
+      title="Refresh conversation"
+      disabled
+    >
+      <i class="fa-solid fa-rotate-right"></i>
+    </button>
+
+  </div>
+
+  <!-- RETRY FAILED MESSAGE -->
+  <div
+    id="jcnChatRetryArea"
+    class="jcn-chat-retry-area"
+    hidden
+  >
+    <button
+      id="jcnChatRetry"
+      type="button"
+    >
+      <i class="fa-solid fa-rotate-right"></i>
+      Retry message
+    </button>
+  </div>
+
+  <!-- RESOLVED CONVERSATION -->
+  <div
+    id="jcnChatResolvedArea"
+    class="jcn-chat-resolved-area"
+    hidden
+  >
+    <p>This conversation has been resolved.</p>
+
+    <button
+      id="jcnChatNewConversation"
+      type="button"
+    >
+      <i class="fa-solid fa-plus"></i>
+      Start New Conversation
+    </button>
+  </div>
+
   <!-- MESSAGE FORM -->
-  <form id="jcnChatForm" class="jcn-chat-form">
+  <form
+    id="jcnChatForm"
+    class="jcn-chat-form"
+  >
 
     <input
       id="jcnChatInput"
@@ -129,6 +251,7 @@
 
   </form>
 
+  <!-- CHATBOT STATUS -->
   <p
     id="jcnChatStatus"
     class="jcn-chat-status"
