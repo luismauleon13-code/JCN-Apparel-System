@@ -536,6 +536,7 @@ if (useManualSupport) {
   const info = get("jcnChatConversationInfo");
   const stateText = get("jcnChatConversationState");
 
+  const requestStaff = get("jcnChatRequestStaff");
   const refresh = get("jcnChatRefresh");
   const retryArea = get("jcnChatRetryArea");
   const retry = get("jcnChatRetry");
@@ -566,7 +567,209 @@ if (useManualSupport) {
   let client;
   let destroyed = false;
   let messageSignature = "";
+  // JCN STEP 4.12C TYPING UI
+  function createTypingUI({side,doc,win,editor,send,indicator,readToken,isVisible,fetchImpl,now=Date.now,auto=true}) {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  let ctx=null, activeUntil=0, sentUntil=0, peerUntil=0, nextAt=0, generation=0;
+  let closed=false, running=false, timer=null, controller=null, supported=false;
+  const show = flag => { indicator.hidden=!flag; indicator.style.display=flag?'block':'none'; };
+  function valid() {
+    try { return !closed && ctx && !doc.hidden && isVisible() && readToken()===ctx.token; }
+    catch { return false; }
+  }
+  function reset() {
+    generation++; controller?.abort(); activeUntil=0; sentUntil=0; peerUntil=0; nextAt=0; supported=false; show(false);
+  }
+  function context(next) {
+    if(closed) return;
+    if(!next || !UUID.test(next.id||'') || typeof next.token!=='string' || !next.token || !Number.isSafeInteger(next.version)) next=null;
+    if(next?.id!==ctx?.id || next?.token!==ctx?.token || next?.version!==ctx?.version) { reset(); ctx=next; }
+    if(!valid()) { activeUntil=0; peerUntil=0; show(false); }
+  }
+  function input() {
+    if(!valid() || editor.disabled) return;
+    activeUntil=editor.value.trim()?now()+4000:0;
+  }
+  function stop() { activeUntil=0; }
+  function visibility() { if(!valid()) { activeUntil=0; peerUntil=0; show(false); } }
+  async function tick() {
+    const t=now();
+    if(!valid()) { visibility(); return; }
+    if(peerUntil<=t) show(false);
+    if(running || t<nextAt) return;
+    const saved=ctx, g=generation;
+    const typing=activeUntil>t && !editor.disabled;
+    // First request is read-only. Feature-disabled or failed reads never emit typing.
+    const write=supported && (typing ? sentUntil<=t+3000 : sentUntil>t);
+    const method=write?'POST':'GET';
+    const ac=new AbortController(); controller=ac; running=true;
+    const timeout=win.setTimeout(()=>ac.abort(),4000);
+    nextAt=t+1800;
+    try {
+      const response=await fetchImpl('/api/'+side+'/support/conversations/'+saved.id+'/typing',{
+        method,cache:'no-store',credentials:'same-origin',redirect:'error',signal:ac.signal,
+        headers:{Authorization:'Bearer '+saved.token,Accept:'application/json',...(write?{'Content-Type':'application/json'}:{})},
+        ...(write?{body:JSON.stringify({typing})}:{})
+      });
+      if(g!==generation || !valid()) return;
+      if(!response.ok) { supported=false; sentUntil=0; peerUntil=0; show(false); nextAt=now()+ (response.status===404?30000:10000); return; }
+      const body=await response.json();
+      if(g!==generation || !valid()) return;
+      if(body?.success!==true || typeof body.data?.peerTyping!=='boolean') throw new Error('Invalid typing response');
+      supported=true;
+      if(write) sentUntil=typing?t+6000:0;
+      // Ignore slow responses rather than showing an old signal.
+      peerUntil=body.data.peerTyping && now()-t<4000?t+4000:0;
+      show(peerUntil>now());
+    } catch { if(g===generation) { supported=false; sentUntil=0; peerUntil=0; show(false); nextAt=now()+10000; } }
+    finally { win.clearTimeout(timeout); if(controller===ac) controller=null; running=false; }
+  }
+  editor.addEventListener('input',input);
+  editor.addEventListener('blur',stop);
+  send.addEventListener('click',stop,true);
+  doc.addEventListener('visibilitychange',visibility);
+  function destroy() {
+    if(closed) return; closed=true; reset(); ctx=null;
+    if(timer!==null) win.clearInterval(timer);
+    editor.removeEventListener('input',input); editor.removeEventListener('blur',stop);
+    send.removeEventListener('click',stop,true); doc.removeEventListener('visibilitychange',visibility);
+    indicator.remove();
+  }
+  show(false);
+  if(auto) timer=win.setInterval(()=>{void tick();},600);
+  return {context,stop,visibility,destroy,tick};
+}
+  const typingLabel = document.createElement("p");
+  typingLabel.className = "jcn-chat-typing";
+  typingLabel.textContent = "Staff is typing...";
+  typingLabel.setAttribute("role", "status");
+  typingLabel.setAttribute("aria-live", "polite");
+  Object.assign(typingLabel.style, {margin:"0",padding:"5px 12px",fontSize:"11px",color:"#93c5fd",flex:"0 0 auto"});
+  messages.insertAdjacentElement("afterend", typingLabel);
+  const typingUi = createTypingUI({side:"customer",doc:document,win:window,editor:input,send,indicator:typingLabel,
+    readToken:()=>{const current=jcnReadCustomerSession();return current?.id===session.id?current.token:null;},
+    isVisible:()=>!destroyed&&!chatWindow.hidden&&container.isConnected,
+    fetchImpl:(url,options)=>supportFetch(url,options)});
 
+
+  // JCN STEP 4.13C UNREAD UI
+  function unreadIncreased(previous,next){return Number.isSafeInteger(previous)&&previous>=0&&Number.isSafeInteger(next)&&next>previous;}
+function createSupportSound({win,doc,side,now=Date.now}){
+ const key='jcn-support-sound-v1:'+side;
+ let wanted=false,closed=false,ctx=null,armed=false,epoch=0,last=-Infinity;
+ try{wanted=win.localStorage.getItem(key)==='on'}catch{}
+ const control=doc.createElement('button');control.type='button';control.className='jcn-support-sound-control';
+ Object.assign(control.style,{border:'1px solid #806635',borderRadius:'6px',background:'transparent',color:'inherit',fontSize:'12px',padding:'5px 9px',cursor:'pointer',alignSelf:'center',maxWidth:'100%',flexShrink:'0',whiteSpace:'nowrap'});
+ function paint(){control.textContent=armed&&wanted?'Mute':'Unmute';control.setAttribute('aria-pressed',String(armed&&wanted));control.title=armed&&wanted?'Mute new message alerts':'Click to enable new message alerts';}
+ function persist(){try{win.localStorage.setItem(key,wanted?'on':'off')}catch{}}
+ function stop(){armed=false;const old=ctx;ctx=null;if(old)try{Promise.resolve(old.close()).catch(()=>{})}catch{}paint()}
+ async function enable(){
+  const g=++epoch;wanted=true;persist();
+  try{
+   const Audio=win.AudioContext||win.webkitAudioContext;if(!Audio)throw Error('Audio unsupported');
+   const audio=ctx||new Audio();ctx=audio;await audio.resume();
+   if(closed||g!==epoch||ctx!==audio)return;
+   if(audio.state!=='running')throw Error('Audio blocked');armed=true;paint();
+  }catch{if(g===epoch&&!closed){wanted=false;persist();stop()}}
+ }
+ function click(){if(closed)return;if(wanted&&armed){++epoch;wanted=false;persist();stop()}else void enable()}
+ function arrival(){
+  if(closed||!wanted||!armed||ctx?.state!=='running'||now()-last<1500)return false;
+  try{const a=ctx,t=a.currentTime,osc=a.createOscillator(),gain=a.createGain();osc.type='sine';osc.frequency.setValueAtTime(740,t);osc.frequency.setValueAtTime(980,t+.10);gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(.075,t+.018);gain.gain.exponentialRampToValueAtTime(.001,t+.23);osc.connect(gain);gain.connect(a.destination);osc.onended=()=>{try{osc.disconnect();gain.disconnect()}catch{}};osc.start(t);osc.stop(t+.24);last=now();return true}catch{return false}
+ }
+ function storage(e){if(e.key===key&&e.newValue!=='on'){++epoch;wanted=false;stop()}}
+ function destroy(){if(closed)return;closed=true;++epoch;stop();control.removeEventListener('click',click);win.removeEventListener?.('storage',storage);control.remove?.()}
+ control.addEventListener('click',click);win.addEventListener?.('storage',storage);paint();return {control,arrival,destroy};
+}
+function createUnreadUI({side,win,readToken,fetchImpl,visibleIds,onChange,onArrival=()=>{},now=Date.now,auto=true}) {
+ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ let token=null,ids=[],selected=null,closed=false,busy=false,generation=0,timer=null,controllers=new Set(),records=new Map();
+ function valid(){try{return !closed&&!!token&&readToken()===token}catch{return false}}
+ function cancel(){generation++;for(const ac of controllers)ac.abort();controllers.clear()}
+ function notify(){try{onChange()}catch{}}
+ function count(id){if(!valid())return null;return records.get(id)?.count??null}
+ function context(next){
+  if(closed)return;
+  const t=typeof next?.token==='string'&&next.token?next.token:null;
+  const nextIds=t?[...new Set((next.ids||[]).filter(x=>typeof x==='string'&&uuid.test(x)))].slice(0,50):[];
+  const sel=nextIds.includes(next?.selected)?next.selected:null;
+  if(t!==token||sel!==selected||nextIds.join('|')!==ids.join('|')){
+   cancel();if(t!==token)records.clear();token=t;ids=nextIds;selected=sel;
+   for(const id of records.keys())if(!ids.includes(id))records.delete(id);
+   for(const id of ids)if(!records.has(id))records.set(id,{count:null,due:0,acked:new Set()});
+   if(selected)records.get(selected).due=0;
+   notify();
+  }
+ }
+ async function request(id,rec,g){
+  const t=now(),ac=new AbortController();controllers.add(ac);
+  const timeout=win.setTimeout(()=>ac.abort(),5500);
+  let seen=[];
+  if(rec.count!==null&&rec.count>0&&selected===id){try{seen=[...new Set(visibleIds(id)||[])].filter(x=>typeof x==='string'&&uuid.test(x)&&!rec.acked.has(x)).slice(0,100)}catch{}}
+  const write=seen.length>0;
+  rec.due=t+(selected===id?4000:12000);
+  try{
+   const response=await fetchImpl('/api/'+side+'/support/conversations/'+id+'/unread',{method:write?'POST':'GET',cache:'no-store',credentials:'same-origin',redirect:'error',signal:ac.signal,headers:{Authorization:'Bearer '+token,Accept:'application/json',...(write?{'Content-Type':'application/json'}:{})},...(write?{body:JSON.stringify({seenIds:seen})}:{})});
+   if(g!==generation||!valid())return;
+   if(!response.ok){rec.count=null;rec.due=now()+(response.status===404?30000:10000);return}
+   const body=await response.json();if(g!==generation||!valid())return;
+   const n=body?.data?.unreadCount;if(body?.success!==true||!Number.isSafeInteger(n)||n<0)throw new Error('Invalid unread response');
+   const increased=unreadIncreased(rec.count,n);
+   rec.count=n;if(increased){try{onArrival(id)}catch{}}
+   if(write){for(const x of seen)rec.acked.add(x);while(rec.acked.size>1000)rec.acked.delete(rec.acked.values().next().value)}
+  }catch{if(g===generation){rec.count=null;rec.due=now()+10000}}
+  finally{win.clearTimeout(timeout);controllers.delete(ac)}
+ }
+ async function tick(){
+  if(closed)return;if(!valid()){if(token)context(null);return}if(busy)return;
+  const due=ids.filter(id=>records.get(id).due<=now()).sort((a,b)=>records.get(a).due-records.get(b).due);
+  if(!due.length)return;
+  // Selected conversation gets priority, with at least two slots for the rest of the page.
+  if(selected&&due.includes(selected)){due.splice(due.indexOf(selected),1);due.unshift(selected)}
+  busy=true;const g=generation;
+  try{await Promise.all(due.slice(0,3).map(id=>request(id,records.get(id),g)))}finally{busy=false;if(g===generation)notify()}
+ }
+ function destroy(){if(closed)return;closed=true;cancel();records.clear();if(timer!==null)win.clearInterval(timer);notify()}
+ if(auto)timer=win.setInterval(()=>{void tick()},2500);
+ return {context,count,tick,destroy};
+}
+function visibleUnreadIds(doc,area){
+ if(doc.hidden||!doc.hasFocus()||!area.isConnected||!area.getClientRects().length)return [];
+ const a=area.getBoundingClientRect(),height=doc.documentElement.clientHeight,width=doc.documentElement.clientWidth;
+ return Array.from(area.querySelectorAll('[data-jcn-unread-message]')).filter(node=>{
+  const b=node.getBoundingClientRect();const visibleHeight=Math.min(b.bottom,a.bottom,height)-Math.max(b.top,a.top,0);const visibleWidth=Math.min(b.right,a.right,width)-Math.max(b.left,a.left,0);
+  return b.height>0&&b.width>0&&visibleHeight>=Math.min(24,b.height)&&visibleWidth>0;
+ }).map(n=>n.dataset.jcnUnreadMessage);
+}
+  // JCN STEP 4.13D SOUND
+  const supportSound=createSupportSound({win:window,doc:document,side:'customer'});
+  // JCN STEP 4.13G MUTE HEADER
+  close.before(supportSound.control);
+  // JCN STEP 4.15 MOBILE LAYOUT: track the visible phone viewport, including the keyboard.
+  const jcnMobileViewport = window.visualViewport;
+  function updateJcnMobileViewport() {
+    if (!jcnMobileViewport) return;
+    const h=jcnMobileViewport.height, y=jcnMobileViewport.offsetTop;
+    if (Number.isFinite(h) && h > 0 && Number.isFinite(y)) {
+      chatWindow.style.setProperty('--jcn-mobile-vv-height', Math.round(h)+'px');
+      chatWindow.style.setProperty('--jcn-mobile-vv-top', Math.round(y)+'px');
+    }
+  }
+  jcnMobileViewport?.addEventListener('resize',updateJcnMobileViewport);
+  jcnMobileViewport?.addEventListener('scroll',updateJcnMobileViewport);
+  updateJcnMobileViewport();
+  const unreadBadge=document.createElement('span');
+  unreadBadge.hidden=true;
+  unreadBadge.setAttribute('role','status');unreadBadge.setAttribute('aria-live','polite');
+  Object.assign(unreadBadge.style,{display:'none',position:'absolute',top:'-5px',right:'-5px',background:'#b42318',color:'#fff',borderRadius:'999px',minWidth:'19px',height:'19px',lineHeight:'19px',fontSize:'11px',fontWeight:'700',textAlign:'center',padding:'0 4px',pointerEvents:'none',boxSizing:'border-box'});
+  toggle.append(unreadBadge);
+  let unreadCustomerId=null;
+  const unreadUi=createUnreadUI({side:'customer',win:window,readToken:()=>{const current=jcnReadCustomerSession();return current?.id===session.id?current.token:null;},fetchImpl:supportFetch,onArrival:()=>supportSound.arrival(),
+    visibleIds:id=>id===unreadCustomerId&&!destroyed&&!chatWindow.hidden?visibleUnreadIds(document,messages):[],onChange:()=>{
+      const n=unreadUi.count(unreadCustomerId),show=Number.isInteger(n)&&n>0;
+      unreadBadge.hidden=!show;unreadBadge.style.display=show?'block':'none';unreadBadge.textContent=show?(n>99?'99+':String(n)):'';
+      if(show)unreadBadge.setAttribute('aria-label',n+' unread support messages');else unreadBadge.removeAttribute('aria-label');
+    }});
   const welcome =
     "Hello po! Welcome to JCN Apparel Printing Services. " +
     "I can help you with products, prices, stock, " +
@@ -616,9 +819,10 @@ if (useManualSupport) {
     }
 
     // Process only the authenticated customer's own conversation.
-    // Keep older history pages read-only and leave local polling unchanged by default.
-    const useRequestSync = !JCN_IS_LOCAL ||
-      new URLSearchParams(location.search).get("jcnRequestSync") === "1";
+    // Keep older history pages read-only and enable scoped processing on supported local ports.
+    const useRequestSync =
+      !JCN_IS_LOCAL ||
+      ["5000", "5500"].includes(location.port);
     if (useRequestSync && options?.method === "GET" &&
         /^\/api\/customer\/support\/conversations\/[0-9a-f-]{36}\/messages$/i.test(url.pathname) &&
         !url.searchParams.has("beforeMessageId")) {
@@ -632,7 +836,7 @@ if (useManualSupport) {
     });
   }
 
-  function renderMessage(content, sender, createdAt) {
+  function renderMessage(content, sender, createdAt, staffName, staffRole) {
 
     const roles = {
       customer: "user",
@@ -650,7 +854,17 @@ if (useManualSupport) {
 
       const name = document.createElement("span");
       name.className = "jcn-chat-sender";
-      name.textContent = "JCN Customer Service";
+      const roleLabels = {
+        admin: "Administrator",
+        cashier: "Cashier",
+        inventory_staff: "Inventory Staff",
+        graphic_designer: "Graphic Designer"
+      };
+
+      name.textContent =
+        staffName && Object.hasOwn(roleLabels, staffRole)
+          ? (staffName === "JCN" ? "JCN Support" : staffName)
+          : "JCN Support";
 
       bubble.appendChild(name);
     }
@@ -687,6 +901,11 @@ if (useManualSupport) {
 
     if (destroyed) return;
     destroyed = true;
+    typingUi.destroy();
+    unreadUi.destroy();
+    jcnMobileViewport?.removeEventListener('resize',updateJcnMobileViewport);
+    jcnMobileViewport?.removeEventListener('scroll',updateJcnMobileViewport);
+    supportSound.destroy();
 
     window.removeEventListener("storage", checkSession);
     window.removeEventListener("focus", checkSession);
@@ -710,6 +929,9 @@ if (useManualSupport) {
     const state =
       snapshot.conversation?.state || "offline";
 
+    typingUi.context(state === "human" && !snapshot.lastError ? {id:snapshot.conversation.conversationId,version:snapshot.conversation.version,token:session.token}:null);
+    unreadCustomerId = !snapshot.lastError ? snapshot.conversation?.conversationId || null : null;
+    unreadUi.context(unreadCustomerId?{token:session.token,ids:[unreadCustomerId],selected:unreadCustomerId}:null);
     const isResolved = state === "resolved";
     const hasPending = Boolean(snapshot.pending);
 
@@ -723,13 +945,22 @@ if (useManualSupport) {
 
     chatWindow.dataset.supportState = state;
 
-    availability.textContent = snapshot.lastError ? "Support connection unavailable" : states[state];
-    indicator.style.color = colors[snapshot.lastError ? "offline" : state];
+    const presence = {
+      available: ["AI active | Staff available", "#35c66f"],
+      unavailable: ["AI active | Staff unavailable", "#f4bd50"],
+      offline: ["AI active | Staff offline", "#9ca3af"],
+      ai_only: ["AI-only support", "#35c66f"]
+    };
+    const staff = state === "ai" && Object.hasOwn(presence, snapshot.conversation?.staffAvailability)
+      ? presence[snapshot.conversation.staffAvailability] : null;
+    const headerColor = snapshot.lastError ? colors.offline : (staff ? staff[1] : colors[state]);
+    availability.textContent = snapshot.lastError ? "Support connection unavailable" : (staff ? staff[0] : states[state]);
+    indicator.style.color = headerColor;
 
     const dot = container.querySelector(".jcn-chat-dot");
 
     if (dot) {
-      dot.style.backgroundColor = colors[snapshot.lastError ? "offline" : state];
+      dot.style.backgroundColor = headerColor;
     }
 
     info.hidden = ![
@@ -746,6 +977,11 @@ if (useManualSupport) {
       button.disabled = !connected || locked;
     });
 
+
+    if (requestStaff) {
+      requestStaff.hidden = state !== "ai";
+      requestStaff.disabled = !connected || locked;
+    }
 
     refresh.disabled = snapshot.busy;
     refresh.hidden = true;
@@ -792,11 +1028,18 @@ if (useManualSupport) {
             renderMessage(
               message.content,
               message.senderType,
-              message.createdAt
+              message.createdAt,
+              message.staffDisplayName,
+              message.staffRole
             );
           });
       }
 
+      const unreadRows=[...snapshot.messages].reverse();
+      const unreadNodes=Array.from(messages.children);
+      if(unreadRows.length===unreadNodes.length && unreadNodes.every(n=>n.classList.contains("jcn-msg"))) {
+        unreadRows.forEach((r,i)=>{if(r.senderType==="ai"||r.senderType==="agent") unreadNodes[i].dataset.jcnUnreadMessage=r.id;});
+      }
       messageSignature = signature;
 
       messages.scrollTop = nearBottom
@@ -909,6 +1152,7 @@ if (useManualSupport) {
     if (destroyed) return;
 
     chatWindow.hidden = !open;
+    typingUi.visibility();
 
     toggle.setAttribute(
       "aria-expanded",
@@ -953,6 +1197,7 @@ if (useManualSupport) {
       return;
     }
 
+    typingUi.stop();
     const success = await run(
       () => client.send(content)
     );

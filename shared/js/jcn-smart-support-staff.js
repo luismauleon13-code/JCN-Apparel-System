@@ -885,7 +885,30 @@
     const first = button("First page");
     const next = button("Next page");
 
-    sidebar.append(list, first, next);
+    // JCN INBOX SEARCH AND FILTERS - BEGIN
+    const inboxTools = el("div", "ss-inbox-tools");
+    const inboxSearchRow = el("div", "ss-inbox-search-row");
+    const inboxSearch = el("input", "ss-input ss-inbox-search");
+    inboxSearch.type = "search";
+    inboxSearch.placeholder = "Search name or inquiry...";
+    inboxSearch.maxLength = 120;
+    inboxSearch.setAttribute("aria-label", "Search conversations on this page");
+    const inboxClear = button("Clear", "ss-button ss-inbox-clear");
+    inboxClear.disabled = true;
+    inboxSearchRow.append(inboxSearch, inboxClear);
+    const inboxFilter = el("select", "ss-input ss-inbox-filter");
+    inboxFilter.setAttribute("aria-label", "Filter conversations on this page");
+    for (const [value, label] of [["all", "All conversations"], ["waiting", "Waiting for staff"], ["assigned", "Assigned to me"], ["ai", "AI handling"]]) {
+      const option = el("option", "", label);
+      option.value = value;
+      inboxFilter.append(option);
+    }
+    inboxFilter.value = "all";
+    const inboxCount = el("p", "ss-muted ss-inbox-count", "Search and filter this page.");
+    inboxCount.setAttribute("aria-live", "polite");
+    inboxTools.append(inboxSearchRow, inboxFilter, inboxCount);
+    // JCN INBOX SEARCH AND FILTERS - END
+    sidebar.append(inboxTools, list, first, next);
 
     const chat = el("section", "ss-card ss-chat");
     const chatTitle = el("h2", "", "Select a conversation");
@@ -902,10 +925,8 @@
 
     const send = button("Send reply", "ss-gold");
 
-    const target = el("input", "ss-input");
-    target.placeholder = "Target staff account ID";
-    target.maxLength = 128;
-    target.setAttribute("aria-label", "Transfer target account ID");
+    const target = el("select", "ss-input ss-transfer-target");
+    target.setAttribute("aria-label", "Select staff member for transfer");
 
     const transfer = button("Transfer");
     const returnAi = button("Return to AI");
@@ -918,7 +939,24 @@
     );
 
     const composer = el("div", "ss-composer");
-    composer.append(reply, send, actions);
+    const introTools = el("div", "ss-introduction-tools");
+    const introduce = button("Introduce myself", "ss-button ss-introduce");
+    introduce.disabled = true;
+    introTools.append(introduce, el("small", "", "Optional greeting - edit before sending"));
+    const quickReplies = el("select", "ss-input ss-quick-replies");
+    quickReplies.setAttribute("aria-label", "Quick reply templates");
+    const quickPlaceholder = el("option", "", "Quick replies...");
+    quickPlaceholder.value = "";
+    quickReplies.append(quickPlaceholder);
+    const quickTemplates = [["Greeting","Hello po! Thank you for contacting JCN Apparel. How may I assist you today?"],["Check order","May I have your order number so I can check its current status?"],["Check stock","May I know your preferred product, color, size, and quantity?"],["Customization","What apparel and design would you like to customize?"],["Payment inquiry","May I have your order number and preferred payment method? Please do not share your password, card details, or OTP."],["Delivery inquiry","May I have your order number so I can check the delivery information?"],["Please wait","Kindly give me a moment while I check your inquiry."],["Thank you","Thank you for choosing JCN Apparel! Is there anything else I can assist you with?"]];
+    for (const [label, message] of quickTemplates) {
+      const item = el("option", "", label);
+      item.value = label;
+      quickReplies.append(item);
+    }
+    quickReplies.disabled = true;
+    introTools.append(quickReplies);
+    composer.append(introTools, reply, send, actions);
 
     chat.append(
       chatTitle,
@@ -928,6 +966,27 @@
     );
 
     grid.append(sidebar, chat);
+    // JCN STEP 4.15 MOBILE LAYOUT: display-only Inbox/Chat navigation; selection remains owned by client.
+    const mobileTools=el('div','ss-mobile-pane-tools');
+    mobileTools.setAttribute('role','group');
+    mobileTools.setAttribute('aria-label','Smart Support mobile view');
+    const mobileInbox=button('Inbox');
+    const mobileChat=button('Chat');
+    mobileTools.append(mobileInbox,mobileChat);
+    grid.prepend(mobileTools);
+    function showMobilePane(pane, jump=false){
+      grid.dataset.mobilePane=pane;
+      mobileInbox.setAttribute('aria-pressed',String(pane==='inbox'));
+      mobileChat.setAttribute('aria-pressed',String(pane==='chat'));
+      if(jump && root.matchMedia?.('(max-width: 900px)').matches) grid.scrollIntoView?.({block:'start',behavior:'instant'});
+    }
+    showMobilePane('inbox');
+    mobileInbox.addEventListener('click',()=>showMobilePane('inbox',true));
+    mobileChat.addEventListener('click',()=>showMobilePane('chat',true));
+    list.addEventListener('click',event=>{
+      const row=event.target?.closest?.('button.ss-conversation');
+      if(row && list.contains(row) && !row.disabled) showMobilePane('chat',true);
+    });
 
     const notice = el("div", "ss-notice");
 
@@ -937,6 +996,202 @@
     );
 
     let client;
+    // JCN STEP 4.12C TYPING UI
+    function createTypingUI({side,doc,win,editor,send,indicator,readToken,isVisible,fetchImpl,now=Date.now,auto=true}) {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  let ctx=null, activeUntil=0, sentUntil=0, peerUntil=0, nextAt=0, generation=0;
+  let closed=false, running=false, timer=null, controller=null, supported=false;
+  const show = flag => { indicator.hidden=!flag; indicator.style.display=flag?'block':'none'; };
+  function valid() {
+    try { return !closed && ctx && !doc.hidden && isVisible() && readToken()===ctx.token; }
+    catch { return false; }
+  }
+  function reset() {
+    generation++; controller?.abort(); activeUntil=0; sentUntil=0; peerUntil=0; nextAt=0; supported=false; show(false);
+  }
+  function context(next) {
+    if(closed) return;
+    if(!next || !UUID.test(next.id||'') || typeof next.token!=='string' || !next.token || !Number.isSafeInteger(next.version)) next=null;
+    if(next?.id!==ctx?.id || next?.token!==ctx?.token || next?.version!==ctx?.version) { reset(); ctx=next; }
+    if(!valid()) { activeUntil=0; peerUntil=0; show(false); }
+  }
+  function input() {
+    if(!valid() || editor.disabled) return;
+    activeUntil=editor.value.trim()?now()+4000:0;
+  }
+  function stop() { activeUntil=0; }
+  function visibility() { if(!valid()) { activeUntil=0; peerUntil=0; show(false); } }
+  async function tick() {
+    const t=now();
+    if(!valid()) { visibility(); return; }
+    if(peerUntil<=t) show(false);
+    if(running || t<nextAt) return;
+    const saved=ctx, g=generation;
+    const typing=activeUntil>t && !editor.disabled;
+    // First request is read-only. Feature-disabled or failed reads never emit typing.
+    const write=supported && (typing ? sentUntil<=t+3000 : sentUntil>t);
+    const method=write?'POST':'GET';
+    const ac=new AbortController(); controller=ac; running=true;
+    const timeout=win.setTimeout(()=>ac.abort(),4000);
+    nextAt=t+1800;
+    try {
+      const response=await fetchImpl('/api/'+side+'/support/conversations/'+saved.id+'/typing',{
+        method,cache:'no-store',credentials:'same-origin',redirect:'error',signal:ac.signal,
+        headers:{Authorization:'Bearer '+saved.token,Accept:'application/json',...(write?{'Content-Type':'application/json'}:{})},
+        ...(write?{body:JSON.stringify({typing})}:{})
+      });
+      if(g!==generation || !valid()) return;
+      if(!response.ok) { supported=false; sentUntil=0; peerUntil=0; show(false); nextAt=now()+ (response.status===404?30000:10000); return; }
+      const body=await response.json();
+      if(g!==generation || !valid()) return;
+      if(body?.success!==true || typeof body.data?.peerTyping!=='boolean') throw new Error('Invalid typing response');
+      supported=true;
+      if(write) sentUntil=typing?t+6000:0;
+      // Ignore slow responses rather than showing an old signal.
+      peerUntil=body.data.peerTyping && now()-t<4000?t+4000:0;
+      show(peerUntil>now());
+    } catch { if(g===generation) { supported=false; sentUntil=0; peerUntil=0; show(false); nextAt=now()+10000; } }
+    finally { win.clearTimeout(timeout); if(controller===ac) controller=null; running=false; }
+  }
+  editor.addEventListener('input',input);
+  editor.addEventListener('blur',stop);
+  send.addEventListener('click',stop,true);
+  doc.addEventListener('visibilitychange',visibility);
+  function destroy() {
+    if(closed) return; closed=true; reset(); ctx=null;
+    if(timer!==null) win.clearInterval(timer);
+    editor.removeEventListener('input',input); editor.removeEventListener('blur',stop);
+    send.removeEventListener('click',stop,true); doc.removeEventListener('visibilitychange',visibility);
+    indicator.remove();
+  }
+  show(false);
+  if(auto) timer=win.setInterval(()=>{void tick();},600);
+  return {context,stop,visibility,destroy,tick};
+}
+    const typingLabel = el("p", "ss-typing", "Customer is typing...");
+    typingLabel.setAttribute("role", "status");
+    typingLabel.setAttribute("aria-live", "polite");
+    Object.assign(typingLabel.style,{margin:"0",padding:"2px 8px",fontSize:"12px",color:"#e4b94f",flex:"0 0 auto"});
+    history.insertAdjacentElement("afterend", typingLabel);
+    const typingUi = createTypingUI({side:"staff",doc,win:root,editor:reply,send,indicator:typingLabel,
+      readToken:options.readToken,isVisible:()=>host.isConnected,
+      fetchImpl:options.fetchImpl||root.fetch.bind(root)});
+    // JCN STEP 4.13C UNREAD UI
+    function unreadIncreased(previous,next){return Number.isSafeInteger(previous)&&previous>=0&&Number.isSafeInteger(next)&&next>previous;}
+function createSupportSound({win,doc,side,now=Date.now}){
+ const key='jcn-support-sound-v1:'+side;
+ let wanted=false,closed=false,ctx=null,armed=false,epoch=0,last=-Infinity;
+ try{wanted=win.localStorage.getItem(key)==='on'}catch{}
+ const control=doc.createElement('button');control.type='button';control.className='jcn-support-sound-control';
+ Object.assign(control.style,{border:'1px solid #806635',borderRadius:'6px',background:'transparent',color:'inherit',fontSize:'12px',padding:'5px 9px',cursor:'pointer',alignSelf:'center',maxWidth:'100%',flexShrink:'0',whiteSpace:'nowrap'});
+ function paint(){control.textContent=armed&&wanted?'Mute':'Unmute';control.setAttribute('aria-pressed',String(armed&&wanted));control.title=armed&&wanted?'Mute new message alerts':'Click to enable new message alerts';}
+ function persist(){try{win.localStorage.setItem(key,wanted?'on':'off')}catch{}}
+ function stop(){armed=false;const old=ctx;ctx=null;if(old)try{Promise.resolve(old.close()).catch(()=>{})}catch{}paint()}
+ async function enable(){
+  const g=++epoch;wanted=true;persist();
+  try{
+   const Audio=win.AudioContext||win.webkitAudioContext;if(!Audio)throw Error('Audio unsupported');
+   const audio=ctx||new Audio();ctx=audio;await audio.resume();
+   if(closed||g!==epoch||ctx!==audio)return;
+   if(audio.state!=='running')throw Error('Audio blocked');armed=true;paint();
+  }catch{if(g===epoch&&!closed){wanted=false;persist();stop()}}
+ }
+ function click(){if(closed)return;if(wanted&&armed){++epoch;wanted=false;persist();stop()}else void enable()}
+ function arrival(){
+  if(closed||!wanted||!armed||ctx?.state!=='running'||now()-last<1500)return false;
+  try{const a=ctx,t=a.currentTime,osc=a.createOscillator(),gain=a.createGain();osc.type='sine';osc.frequency.setValueAtTime(740,t);osc.frequency.setValueAtTime(980,t+.10);gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(.075,t+.018);gain.gain.exponentialRampToValueAtTime(.001,t+.23);osc.connect(gain);gain.connect(a.destination);osc.onended=()=>{try{osc.disconnect();gain.disconnect()}catch{}};osc.start(t);osc.stop(t+.24);last=now();return true}catch{return false}
+ }
+ function storage(e){if(e.key===key&&e.newValue!=='on'){++epoch;wanted=false;stop()}}
+ function destroy(){if(closed)return;closed=true;++epoch;stop();control.removeEventListener('click',click);win.removeEventListener?.('storage',storage);control.remove?.()}
+ control.addEventListener('click',click);win.addEventListener?.('storage',storage);paint();return {control,arrival,destroy};
+}
+function createUnreadUI({side,win,readToken,fetchImpl,visibleIds,onChange,onArrival=()=>{},now=Date.now,auto=true}) {
+ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ let token=null,ids=[],selected=null,closed=false,busy=false,generation=0,timer=null,controllers=new Set(),records=new Map();
+ function valid(){try{return !closed&&!!token&&readToken()===token}catch{return false}}
+ function cancel(){generation++;for(const ac of controllers)ac.abort();controllers.clear()}
+ function notify(){try{onChange()}catch{}}
+ function count(id){if(!valid())return null;return records.get(id)?.count??null}
+ function context(next){
+  if(closed)return;
+  const t=typeof next?.token==='string'&&next.token?next.token:null;
+  const nextIds=t?[...new Set((next.ids||[]).filter(x=>typeof x==='string'&&uuid.test(x)))].slice(0,50):[];
+  const sel=nextIds.includes(next?.selected)?next.selected:null;
+  if(t!==token||sel!==selected||nextIds.join('|')!==ids.join('|')){
+   cancel();if(t!==token)records.clear();token=t;ids=nextIds;selected=sel;
+   for(const id of records.keys())if(!ids.includes(id))records.delete(id);
+   for(const id of ids)if(!records.has(id))records.set(id,{count:null,due:0,acked:new Set()});
+   if(selected)records.get(selected).due=0;
+   notify();
+  }
+ }
+ async function request(id,rec,g){
+  const t=now(),ac=new AbortController();controllers.add(ac);
+  const timeout=win.setTimeout(()=>ac.abort(),5500);
+  let seen=[];
+  if(rec.count!==null&&rec.count>0&&selected===id){try{seen=[...new Set(visibleIds(id)||[])].filter(x=>typeof x==='string'&&uuid.test(x)&&!rec.acked.has(x)).slice(0,100)}catch{}}
+  const write=seen.length>0;
+  rec.due=t+(selected===id?4000:12000);
+  try{
+   const response=await fetchImpl('/api/'+side+'/support/conversations/'+id+'/unread',{method:write?'POST':'GET',cache:'no-store',credentials:'same-origin',redirect:'error',signal:ac.signal,headers:{Authorization:'Bearer '+token,Accept:'application/json',...(write?{'Content-Type':'application/json'}:{})},...(write?{body:JSON.stringify({seenIds:seen})}:{})});
+   if(g!==generation||!valid())return;
+   if(!response.ok){rec.count=null;rec.due=now()+(response.status===404?30000:10000);return}
+   const body=await response.json();if(g!==generation||!valid())return;
+   const n=body?.data?.unreadCount;if(body?.success!==true||!Number.isSafeInteger(n)||n<0)throw new Error('Invalid unread response');
+   const increased=unreadIncreased(rec.count,n);
+   rec.count=n;if(increased){try{onArrival(id)}catch{}}
+   if(write){for(const x of seen)rec.acked.add(x);while(rec.acked.size>1000)rec.acked.delete(rec.acked.values().next().value)}
+  }catch{if(g===generation){rec.count=null;rec.due=now()+10000}}
+  finally{win.clearTimeout(timeout);controllers.delete(ac)}
+ }
+ async function tick(){
+  if(closed)return;if(!valid()){if(token)context(null);return}if(busy)return;
+  const due=ids.filter(id=>records.get(id).due<=now()).sort((a,b)=>records.get(a).due-records.get(b).due);
+  if(!due.length)return;
+  // Selected conversation gets priority, with at least two slots for the rest of the page.
+  if(selected&&due.includes(selected)){due.splice(due.indexOf(selected),1);due.unshift(selected)}
+  busy=true;const g=generation;
+  try{await Promise.all(due.slice(0,3).map(id=>request(id,records.get(id),g)))}finally{busy=false;if(g===generation)notify()}
+ }
+ function destroy(){if(closed)return;closed=true;cancel();records.clear();if(timer!==null)win.clearInterval(timer);notify()}
+ if(auto)timer=win.setInterval(()=>{void tick()},2500);
+ return {context,count,tick,destroy};
+}
+function visibleUnreadIds(doc,area){
+ if(doc.hidden||!doc.hasFocus()||!area.isConnected||!area.getClientRects().length)return [];
+ const a=area.getBoundingClientRect(),height=doc.documentElement.clientHeight,width=doc.documentElement.clientWidth;
+ return Array.from(area.querySelectorAll('[data-jcn-unread-message]')).filter(node=>{
+  const b=node.getBoundingClientRect();const visibleHeight=Math.min(b.bottom,a.bottom,height)-Math.max(b.top,a.top,0);const visibleWidth=Math.min(b.right,a.right,width)-Math.max(b.left,a.left,0);
+  return b.height>0&&b.width>0&&visibleHeight>=Math.min(24,b.height)&&visibleWidth>0;
+ }).map(n=>n.dataset.jcnUnreadMessage);
+}
+    // JCN STEP 4.13D SOUND
+    const supportSound=createSupportSound({win:root,doc,side:'staff'});
+    // JCN STEP 4.13G MUTE HEADER
+    supportSound.control.style.marginLeft='auto';
+    header.append(supportSound.control);
+    let unreadStaffSelected=null;
+    let unreadInboxState=null;
+    function decorateUnreadInbox(){
+      for(const node of list.querySelectorAll('button[data-unread-conversation]')){
+        const n=unreadUi.count(node.dataset.unreadConversation);
+        let badge=node.querySelector('.ss-unread-count');
+        if(!(Number.isInteger(n)&&n>0)){badge?.remove();continue;}
+        if(!badge){badge=el('span','ss-unread-count');Object.assign(badge.style,{flex:'0 0 auto',borderRadius:'999px',background:'#e4b94f',color:'#171717',fontSize:'11px',fontWeight:'700',padding:'3px 7px'});node.append(badge);}
+        badge.textContent=n>99?'99+':String(n);badge.setAttribute('aria-label',n+' unread messages');
+      }
+      // Preview only the currently loaded authorized conversation, never query other histories.
+      const selected=unreadInboxState?.selected;
+      if(!selected?.assignedToMe)return;
+      const row=unreadInboxState.messages?.find(x=>x.senderType!=='system');
+      if(!row)return;
+      const node=Array.from(list.querySelectorAll('button[data-unread-conversation]')).find(n=>n.dataset.unreadConversation===selected.conversationId);
+      const info=node?.querySelector('.ss-customer-info');if(!info)return;
+      let preview=info.querySelector('.ss-unread-preview');if(!preview){preview=el('small','ss-muted ss-unread-preview');Object.assign(preview.style,{display:'block',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',maxWidth:'100%'});info.append(preview);}
+      preview.textContent=(row.senderType==='agent'?'Staff: ':'')+String(row.content||'').replace(/\s+/g,' ').slice(0,100);
+    }
+    const unreadUi=createUnreadUI({side:'staff',win:root,readToken:options.readToken,fetchImpl:options.fetchImpl||root.fetch.bind(root),onArrival:()=>supportSound.arrival(),
+      visibleIds:id=>id===unreadStaffSelected?visibleUnreadIds(doc,history):[],onChange:decorateUnreadInbox});
     let lastSelectedId = null;
     let historySignature = "";
     let inboxSignature = "";
@@ -947,6 +1202,247 @@
     function avatar(row) { return el("span", "ss-customer-avatar", initials(displayName(row))); }
     function timeLabel(value) { return value ? new Intl.DateTimeFormat("en-PH", {timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(value)) : ""; }
 
+    // JCN SMART STAFF TRANSFER UI - BEGIN
+    const transferRoleLabels = {
+      admin: "Administrator", cashier: "Cashier", inventory_staff: "Inventory Staff",
+      graphic_designer: "Graphic Designer"
+    };
+    let directoryKey = null;
+    let directoryRows = [];
+    let directorySelf = null;
+    let directorySignature = null;
+    let directoryController = null;
+    let directoryNextAt = 0;
+    let directoryFailed = false;
+    let directoryClosed = false;
+
+    function resetTransferDirectory(key = null) {
+      directoryController?.abort();
+      directoryController = null;
+      directoryKey = key;
+      directoryRows = [];
+      directorySelf = null;
+      directorySignature = null;
+      directoryNextAt = 0;
+      directoryFailed = false;
+      target.value = "";
+    }
+
+    async function loadTransferDirectory(key, ownId) {
+      const token = options.readToken();
+      if (!token || directoryClosed || directoryController) return;
+      const controller = new AbortController();
+      directoryController = controller;
+      const timeout = root.setTimeout(() => controller.abort(), 12000);
+      const isCurrent = () => !directoryClosed && directoryKey === key &&
+        directoryController === controller && options.readToken() === token;
+      try {
+        const fetcher = options.fetchImpl || root.fetch?.bind(root);
+        const response = await fetcher(BASE + "/transfer-targets", {
+          method: "GET", cache: "no-store", credentials: "same-origin", redirect: "error",
+          headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+          signal: controller.signal
+        });
+        if (!response.ok) throw new Error("DIRECTORY_UNAVAILABLE");
+        const data = await response.json();
+        if (data?.success !== true || !Array.isArray(data.data?.targets) || data.data.targets.length > 64) {
+          throw new Error("INVALID_DIRECTORY");
+        }
+        const seen = new Set();
+        const rows = data.data.targets.map(row => {
+          if (!row || typeof row.agentId !== "string" || !row.agentId.trim() ||
+              row.agentId.length > 128 || /[\u0000-\u001f\u007f]/.test(row.agentId) ||
+              row.agentId === ownId || seen.has(row.agentId) ||
+              typeof row.displayName !== "string" || !row.displayName.trim() ||
+              Array.from(row.displayName).length > 120 ||
+              !Object.hasOwn(transferRoleLabels, row.role) || typeof row.available !== "boolean") {
+            throw new Error("INVALID_DIRECTORY");
+          }
+          seen.add(row.agentId);
+          return { agentId: row.agentId, displayName: row.displayName, role: row.role, available: row.available };
+        });
+        if (!isCurrent() || controller.signal.aborted) return;
+        directoryRows = rows;
+        const own = data.data.self;
+        directorySelf = own && own.agentId === ownId &&
+          typeof own.displayName === "string" && own.displayName.trim() &&
+          Array.from(own.displayName).length <= 120 && Object.hasOwn(transferRoleLabels, own.role)
+          ? { agentId: own.agentId, displayName: own.displayName, role: own.role } : null;
+        directoryFailed = false;
+        directoryNextAt = Date.now() + 15000;
+      } catch {
+        if (isCurrent()) {
+          directoryRows = [];
+          directorySelf = null;
+          directoryFailed = true;
+          directoryNextAt = Date.now() + 5000;
+        }
+      } finally {
+        root.clearTimeout(timeout);
+        if (directoryController === controller) {
+          directoryController = null;
+          if (!directoryClosed && directoryKey === key && options.readToken() === token) {
+            // A timed-out response is not a valid directory snapshot.
+            if (controller.signal.aborted) {
+              directoryRows = [];
+              directorySelf = null;
+              directoryFailed = true;
+              directoryNextAt = Date.now() + 5000;
+            }
+            render(client.snapshot());
+          }
+        }
+      }
+    }
+
+    function renderTransferDirectory(state, blocked) {
+      const key = !directoryClosed && !state.disposed && state.availability && state.selected?.assignedToMe
+        ? state.selected.conversationId : null;
+      if (key !== directoryKey) resetTransferDirectory(key);
+      if (key && !directoryController && Date.now() >= directoryNextAt) {
+        void loadTransferDirectory(key, state.availability.agentId);
+      }
+      const available = directoryRows.some(row => row.available);
+      const placeholder = !key ? "Select a conversation" : directoryFailed ? "Staff list unavailable - retrying" :
+        directoryController && !directoryRows.length ? "Loading staff..." :
+        !directoryRows.length ? "No other active staff" : !available ? "No staff available to transfer" : "Select staff member";
+      const signature = JSON.stringify([placeholder, directoryRows]);
+      if (signature !== directorySignature) {
+        const previous = target.value;
+        const first = el("option", "", placeholder);
+        first.value = "";
+        first.disabled = true;
+        const items = directoryRows.map(row => {
+          const option = el("option", "", row.displayName + " - " + transferRoleLabels[row.role] +
+            " (" + (row.available ? "Available" : "Unavailable") + ")");
+          option.value = row.agentId;
+          option.disabled = !row.available;
+          return option;
+        });
+        target.replaceChildren(first, ...items);
+        target.value = directoryRows.some(row => row.available && row.agentId === previous) ? previous : "";
+        directorySignature = signature;
+      }
+      // Directory failure must not disable sending replies or other support actions.
+      // Keep the list inspectable when all its choices are unavailable.
+      target.disabled = blocked || !key || Boolean(directoryController) || !directoryRows.length;
+      transfer.disabled = blocked || !key || Boolean(directoryController) ||
+        !directoryRows.some(row => row.available && row.agentId === target.value);
+    }
+    // JCN SMART STAFF TRANSFER UI - END
+
+    // JCN OPTIONAL STAFF INTRODUCTION - BEGIN
+    function introductionText(profile, availability) {
+      if (!profile || !availability || profile.role !== availability.role ||
+          profile.agentId !== availability.agentId || typeof profile.displayName !== "string") return "";
+      const name = profile.displayName.trim().split(/\s+/)[0];
+      if (!name || name.length > 60 || /[\u0000-\u001f\u007f]/.test(name) || name === "Unnamed") return "";
+      return "Hello po! I'm " + name + " from JCN Apparel. How may I assist you today?";
+    }
+    // JCN QUICK REPLIES - BEGIN
+    function canInsertQuickReply(state) {
+      return Boolean(state && !state.disposed && !reply.disabled &&
+        state.selected?.assignedToMe && state.selected.conversationId === lastSelectedId &&
+        !reply.value.trim());
+    }
+    function renderQuickReplies(state) {
+      quickReplies.disabled = !canInsertQuickReply(state);
+      quickReplies.title = reply.value.trim() ? "Send or clear your current draft first" : "Insert an editable reply";
+    }
+    quickReplies.addEventListener("change", () => {
+      const label = quickReplies.value;
+      quickReplies.value = "";
+      const state = client.snapshot();
+      if (!canInsertQuickReply(state)) { renderQuickReplies(state); return; }
+      const template = quickTemplates.find(row => row[0] === label);
+      if (!template) return;
+      reply.value = template[1];
+      reply.focus();
+      renderIntroduction(state);
+    });
+    // JCN QUICK REPLIES - END
+    function renderIntroduction(state) {
+      renderQuickReplies(state);
+      const text = introductionText(directorySelf, state.availability);
+      const canDraft = !state.disposed && !reply.disabled && state.selected?.assignedToMe &&
+        state.selected.conversationId === directoryKey && !directoryClosed && !directoryFailed &&
+        Boolean(text) && !reply.value.trim();
+      introduce.disabled = !canDraft;
+      introduce.title = reply.value.trim() ? "Clear or send your existing draft first" :
+        text ? "Insert an editable greeting using your name" : "Your staff profile is not available yet";
+    }
+    introduce.addEventListener("click", () => {
+      const state = client.snapshot();
+      renderIntroduction(state);
+      if (introduce.disabled) return;
+      const text = introductionText(directorySelf, state.availability);
+      if (!text) return;
+      reply.value = text;
+      reply.focus();
+      renderIntroduction(state);
+    });
+    reply.addEventListener("input", () => renderIntroduction(client.snapshot()));
+    // JCN OPTIONAL STAFF INTRODUCTION - END
+
+    function filterInboxRows(rows, query, filter) {
+      const normalize = value => String(value ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().trim();
+      const words = normalize(query).split(/\s+/).filter(Boolean);
+      return rows.filter(row => {
+        const matchesFilter = filter === "all" ||
+          (filter === "waiting" && row.state === "waiting") ||
+          (filter === "assigned" && row.assignedToMe === true) ||
+          (filter === "ai" && row.state === "ai");
+        const searchable = normalize([row.customerName || "Customer", String(row.category || "").replaceAll("_", " ")].join(" "));
+        return matchesFilter && words.every(word => searchable.includes(word));
+      });
+    }
+    function renderInbox(state) {
+      const query = inboxSearch.value;
+      const activeFilter = inboxFilter.value;
+      const blocked = state.busy || state.disposed;
+      const visibleRows = state.disposed ? [] : filterInboxRows(state.inbox, query, activeFilter);
+      inboxSearch.disabled = Boolean(state.disposed);
+      inboxFilter.disabled = Boolean(state.disposed);
+      inboxClear.disabled = Boolean(state.disposed || (!query && activeFilter === "all"));
+      const count = state.disposed ? "Support session ended." : visibleRows.length + " of " + state.inbox.length + " on this page" + (state.nextAfterId ? " | More on next page" : "");
+      if (inboxCount.textContent !== count) inboxCount.textContent = count;
+      // Preserve inbox DOM during unchanged polling responses.
+      const nextInboxSignature = JSON.stringify([state.selected?.conversationId, activeFilter, query, state.disposed,
+        visibleRows.map(row => [row.conversationId, row.customerName, row.category, row.state, row.assignedToMe, row.hasPendingMessage])]);
+      if (nextInboxSignature !== inboxSignature) {
+        inboxSignature = nextInboxSignature;
+        const scroll = list.scrollTop;
+        list.replaceChildren();
+        for (const row of visibleRows) {
+          const node = button("", "ss-conversation ss-messenger-row");
+          node.dataset.unreadConversation=row.conversationId;
+          const info = el("span", "ss-customer-info");
+          const status = row.assignedToMe ? "Assigned to you" : row.state === "ai" ? "AI handling" : "Waiting for staff";
+          info.append(el("strong", "ss-customer-name", displayName(row)),
+            el("small", "ss-muted", row.category.replaceAll("_", " ") + " · " + status));
+          node.append(avatar(row), info);
+          if (row.hasPendingMessage) node.append(el("span", "ss-pending-dot", ""));
+          node.setAttribute("aria-pressed", String(state.selected?.conversationId === row.conversationId));
+          node.addEventListener("click", () => run(() => client.selectConversation(row.conversationId, true)));
+          list.append(node);
+        }
+        if (!visibleRows.length) list.append(el("p", "ss-muted", state.disposed ? "Support session ended." : state.inbox.length ? "No matching conversations on this page." : "No conversations on this page."));
+        list.scrollTop = scroll;
+      }
+      for (const node of list.querySelectorAll("button.ss-conversation")) node.disabled = blocked;
+      decorateUnreadInbox();
+    }
+    function updateInboxFilter() {
+      if (client) renderInbox(client.snapshot());
+    }
+    inboxSearch.addEventListener("input", updateInboxFilter);
+    inboxFilter.addEventListener("change", updateInboxFilter);
+    inboxClear.addEventListener("click", () => {
+      inboxSearch.value = "";
+      inboxFilter.value = "all";
+      updateInboxFilter();
+      inboxSearch.focus();
+    });
     function render(state) {
 
       role.textContent = state.disposed
@@ -988,31 +1484,13 @@
       next.disabled = blocked || !state.nextAfterId;
       first.disabled = blocked || !state.currentAfterId;
 
-      // Preserve inbox DOM during unchanged polling responses.
-      const nextInboxSignature = JSON.stringify([state.selected?.conversationId,
-        state.inbox.map(row => [row.conversationId, row.customerName, row.category, row.state, row.assignedToMe, row.hasPendingMessage])]);
-      if (nextInboxSignature !== inboxSignature) {
-        inboxSignature = nextInboxSignature;
-        const scroll = list.scrollTop;
-        list.replaceChildren();
-        for (const row of state.inbox) {
-          const node = button("", "ss-conversation ss-messenger-row");
-          const info = el("span", "ss-customer-info");
-          const status = row.assignedToMe ? "Assigned to you" : row.state === "ai" ? "AI handling" : "Waiting for staff";
-          info.append(el("strong", "ss-customer-name", displayName(row)),
-            el("small", "ss-muted", row.category.replaceAll("_", " ") + " · " + status));
-          node.append(avatar(row), info);
-          if (row.hasPendingMessage) node.append(el("span", "ss-pending-dot", ""));
-          node.setAttribute("aria-pressed", String(state.selected?.conversationId === row.conversationId));
-          node.addEventListener("click", () => run(() => client.selectConversation(row.conversationId, true)));
-          list.append(node);
-        }
-        if (!state.inbox.length) list.append(el("p", "ss-muted", "No conversations on this page."));
-        list.scrollTop = scroll;
-      }
-      for (const node of list.querySelectorAll("button.ss-conversation")) node.disabled = blocked;
+      unreadInboxState=state;
+      unreadStaffSelected=!state.disposed&&!state.error&&state.selected?.assignedToMe?state.selected.conversationId:null;
+      unreadUi.context(!state.disposed&&!state.error?{token:options.readToken(),ids:state.inbox.filter(r=>r.assignedToMe).map(r=>r.conversationId),selected:unreadStaffSelected}:null);
+      renderInbox(state);
 
       const selected = state.selected;
+      typingUi.context(!state.disposed && !state.error && selected?.assignedToMe && selected.state === "human" ? {id:selected.conversationId,version:selected.version,token:options.readToken()}:null);
 
       const selectedId =
         selected?.conversationId || null;
@@ -1082,6 +1560,7 @@
           );
 
           if (row.createdAt) bubble.append(el("small", "ss-message-time", timeLabel(row.createdAt)));
+          if(row.senderType==="customer") bubble.dataset.jcnUnreadMessage=row.id;
           history.append(bubble);
         }
 
@@ -1095,6 +1574,9 @@
       ]) {
         node.disabled = (node === reply && state.backgroundRefresh ? state.disposed : blocked) || !selected?.assignedToMe;
       }
+
+      renderTransferDirectory(state, blocked);
+      renderIntroduction(state);
 
       if (state.mode === "human_only") {
         returnAi.disabled = true;
@@ -1168,12 +1650,14 @@
 
       if (!value) return;
 
+      typingUi.stop();
       const result = await run(() =>
         client.mutate("reply", value)
       );
 
       if (result?.confirmed) {
         reply.value = "";
+        renderIntroduction(client.snapshot());
       }
     });
 
@@ -1193,9 +1677,12 @@
       await run(() => client.mutate(action, value));
     }
 
+    target.addEventListener("change", () => render(client.snapshot()));
     transfer.addEventListener("click", () => {
-      const value = target.value.trim();
-      if (value) void confirmedAction("transfer", "Transfer this conversation?", "Transfer conversation", value);
+      const row = directoryRows.find(item => item.available && item.agentId === target.value);
+      if (!transfer.disabled && row) void confirmedAction("transfer",
+        "Transfer this conversation to " + row.displayName + " (" + transferRoleLabels[row.role] + ")?",
+        "Transfer conversation", row.agentId);
     });
     returnAi.addEventListener("click", () => {
       void confirmedAction("return-ai", "Return this conversation to AI?", "Return to AI");
@@ -1221,7 +1708,12 @@
     }
 
     function destroy() {
+      typingUi.destroy();
+      unreadUi.destroy();
+      supportSound.destroy();
 
+      directoryClosed = true;
+      resetTransferDirectory();
       client.dispose();
 
       root.removeEventListener?.("storage", checkSession);
@@ -1263,7 +1755,18 @@
 
     return Object.freeze({
       destroy,
-      refresh: client.refresh
+      refresh: client.refresh,
+
+      recoveryState() {
+        const state = client.snapshot();
+
+        return {
+          disposed: state.disposed,
+          error: state.error,
+          ready: Boolean(state.availability),
+          busy: state.busy
+        };
+      }
     });
   }
 

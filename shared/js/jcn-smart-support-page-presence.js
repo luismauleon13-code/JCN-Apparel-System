@@ -484,6 +484,80 @@
     }
 
     let mounted = null;
+    let recovering = false;
+    let recoveryAttempts = 0;
+    // JCN STAFF RECONNECT V2
+    const reconnectButton = view === "staff" ? doc.createElement("button") : null;
+    if (reconnectButton) {
+      reconnectButton.type = "button";
+      reconnectButton.className = "ss-button";
+      reconnectButton.textContent = "Reconnect Support";
+      reconnectButton.style.margin = "0 0 12px";
+      status.after(reconnectButton);
+      reconnectButton.addEventListener("click", () => void recoverStaffSession(true));
+    }
+
+    async function recoverStaffSession(manual = false) {
+      if (view !== "staff" || recovering) return;
+      // Never restore a signed-out or changed management account.
+      const presenceState = presence.snapshot();
+      if (presenceState.ended || !presenceState.ready || readToken() !== session.token) {
+        if (manual) status.textContent = "Management session not valid. Sign in again.";
+        return;
+      }
+      const state = mounted?.recoveryState?.() || { disposed: true, error: "MOUNT_MISSING", busy: false };
+      if (!state.disposed && state.ready) recoveryAttempts = 0;
+      if (!manual && !state.disposed) return;
+      if (state.busy) {
+        if (manual) status.textContent = "Support is processing. Try Reconnect Support again.";
+        return;
+      }
+      if (!manual && recoveryAttempts >= 2) {
+        status.textContent = "Support disconnected. Use Reconnect Support.";
+        return;
+      }
+      recovering = true;
+      recoveryAttempts++;
+      if (reconnectButton) reconnectButton.disabled = true;
+      const previousMount = mounted;
+      const token = session.token;
+      status.textContent = "Verifying support connection...";
+      try {
+        const endpoints = ["/api/staff/support/availability", "/api/staff/support/inbox?limit=50"];
+        const results = await Promise.all(endpoints.map(async endpoint => {
+          const response = await root.fetch(endpoint, {
+            method: "GET", cache: "no-store", credentials: "same-origin", redirect: "error",
+            signal: AbortSignal.timeout(10000),
+            headers: { Authorization: "Bearer " + token, Accept: "application/json" }
+          });
+          if (!response.ok) return false;
+          const body = await response.json();
+          return body?.success === true && Boolean(body.data);
+        }));
+        if (presence.snapshot().ended || readToken() !== token || mounted !== previousMount) return;
+        if (!results.every(Boolean)) {
+          status.textContent = "Support authorization not confirmed. Reconnect or sign in again.";
+          return;
+        }
+        // An action may have started while the verification was in flight.
+        if (previousMount?.recoveryState?.()?.busy) {
+          status.textContent = "Support is processing. Try Reconnect Support again.";
+          return;
+        }
+        previousMount?.destroy();
+        mounted = null;
+        mounted = root.JCNSmartSupportStaff.mount({ host, readToken });
+        status.textContent = "Support reconnected. Loading inbox...";
+        console.info("JCN support: authorized client remounted.");
+      } catch {
+        if (!presence.snapshot().ended && readToken() === token) {
+          status.textContent = "Support reconnection failed. Try Reconnect Support again.";
+        }
+      } finally {
+        recovering = false;
+        if (reconnectButton) reconnectButton.disabled = presence.snapshot().ended || readToken() !== token;
+      }
+    }
 
     function checkSession() {
       presence.checkSession();
@@ -542,10 +616,15 @@
 
         status.textContent =
           labels[code] || "";
+
+        if (code === "ONLINE" && view === "staff") {
+          void recoverStaffSession();
+        }
       },
 
       onEnd(reason) {
 
+        if (reconnectButton) reconnectButton.disabled = true;
         mounted?.destroy();
 
         mounted = null;

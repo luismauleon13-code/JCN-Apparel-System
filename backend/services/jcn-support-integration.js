@@ -117,6 +117,20 @@ function mountSmartSupport(options = {}) {
 
   const combined = express.Router();
 
+  // JCN STEP 4.12B: opt-in typing routes, independent of message dispatch.
+  if (process.env.JCN_SMART_SUPPORT_TYPING_ENABLED === "true") {
+    combined.use(require("../routes/jcn-support-typing").createTypingRouter({
+      express, supabase, verifyCustomerToken, verifyStaffToken
+    }));
+  }
+
+  // JCN STEP 4.13B: optional persistent unread endpoints.
+  if (process.env.JCN_SMART_SUPPORT_UNREAD_ENABLED === "true") {
+    combined.use(require("../routes/jcn-support-unread").createUnreadRouter({
+      express, supabase, verifyCustomerToken, verifyStaffToken
+    }));
+  }
+
   combined.use(inboxRouter);
   combined.use(supportRouter);
 

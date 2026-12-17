@@ -398,6 +398,97 @@ function createCustomerSupportService(supabase) {
     };
   }
 
+
+  // JCN STAFF IDENTITY - BEGIN
+  async function enrichStaffIdentity(conversationId, messages) {
+
+    const ids = messages
+      .filter(message => message.senderType === "agent")
+      .map(message => message.id);
+
+    if (!ids.length) return;
+
+    const roles = new Set([
+      "admin",
+      "cashier",
+      "inventory_staff",
+      "graphic_designer"
+    ]);
+
+    try {
+
+      // Called only after successful customer-owned history validation.
+      const rows = await supabase
+        .from("jcn_support_messages")
+        .select("id,sender_id")
+        .eq("conversation_id", conversationId)
+        .eq("sender_type", "agent")
+        .in("id", ids)
+        .abortSignal(AbortSignal.timeout(1500));
+
+      if (rows.error || !Array.isArray(rows.data)) return;
+
+      const allowedIds = new Set(ids);
+
+      const senders = new Map(
+        rows.data
+          .filter(row =>
+            allowedIds.has(row.id) &&
+            validUuid(row.sender_id)
+          )
+          .map(row => [row.id, row.sender_id.toLowerCase()])
+      );
+
+      const staffIds = [...new Set(senders.values())];
+
+      if (!staffIds.length) return;
+
+      const result = await supabase
+        .from("admin_users")
+        .select("id,full_name,role")
+        .in("id", staffIds)
+        .abortSignal(AbortSignal.timeout(1500));
+
+      if (result.error || !Array.isArray(result.data)) return;
+
+      const directory = new Map();
+
+      for (const row of result.data) {
+
+        if (!validUuid(row.id) || !roles.has(row.role)) continue;
+
+        const firstName = String(row.full_name || "")
+          .trim().split(/\s+/)[0];
+
+        const validName =
+          firstName.length > 0 &&
+          firstName.length <= 40 &&
+          /^[\p{L}\p{M}.'?-]+$/u.test(firstName);
+
+        directory.set(row.id.toLowerCase(), {
+          staffDisplayName: validName ? firstName : "JCN",
+          staffRole: row.role
+        });
+      }
+
+      for (const message of messages) {
+
+        if (message.senderType !== "agent") continue;
+
+        const identity = directory.get(senders.get(message.id));
+
+        if (identity) Object.assign(message, identity);
+      }
+
+    } catch {
+      // Optional identity enrichment must never block conversation history.
+    }
+  }
+  // JCN STAFF IDENTITY - END
+
+  const readStaffAvailability = require('./jcn-support-availability')
+    .createStaffAvailabilityReader(supabase);
+
   async function history(
     actor,
     conversationId,
@@ -528,6 +619,8 @@ function createCustomerSupportService(supabase) {
       };
     });
 
+    await enrichStaffIdentity(id, messages);
+
     const next =
       outputNullableUuid(
         data.next_before_message_id
@@ -543,7 +636,12 @@ function createCustomerSupportService(supabase) {
       throw unavailable();
     }
 
+    const staffAvailability = before === null && data.state === "ai"
+      ? await readStaffAvailability() : "unknown";
+
     return {
+
+      ...(staffAvailability !== "unknown" ? { staffAvailability } : {}),
 
       conversationId: id,
 

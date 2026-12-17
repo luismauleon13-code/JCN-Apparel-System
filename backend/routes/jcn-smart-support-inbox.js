@@ -205,6 +205,21 @@ function createStaffInboxRouter(options = {}) {
     );
   }
 
+  // Read-only staff directory; protected by the existing staff JWT and session checks.
+  router.get(
+    BASE + "/transfer-targets",
+    gate,
+    verifyStaffToken,
+    wrap(req => {
+      noQuery(req);
+      if (typeof staffService.transferTargets !== "function") {
+        throw new StaffSupportError("SUPPORT_UNAVAILABLE", 503);
+      }
+      return staffService.transferTargets(req.staff);
+    }),
+    handleError
+  );
+
   router.get(
 
     BASE + "/inbox",

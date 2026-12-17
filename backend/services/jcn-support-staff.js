@@ -334,6 +334,68 @@ function createStaffSupportService(supabase) {
     };
   }
 
+  // JCN SMART STAFF TRANSFER DIRECTORY - BEGIN
+  async function transferTargets(actor) {
+    const staff = identity(actor);
+    // Reuse the existing live-session authorization (read only).
+    await availability(actor);
+    try {
+      const config = await supabase.from("jcn_support_settings")
+        .select("enabled,heartbeat_timeout_seconds").eq("id", 1).single()
+        .abortSignal(AbortSignal.timeout(2000));
+      const ttl = config.data?.heartbeat_timeout_seconds;
+      if (config.error || config.data?.enabled !== true ||
+          !Number.isInteger(ttl) || ttl < 30 || ttl > 600) throw unavailable();
+      const directory = await supabase.from("admin_users")
+        .select("id,full_name,role").eq("status", "active")
+        .in("role", [...ROLES]).order("id")
+        .limit(66).abortSignal(AbortSignal.timeout(2000));
+      if (directory.error || !Array.isArray(directory.data) || directory.data.length > 65) {
+        throw unavailable();
+      }
+      const rows = [];
+      let self = null;
+      const seen = new Set();
+      for (const row of directory.data) {
+        if (!row || !ROLES.has(row.role) ||
+            (typeof row.id !== "string" && !Number.isSafeInteger(row.id))) throw unavailable();
+        const id = String(row.id).trim();
+        if (!id || id.length > 128 || /[\u0000-\u001f\u007f]/.test(id) || seen.has(id)) throw unavailable();
+        seen.add(id);
+        const name = Array.from(String(row.full_name || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim()).slice(0,120).join("");
+        if (id === staff.id) {
+          if (row.role === staff.role && name) self = { agentId: id, displayName: name, role: row.role };
+          continue;
+        }
+        rows.push({ agentId: id, displayName: name || "Unnamed staff", role: row.role });
+      }
+      if (rows.length > 64) throw unavailable();
+      // The very same database eligibility function used by the transfer mutation.
+      // Limit concurrent RPCs; no presence inference from the browser.
+      for (let offset = 0; offset < rows.length; offset += 8) {
+        await Promise.all(rows.slice(offset, offset + 8).map(async row => {
+          const live = await supabase.rpc("jcn_support_live_agent_v1", {
+            p_agent_id: row.agentId,
+            p_session_id: null,
+            p_require_available: true,
+            p_ttl_seconds: ttl
+          }).abortSignal(AbortSignal.timeout(1500));
+          if (live.error || typeof live.data !== "boolean") throw unavailable();
+          row.available = live.data;
+        }));
+      }
+      // Ensure the requester's session is still authorized before returning names.
+      await availability(actor);
+      rows.sort((a,b) => Number(b.available) - Number(a.available) ||
+        a.displayName.localeCompare(b.displayName) || a.role.localeCompare(b.role));
+      return { targets: rows, self };
+    } catch (error) {
+      if (error instanceof StaffSupportError) throw error;
+      throw unavailable();
+    }
+  }
+  // JCN SMART STAFF TRANSFER DIRECTORY - END
+
   async function inbox(actor, options = {}) {
 
     const staff = identity(actor);
@@ -596,7 +658,8 @@ function createStaffSupportService(supabase) {
   return Object.freeze({
     availability,
     inbox,
-    history
+    history,
+    transferTargets
   });
 }
 

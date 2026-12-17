@@ -249,6 +249,19 @@ function normalizeDesignConcept(value) {
 
         senderType: row.senderType,
 
+        ...(row.senderType === "agent" &&
+          typeof row.staffDisplayName === "string" &&
+          row.staffDisplayName.length > 0 &&
+          row.staffDisplayName.length <= 40 &&
+          /^[\p{L}\p{M}.'?-]+$/u.test(row.staffDisplayName) &&
+          ["admin", "cashier", "inventory_staff", "graphic_designer"]
+            .includes(row.staffRole)
+          ? {
+              staffDisplayName: row.staffDisplayName,
+              staffRole: row.staffRole
+            }
+          : {}),
+
         content: row.content,
 
         createdAt: row.createdAt,
@@ -818,6 +831,9 @@ function normalizeDesignConcept(value) {
 
           version: incomingVersion,
 
+          staffAvailability: ["available", "unavailable", "offline", "ai_only"]
+            .includes(data.staffAvailability) ? data.staffAvailability : null,
+
           state: state(data.state)
         };
       }
@@ -901,6 +917,12 @@ function normalizeDesignConcept(value) {
 
           state: page.state
         };
+
+        if (page.staffAvailability) {
+          conversation.staffAvailability = page.staffAvailability;
+        } else {
+          delete conversation.staffAvailability;
+        }
 
         // A previous send may have succeeded
         // even if its HTTP response was lost.
