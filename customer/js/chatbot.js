@@ -452,7 +452,8 @@ async function initializeJCNChatbot() {
 
   // JCN LOCAL ALL COMMERCE SUPPORT
   const useManualSupport =
-    JCN_IS_LOCAL && ["5000", "5500"].includes(location.port) &&
+    ((JCN_IS_LOCAL && ["5000", "5500"].includes(location.port)) ||
+      (!JCN_IS_LOCAL && location.protocol === "https:" && ["", "443"].includes(location.port))) &&
     ["dashboard.html","customer-shop.html","customer-notifications.html","customer-cart.html","customer-checkout.html","customer-orders.html","customer-profile.html"].includes(location.pathname.split("/").pop());
 
   if (
@@ -614,6 +615,16 @@ if (useManualSupport) {
       throw new Error("Invalid support endpoint.");
     }
 
+    // Process only the authenticated customer's own conversation.
+    // Keep older history pages read-only and leave local polling unchanged by default.
+    const useRequestSync = !JCN_IS_LOCAL ||
+      new URLSearchParams(location.search).get("jcnRequestSync") === "1";
+    if (useRequestSync && options?.method === "GET" &&
+        /^\/api\/customer\/support\/conversations\/[0-9a-f-]{36}\/messages$/i.test(url.pathname) &&
+        !url.searchParams.has("beforeMessageId")) {
+      url.pathname = url.pathname.replace(/\/messages$/, "/sync");
+      return fetch(url.href, { ...options, method: "POST", credentials: "omit", redirect: "error" });
+    }
     return fetch(url.href, {
       ...options,
       credentials: "omit",
@@ -831,7 +842,7 @@ if (useManualSupport) {
 
     pollMs: 3000,
 
-    requestTimeoutMs: 10000,
+    requestTimeoutMs: 30000,
 
     onChange: render
 

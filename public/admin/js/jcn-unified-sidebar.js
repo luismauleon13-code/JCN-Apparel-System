@@ -1,7 +1,7 @@
 (function(){
   'use strict';
   const d=document, loc=location;
-  const local=['localhost','127.0.0.1'].includes(loc.hostname)&&['5000','5500'].includes(loc.port);
+  const local=((loc.protocol==='https:' && !['localhost','127.0.0.1'].includes(loc.hostname) && ['', '443'].includes(loc.port)) || (['http:','https:'].includes(loc.protocol) && ['localhost','127.0.0.1'].includes(loc.hostname) && ['5000','5500'].includes(loc.port)));
   const supportURL='/shared/jcn-smart-support-staff.html?jcnSmartSupport=1&portal=admin';
   const settingsURL='/shared/jcn-smart-support-settings.html?jcnSmartSupport=1';
   const groups=[['Administration',[['admin-dashboard.html','chart-line','Overview'],['manage-user.html','users','Manage Customers'],['manage-staff.html','user-tie','Manage Staff']]],['Cashier operations',[['admin-operations-cashier.html','wallet','Orders & Payments'],['admin-operations-cashier.html?view=records','receipt','Payment Records']]],['Inventory operations',[['admin-operations-products.html','shirt','Manage Products'],['admin-operations-preparation.html','box-open','Order Preparation'],['admin-operations-stock.html','clock-rotate-left','Stock History']]],['Design operations',[['admin-operations-design.html','palette','Design Requests']]],['General management',[['announcement.html','bullhorn','Announcements'],['reports.html','file-lines','Reports'],['admin-dashboard.html?view=reviews','star','Product Reviews'],['settings.html','gear','Settings']]]];

@@ -103,6 +103,15 @@ function mountSmartSupport(options = {}) {
 
     lifecycleService,
 
+    // Enabled only with the same server runtime feature switch.
+    dispatchConversation: process.env.JCN_SMART_SUPPORT_RUNTIME_ENABLED === "true"
+      ? require("./jcn-support-chatbot-provider").createSupportChatbotDispatch(
+          supabase,
+          require("./jcn-support-inquiries").createSupportInquiryHandler({supabase}),
+          {providerTimeoutMs: 8000}
+        ).run
+      : null,
+
     enabled: true
   });
 

@@ -113,6 +113,7 @@ function createSmartSupportRouter(options = {}) {
     verifyStaffToken,
     customerService,
     lifecycleService,
+    dispatchConversation = null,
     enabled = false
   } = options;
 
@@ -273,6 +274,30 @@ function createSmartSupportRouter(options = {}) {
       );
     })
   );
+
+  // Explicit POST for request-scoped processing; no mutation on GET history.
+  if (typeof dispatchConversation === "function") {
+    router.post(
+      CUSTOMER + "/conversations/:id/sync",
+      ...customerAuth,
+      wrap(async (req, res) => {
+        const opts = historyOptions(req);
+        if (opts.beforeMessageId != null) throw new SupportInputError();
+        // The existing customer history RPC enforces ownership before dispatch.
+        const before = await customerService.history(req.customer, req.params.id, opts);
+        if (before.state === "resolved") return success(res, before);
+        try {
+          await dispatchConversation(before.conversationId, before.version);
+        } catch {
+          // A failed or expired claim is recoverable on a subsequent sync.
+          // No provider internals or tokens are returned to the browser.
+          console.warn("Smart Support scoped dispatch unavailable");
+        }
+        const after = await customerService.history(req.customer, req.params.id, opts);
+        return success(res, after);
+      })
+    );
+  }
 
   router.get(
     CUSTOMER + "/conversations/:id/messages",

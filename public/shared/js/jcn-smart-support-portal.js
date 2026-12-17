@@ -54,10 +54,11 @@
 
       ["http:", "https:"].includes(location.protocol) &&
 
-      ["localhost", "127.0.0.1"]
-        .includes(location.hostname) &&
-
-      ["5000", "5500"].includes(location.port) &&
+      ((["localhost", "127.0.0.1"].includes(location.hostname) &&
+        ["5000", "5500"].includes(location.port)) ||
+       (location.protocol === "https:" &&
+        !["localhost", "127.0.0.1"].includes(location.hostname) &&
+        ["", "443"].includes(location.port))) &&
 
       new URLSearchParams(location.search)
         .get("jcnSmartSupport") === "1"
@@ -238,8 +239,11 @@
     if (staticLink) {
       const local = Boolean(location &&
         ["http:", "https:"].includes(location.protocol) &&
-        ["localhost", "127.0.0.1"].includes(location.hostname) &&
-        ["5000", "5500"].includes(location.port));
+        ((["localhost", "127.0.0.1"].includes(location.hostname) &&
+          ["5000", "5500"].includes(location.port)) ||
+         (location.protocol === "https:" &&
+          !["localhost", "127.0.0.1"].includes(location.hostname) &&
+          ["", "443"].includes(location.port))));
       staticLink.style.display = local ? "" : "none";
       return local;
     }

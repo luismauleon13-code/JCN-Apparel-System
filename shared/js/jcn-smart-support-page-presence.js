@@ -332,7 +332,7 @@
     if (!portalApi.localPreview(root.location)) {
 
       host.textContent =
-        "Smart Support local integration is disabled.";
+        "Smart Support is unavailable at this address.";
 
       return;
     }
