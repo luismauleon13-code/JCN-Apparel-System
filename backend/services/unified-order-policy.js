@@ -151,6 +151,7 @@ function requiresStudioPaymentProof(order) {
 function verifiedStudioFullPayment(order) {
 
     try {
+        if (order.paypal_pricing_policy != null || order.paypal_discount_minor != null || order.paypal_payable_minor != null) return false;
 
         const reference =
             /^[A-Za-z0-9_-]{1,64}$/;
@@ -227,15 +228,39 @@ function hasRegularPayPalPricing(order) {
   return order?.paypal_pricing_policy != null;
 }
 
+// Compatibility summary for both immutable promotional policies.
+// Never use this to authorize a regular-product payment endpoint.
+function studioPromoScope(order) {
+  if (!order || order.paypal_pricing_policy !== 'studio-v2-paypal-one-peso-v1' ||
+      order.payment_method !== 'PayPal' || requiresBulkPaymentIsolation(order) ||
+      order.paypal_refund_id || order.refunded_at || !order.stock_reserved_at || !order.checkout_request_id) return false;
+  const items = storedItems(order);
+  if (!items?.length) return false;
+  const version = Number(items[0].approved_design_version);
+  if (!Number.isSafeInteger(version) || version < 1) return false;
+  let quantity = 0;
+  for (const item of items) {
+    const qty = Number(item.quantity);
+    if (item.source !== 'studio-v2' || item.is_customized !== true ||
+        item.approved_design_id !== order.checkout_request_id || item.custom_design_request_id !== order.checkout_request_id ||
+        Number(item.approved_design_version) !== version || !Number.isSafeInteger(qty) || qty < 1) return false;
+    quantity += qty;
+    if (quantity > 9) return false;
+  }
+  return quantity > 0;
+}
 function regularPayPalSummary(order) {
   if (!hasRegularPayPalPricing(order)) return null;
   const invalid = { policy: order.paypal_pricing_policy, valid: false,
     verified: false, original_amount: null, discount_amount: null,
     payable_amount: null, paid_amount: null, outstanding_balance: null };
   try {
-    if (order.paypal_pricing_policy !== 'regular-paypal-one-peso-v1' ||
-        order.payment_method !== 'PayPal') return invalid;
-    assertRegularPayPalOrder(order);
+    if (order.payment_method !== 'PayPal') return invalid;
+    if (order.paypal_pricing_policy === 'studio-v2-paypal-one-peso-v1') {
+      if (!studioPromoScope(order)) return invalid;
+    } else if (order.paypal_pricing_policy === 'regular-paypal-one-peso-v1') {
+      assertRegularPayPalOrder(order);
+    } else return invalid;
     const original = cents(verifiedPayableTotal(order), 'Original total', false);
     const subtotal = cents(order.subtotal, 'Subtotal', false);
     const items = storedItems(order);
@@ -257,7 +282,7 @@ function regularPayPalSummary(order) {
     const payment = String(order.payment_status || '').trim().toLowerCase();
     const closed = ['cancelled','canceled'].includes(status) || ['cancelled','canceled','refunded'].includes(payment);
     const reference = /^[A-Za-z0-9_-]{1,64}$/;
-    const verified = !closed && payment === 'paid' &&
+    const verified = (order.paypal_pricing_policy !== 'studio-v2-paypal-one-peso-v1' || Number.isFinite(Date.parse(order.paypal_started_at))) && !closed && payment === 'paid' &&
       order.paypal_environment === 'live' &&
       reference.test(order.paypal_order_id || '') && reference.test(order.paypal_capture_id || '') &&
       Number(order.paypal_amount_minor) === 100 &&

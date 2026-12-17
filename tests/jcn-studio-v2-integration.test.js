@@ -28,6 +28,7 @@ function recordServer(overrides = {}, activeStatus = "active") {
   const noop = () => {};
 
   const app = {
+    locals: {},
     listen: () => ({
       on: noop
     })
@@ -75,6 +76,8 @@ function recordServer(overrides = {}, activeStatus = "active") {
   // =======================================================
 
   const imports = {
+    "./backend/services/jcn-support-admin-presence": require("../backend/services/jcn-support-admin-presence"),
+    "./backend/services/jcn-support-main-local-startup": require("../backend/services/jcn-support-main-local-startup"),
     "./backend/services/jcn-report-money": require("../backend/services/jcn-report-money"),
     "./backend/services/jcn-legacy-paypal-pause": require("../backend/services/jcn-legacy-paypal-pause"),
     "./backend/services/jcn-studio-v2-environment": require("../backend/services/jcn-studio-v2-environment"),

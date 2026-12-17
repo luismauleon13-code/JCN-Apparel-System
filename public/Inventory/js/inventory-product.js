@@ -758,6 +758,99 @@ function setupEditApparelReference(product) {
 }
 
 
+/* B7.10E - Add Product size/color stock matrix (draft allocation only). */
+const jcnNewStockCss = `
+#addProductModal .modal-dialog.custom-product-modal {width:min(1120px,96vw)!important;max-width:96vw!important;margin-left:auto!important;margin-right:auto!important;}
+#addProductModal .sizeQtyInput {display:none!important;}
+#addProductModal #jcnNewStockPanel {min-width:0;max-width:100%;}
+#jcnNewStockPanel .jcn-new-stock-scroll {width:100%;max-height:380px;overflow:auto;border:1px solid #645431;border-radius:9px;scrollbar-color:#bd9841 #252525;}
+#jcnNewStockPanel table {width:max-content!important;min-width:100%;max-width:none!important;border-collapse:separate;border-spacing:0;table-layout:auto!important;margin:0!important;}
+#jcnNewStockPanel th,#jcnNewStockPanel td {display:table-cell!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;min-width:100px;padding:9px!important;text-align:center;vertical-align:middle;background:#202020;color:#f0ede3;border-right:1px solid #39352d;border-bottom:1px solid #39352d;}
+#jcnNewStockPanel thead th {position:sticky;top:0;z-index:3;background:#302a1d;color:#f5cd64;}
+#jcnNewStockPanel tr > :first-child {position:sticky;left:0;min-width:64px;width:64px;z-index:2;background:#29251d;color:#f5cd64;}
+#jcnNewStockPanel thead tr > :first-child {z-index:4;}
+#jcnNewStockPanel .jcn-new-qty {display:block;width:82px;min-width:82px;max-width:82px;height:40px;padding:5px 8px;margin:0 auto;box-sizing:border-box;background:#101010;color:#f5f2e9;border:1px solid #665638;border-radius:7px;font-size:16px;text-align:center;color-scheme:dark;}
+#jcnNewStockPanel .jcn-new-qty:focus {outline:2px solid #e6ba49;outline-offset:1px;}
+#jcnNewStockPanel .jcn-new-qty[aria-invalid=true] {border-color:#e97575;}
+#jcnNewStockPanel .jcn-new-stock-footer {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:10px;}
+#jcnNewStockPanel .jcn-new-stock-total {font-size:19px;font-weight:700;color:#e4b94f;}
+#jcnNewStockPanel .jcn-new-stock-note {font-size:12px;color:#d8bd7d;margin:8px 0;line-height:1.5;}
+#jcnNewStockPanel .jcn-new-stock-message {font-size:13px;color:#ecad8b;line-height:1.5;}
+@media(max-width:600px){#addProductModal .modal-dialog.custom-product-modal {width:96vw!important;}#jcnNewStockPanel th,#jcnNewStockPanel td{padding:7px!important;min-width:90px;}#jcnNewStockPanel tr > :first-child{min-width:48px;width:48px;}#jcnNewStockPanel .jcn-new-qty{width:72px;min-width:72px;max-width:72px;} }
+`;
+function jcnNewStockKey(size,color) { return JSON.stringify([size,color]); }
+function jcnNewStockSelection(){
+  const form=document.getElementById('addProductForm');
+  return {sizes:[...form.querySelectorAll('#sizesContainer .sizeCheck:checked')].map(e=>e.value),colors:[...form.querySelectorAll('#colorsContainer .colorCheck:checked')].map(e=>e.value)};
+}
+function jcnReadNewStock(){
+  const {sizes,colors}=jcnNewStockSelection();
+  const panel=document.getElementById('jcnNewStockPanel');
+  const inputs=new Map([...panel.querySelectorAll('.jcn-new-qty')].map(e=>[jcnNewStockKey(e.dataset.size,e.dataset.color),e]));
+  const rows=[], totals=Object.fromEntries(sizes.map(s=>[s,0]));
+  let valid=Boolean(sizes.length&&colors.length&&sizes.length*colors.length<=500);
+  let complete=valid;
+  for(const size of sizes) for(const color of colors){
+    const input=inputs.get(jcnNewStockKey(size,color));
+    const raw=input?.value??'';
+    const quantity=Number(raw);
+    const ok=/^\d{1,10}$/.test(raw)&&Number.isSafeInteger(quantity)&&quantity>=0&&quantity<=2147483647;
+    if(input)input.setAttribute('aria-invalid',String(!ok&&raw!==''));
+    if(!ok){valid=false;complete=false;continue;}
+    rows.push({size,color,quantity});totals[size]+=quantity;
+  }
+  const total=Object.values(totals).reduce((a,b)=>a+b,0);
+  if(total>2147483647||sizes.some(s=>totals[s]<=0||totals[s]>2147483647))valid=false;
+  const message=!sizes.length||!colors.length?'Select at least one size and color.':sizes.length*colors.length>500?'Too many variants.':!complete?'Enter a whole-number quantity for every combination; use 0 if unavailable.':!valid?'Each selected size must have positive total stock; maximum total is 2,147,483,647.':'Stock allocation ready to save as draft.';
+  return {sizes,colors,rows,totals,total,valid,message};
+}
+function jcnUpdateNewStock(){
+  const result=jcnReadNewStock();
+  const panel=document.getElementById('jcnNewStockPanel');
+  for(const e of document.querySelectorAll('#sizesContainer .sizeQtyInput')){e.value=String(result.totals[e.dataset.size]||0);e.disabled=true;}
+  for(const e of panel.querySelectorAll('[data-jcn-row-total]'))e.textContent=String(result.totals[e.dataset.jcnRowTotal]||0);
+  panel.querySelector('.jcn-new-stock-total').textContent=result.total.toLocaleString()+' pcs';
+  panel.querySelector('.jcn-new-stock-message').textContent=result.message;
+  return result;
+}
+function jcnRenderNewStock(reset=false){
+  const form=document.getElementById('addProductForm');
+  const colorsContainer=form?.querySelector('#colorsContainer');
+  if(!colorsContainer)return;
+  if(!document.getElementById('jcnNewStockStyle')){const style=document.createElement('style');style.id='jcnNewStockStyle';style.textContent=jcnNewStockCss;document.head.append(style);}
+  const sizeSection=form.querySelector('#sizesContainer')?.closest('.product-option-section');
+  const hint=sizeSection?.querySelector('.option-header small');
+  if(hint)hint.textContent='Select sizes. Stock totals are calculated from the size-and-color matrix below.';
+  const colorHint=colorsContainer.closest('.product-option-section')?.querySelector('.option-header small');
+  if(colorHint)colorHint.textContent='Select available colors, then enter their exact stock for each selected size.';
+  let panel=form.querySelector('#jcnNewStockPanel');
+  const previous=new Map(reset||!panel?[]:[...panel.querySelectorAll('.jcn-new-qty')].map(e=>[jcnNewStockKey(e.dataset.size,e.dataset.color),e.value]));
+  if(!panel){panel=document.createElement('div');panel.id='jcnNewStockPanel';panel.className='col-12';colorsContainer.closest('.col-12').after(panel);}
+  const {sizes,colors}=jcnNewStockSelection();
+  const head=colors.map(c=>'<th scope="col">'+escapeHTML(c)+'</th>').join('');
+  const body=sizes.map(s=>'<tr><th scope="row">'+escapeHTML(s)+'</th>'+colors.map(c=>'<td><input class="jcn-new-qty" type="number" inputmode="numeric" min="0" max="2147483647" step="1" data-size="'+escapeHTML(s)+'" data-color="'+escapeHTML(c)+'" aria-label="'+escapeHTML(s+' '+c+' stock')+'" value="'+escapeHTML(previous.get(jcnNewStockKey(s,c))??'')+'" placeholder="0"></td>').join('')+'<td data-jcn-row-total="'+escapeHTML(s)+'">0</td></tr>').join('');
+  panel.innerHTML='<section class="product-option-section"><div class="option-header"><div><h6><i class="fa-solid fa-boxes-stacked text-gold me-2"></i>Stock by Size &amp; Color</h6><small>Enter actual stock for every combination. Size totals are calculated automatically.</small></div></div><p class="jcn-new-stock-note">The product is saved with size totals and a separate exact-stock draft. Exact inventory activation is not yet enabled.</p>'+(sizes.length&&colors.length?'<div class="jcn-new-stock-scroll" tabindex="0" role="region" aria-label="Stock matrix"><table><thead><tr><th scope="col">Size</th>'+head+'<th scope="col">Total</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<div class="jcn-new-stock-note">Select sizes and colors above to show the stock matrix.</div>')+'<div class="jcn-new-stock-footer"><span class="jcn-new-stock-message" aria-live="polite"></span><span class="jcn-new-stock-total">0 pcs</span></div></section>';
+  panel.oninput=e=>{if(e.target.matches('.jcn-new-qty'))jcnUpdateNewStock();};
+  jcnUpdateNewStock();
+}
+async function jcnSaveNewStockDraft(product,allocation){
+  const id=product?.id;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id||'')))throw Error('The product response did not include a valid ID.');
+  const draft=await requestVariantAllocation(id);
+  const snapshot=draft.snapshot;
+  if(draft.mode!=='legacy'||!snapshot||!Array.isArray(snapshot.sizes)||!Array.isArray(snapshot.colors)||!Number.isSafeInteger(draft.revision)||draft.revision<0||!Array.isArray(draft.rows))throw Error('Unexpected allocation response.');
+  if(Number(snapshot.quantity)!==allocation.total||snapshot.sizes.length!==allocation.sizes.length||new Set(snapshot.sizes.map(s=>s.size)).size!==allocation.sizes.length||snapshot.sizes.some(s=>!allocation.sizes.includes(s.size)||Number(s.qty)!==allocation.totals[s.size])||snapshot.colors.length!==allocation.colors.length||new Set(snapshot.colors).size!==allocation.colors.length||snapshot.colors.some(c=>!allocation.colors.includes(c)))throw Error('Saved product stock changed; reconcile in Variant Stock.');
+  const canonical=rows=>JSON.stringify(rows.map(r=>[r.size,r.color,r.quantity]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
+  if(draft.rows.length){if(!draft.stale&&canonical(draft.rows)===canonical(allocation.rows))return;throw Error('An existing allocation was found; review it in Variant Stock.');}
+  const saved=await requestVariantAllocation(id,{snapshot,revision:draft.revision,rows:allocation.rows});
+  if(saved.mode!=='legacy'||saved.stale||!Array.isArray(saved.rows)||canonical(saved.rows)!==canonical(allocation.rows))throw Error('Draft save could not be verified.');
+}
+function jcnDownloadNewStockDraft(product,allocation){
+  const data={product_id:product?.id||null,product_title:product?.title||null,rows:allocation.rows};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='JCN-variant-allocation-recovery.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 function renderAvailabilityOptions() {
   const sizesContainer =
     document.getElementById("sizesContainer");
@@ -837,20 +930,9 @@ function renderAvailabilityOptions() {
 
         if (!qtyInput) return;
 
-        qtyInput.disabled = !check.checked;
-
-        if (check.checked) {
-          if (!activeApparelTemplate && Number(qtyInput.value) <= 0) {
-            qtyInput.value = 1;
-          }
-
-          box?.classList.add("selected");
-          qtyInput.focus();
-
-        } else {
-          qtyInput.value = 0;
-          box?.classList.remove("selected");
-        }
+        qtyInput.disabled = true;
+        box?.classList.toggle("selected",check.checked);
+        jcnRenderNewStock();
       });
     });
 
@@ -863,8 +945,10 @@ function renderAvailabilityOptions() {
         check
           .closest(".color-option-label")
           ?.classList.toggle("selected", check.checked);
+        jcnRenderNewStock();
       });
     });
+  jcnRenderNewStock(true);
 }
 
 function getSelectedSizes() {
@@ -1656,7 +1740,7 @@ async function openVariantStockMatrix(id) {
                 : size.quantity === 0 ? 0 : "";
 
             return "<td style='padding:6px;'>" +
-                "<input type='number' min='0' step='1' " +
+                "<input type='number' min='0' step='1' inputmode='numeric' " +
                 "class='form-control custom-input jcn-variant-qty' " +
                 "data-row='" + rowIndex + "' " +
                 "data-column='" + columnIndex + "' " +
@@ -1685,24 +1769,26 @@ async function openVariantStockMatrix(id) {
 
         title: "Variant Stock",
 
-        width: "min(1100px, 95vw)",
+        width: 1200,
+        customClass: { ...(ALERT_THEME.customClass || {}), popup: "jcn-variant-stock-popup" },
 
         html:
-            "<div style='text-align:left;'>" +
-            "<h5 style='color:#d4af37;'>" +
+            "<div class='jcn-variant-layout'>" +
+            "<h5 class='jcn-variant-product'>" +
             escapeHTML(product.title) + "</h5>" +
 
             "<p>Allocate the existing size stock " +
             "to its actual colors. Enter zero for unavailable colors.</p>" +
 
-            "<p style='color:#d4af37;'>" +
+            "<p class='jcn-variant-draft-note'>" +
             (persisted.stale
                 ? "Previous allocation is outdated. Reconcile again. "
                 : "") +
             "Saved allocations are drafts. Active stock remains unchanged.</p>" +
 
-            "<div style='overflow:auto;max-height:55vh;'>" +
-            "<table style='width:100%;border-collapse:collapse;'>" +
+            "<p class='jcn-variant-scroll-hint'>Scroll left or right to see all colors and allocated totals.</p>" +
+            "<div class='jcn-variant-table-scroll' tabindex='0' role='region' aria-label='Stock allocation by size and color'>" +
+            "<table class='jcn-variant-table'>" +
 
             "<thead><tr>" +
             "<th style='padding:10px;'>Size</th>" +
@@ -1714,7 +1800,7 @@ async function openVariantStockMatrix(id) {
             "<tbody>" + rows + "</tbody>" +
             "</table></div>" +
 
-            "<p id='jcnVariantMessage' " +
+            "<p id='jcnVariantMessage' aria-live='polite' " +
             "style='margin-top:16px;font-weight:600;'></p>" +
             "</div>",
 
@@ -1727,6 +1813,9 @@ async function openVariantStockMatrix(id) {
         didOpen: () => {
 
             const popup = Swal.getPopup();
+            const variantStyle = document.createElement("style");
+            variantStyle.textContent = "\n.swal2-popup.jcn-variant-stock-popup {\n  box-sizing:border-box !important; width:min(1200px, 96vw) !important;\n  max-width:96vw !important; min-width:0 !important; padding:20px 20px 16px !important;\n  background:#191919 !important; color:#f5f2e9 !important;\n  border:1px solid #806a35 !important; border-radius:16px !important;\n  max-height:94vh !important; max-height:94dvh !important; overflow-y:auto !important;\n}\n.jcn-variant-stock-popup .swal2-title {\n  padding:0 0 8px !important; font-size:23px !important; line-height:1.25 !important;\n  color:#f4cb59 !important; overflow-wrap:normal !important; word-break:normal !important;\n}\n.jcn-variant-stock-popup .swal2-html-container {\n  min-width:0 !important; max-width:100% !important; width:auto !important;\n  margin:0 !important; padding:0 !important; text-align:left !important;\n  font-size:14px !important; line-height:1.5 !important;\n  color:#e5e0d5 !important; overflow-x:hidden !important; overflow-y:auto !important;\n  word-break:normal !important; overflow-wrap:break-word !important;\n}\n.jcn-variant-stock-popup .jcn-variant-layout { min-width:0; max-width:100%; text-align:left; }\n.jcn-variant-stock-popup .jcn-variant-product { margin:0 0 6px; font-size:18px; color:#e9c657; line-height:1.4; }\n.jcn-variant-stock-popup .jcn-variant-layout p { margin:0 0 9px; line-height:1.45; }\n.jcn-variant-stock-popup .jcn-variant-draft-note { color:#e6c76c; background:#282319; border:1px solid #63552c; padding:9px 12px; border-radius:8px; font-size:13px; }\n.jcn-variant-stock-popup .jcn-variant-scroll-hint { color:#bdb8ae; font-size:12px; margin:8px 0 6px !important; }\n.jcn-variant-stock-popup .jcn-variant-table-scroll {\n  display:block; width:100%; min-width:0; max-width:100%; max-height:48vh;\n  overflow:auto !important; border:1px solid #4b4433; border-radius:9px;\n  scrollbar-width:auto; scrollbar-color:#ad8c37 #242424;\n  overscroll-behavior:contain; -webkit-overflow-scrolling:touch;\n}\n.jcn-variant-stock-popup .jcn-variant-table-scroll:focus-visible { outline:2px solid #f4cb59; outline-offset:2px; }\n.jcn-variant-stock-popup .jcn-variant-table {\n  width:max-content !important; min-width:100% !important; max-width:none !important;\n  border-collapse:separate !important; border-spacing:0 !important; table-layout:auto !important;\n  font-size:13px !important; margin:0 !important; color:#f5f2e9 !important;\n}\n.jcn-variant-stock-popup .jcn-variant-table th,\n.jcn-variant-stock-popup .jcn-variant-table td {\n  box-sizing:border-box; display:table-cell !important; padding:9px 10px !important;\n  min-width:104px; text-align:center !important; vertical-align:middle !important;\n  white-space:nowrap !important; word-break:normal !important; overflow-wrap:normal !important;\n  border-bottom:1px solid #37332b; border-right:1px solid #37332b; background:#202020;\n  font-variant-numeric:tabular-nums;\n}\n.jcn-variant-stock-popup .jcn-variant-table thead th { position:sticky; top:0; z-index:3; background:#302a1d !important; color:#f6d575 !important; font-weight:650; }\n.jcn-variant-stock-popup .jcn-variant-table tr > :first-child { position:sticky; left:0; z-index:2; width:64px; min-width:64px; max-width:64px; background:#25231f; color:#f1d177; }\n.jcn-variant-stock-popup .jcn-variant-table tr > :nth-child(2) { position:sticky; left:64px; z-index:2; width:110px; min-width:110px; max-width:110px; background:#25231f; font-weight:600; box-shadow:3px 0 5px #0004; }\n.jcn-variant-stock-popup .jcn-variant-table thead tr > :nth-child(-n+2) { z-index:5; background:#302a1d !important; }\n.jcn-variant-stock-popup .jcn-variant-table tbody tr > :last-child { min-width:110px; font-weight:700; }\n.jcn-variant-stock-popup .jcn-variant-table .jcn-variant-qty {\n  box-sizing:border-box !important; display:block !important; width:84px !important; min-width:84px !important; max-width:84px !important;\n  height:39px !important; margin:0 auto !important; padding:6px 8px !important;\n  background:#101010 !important; color:#f7f4ed !important; border:1px solid #625433 !important;\n  border-radius:7px !important; box-shadow:none !important; text-align:center !important;\n  font-family:inherit; line-height:1.3; font-size:15px !important; font-weight:600 !important; color-scheme:dark;\n}\n.jcn-variant-stock-popup .jcn-variant-table .jcn-variant-qty:focus { outline:2px solid #e6ba49 !important; outline-offset:1px; border-color:#e6ba49 !important; }\n.jcn-variant-stock-popup #jcnVariantMessage { min-height:20px; margin:12px 0 0 !important; font-size:13px; }\n.jcn-variant-stock-popup .swal2-actions { margin:16px auto 0 !important; gap:10px; width:100%; justify-content:flex-end; flex-wrap:wrap; }\n.jcn-variant-stock-popup .swal2-actions button { min-height:42px; padding:10px 19px !important; font-size:14px !important; margin:0 !important; border-radius:8px !important; font-weight:650 !important; }\n.jcn-variant-stock-popup .swal2-confirm { color:#141414 !important; background:#f3c64b !important; }\n.jcn-variant-stock-popup .swal2-confirm:disabled { opacity:.48 !important; cursor:not-allowed; }\n.jcn-variant-stock-popup .swal2-cancel { background:#202020 !important; color:#f0d078 !important; border:1px solid #a68941 !important; }\n@media(max-width:600px) {\n  .swal2-popup.jcn-variant-stock-popup { width:96vw !important; padding:14px 10px !important; }\n  .jcn-variant-stock-popup .swal2-title { font-size:20px !important; }\n  .jcn-variant-stock-popup .jcn-variant-product { font-size:16px; }\n  .jcn-variant-stock-popup .jcn-variant-table th,.jcn-variant-stock-popup .jcn-variant-table td { min-width:86px; padding:7px 6px !important; }\n  .jcn-variant-stock-popup .jcn-variant-table tr > :first-child { width:48px; min-width:48px; max-width:48px; }\n  .jcn-variant-stock-popup .jcn-variant-table tr > :nth-child(2) { left:48px; width:87px; min-width:87px; max-width:87px; }\n  .jcn-variant-stock-popup .jcn-variant-table .jcn-variant-qty { width:72px !important; min-width:72px !important; max-width:72px !important; font-size:16px !important; }\n  .jcn-variant-stock-popup .jcn-variant-table-scroll { max-height:44vh; }\n  .jcn-variant-stock-popup .swal2-actions { justify-content:stretch; }\n  .jcn-variant-stock-popup .swal2-actions button { flex:1; }\n}\n";
+            popup.appendChild(variantStyle);
 
             function readValues() {
                 return model.sizes.map((size, r) =>
@@ -1739,7 +1828,53 @@ async function openVariantStockMatrix(id) {
                 );
             }
 
+            // JCN B7.10F: limit each color to the remaining size stock.
+            const allocationInputs = model.sizes.map((size, r) =>
+                model.colors.map((color, c) => popup.querySelector(
+                    '[data-row="' + r + '"][data-column="' + c + '"]'
+                ))
+            );
+            const units = input => {
+                const n = Number(input.value);
+                return Number.isSafeInteger(n) && n >= 0 ? n : 0;
+            };
+            function applyAllocationLimits() {
+                allocationInputs.forEach((row, r) => {
+                    const stock = model.sizes[r].quantity;
+                    const total = row.reduce((sum, input) => sum + units(input), 0);
+                    row.forEach(input => {
+                        const limit = Math.max(0, stock - (total - units(input)));
+                        input.max = String(limit);
+                        if (total === stock && input.value === "") input.value = "0";
+                        const locked = total >= stock && units(input) === 0;
+                        input.readOnly = locked;
+                        input.classList.toggle("jcn-allocation-full", locked);
+                        input.title = locked ? "Size fully allocated. Reduce another color to free stock." : "Maximum: " + limit;
+                        if (locked) input.setAttribute("aria-readonly", "true");
+                        else input.removeAttribute("aria-readonly");
+                    });
+                });
+            }
+            function onAllocationInput(event) {
+                const input = event.currentTarget;
+                const r = Number(input.dataset.row);
+                const row = allocationInputs[r];
+                const stock = model.sizes[r].quantity;
+                const available = Math.max(0, stock - row.reduce((sum, other) =>
+                    sum + (other === input ? 0 : units(other)), 0));
+                if (input.value !== "") {
+                    const n = Number(input.value);
+                    if (!Number.isFinite(n)) input.value = "";
+                    else input.value = String(Math.min(available, Math.max(0, Math.floor(n))));
+                } else if (available === 0) input.value = "0";
+                refresh();
+            }
+            const limitStyle = document.createElement("style");
+            limitStyle.textContent = ".jcn-variant-stock-popup .jcn-variant-qty.jcn-allocation-full{opacity:.48;cursor:not-allowed;background:#252525!important;border-color:#444!important;}";
+            popup.appendChild(limitStyle);
+
             function refresh() {
+                applyAllocationLimits();
 
                 const values = readValues();
 
@@ -1777,7 +1912,7 @@ async function openVariantStockMatrix(id) {
                     api.validate(model, values);
 
                     message.textContent =
-                        "All size quantities reconcile correctly.";
+                        "All size quantities reconcile correctly. Reduce an allocated color to free stock.";
 
                     message.style.color = "#65d6a0";
 
@@ -1794,7 +1929,7 @@ async function openVariantStockMatrix(id) {
 
             popup.querySelectorAll(".jcn-variant-qty")
                 .forEach(input =>
-                    input.addEventListener("input", refresh)
+                    input.addEventListener("input", onAllocationInput)
                 );
 
             refresh();
@@ -2083,8 +2218,12 @@ async function saveProduct(event) {
     return;
   }
 
-  // SIZE VALIDATION
-
+  // SIZE AND COLOR STOCK VALIDATION
+  const stockAllocation = jcnUpdateNewStock();
+  if (!stockAllocation.valid) {
+    await showWarning("Stock Allocation",stockAllocation.message);
+    return;
+  }
   const selectedSizes = getSelectedSizes();
 
   if (!selectedSizes.length) {
@@ -2209,13 +2348,24 @@ async function saveProduct(event) {
       );
     }
 
-    await Swal.fire({
-      ...ALERT_THEME,
-      icon: "success",
-      title: "Product Added",
-      text: data.message || "Product added successfully.",
-      confirmButtonText: "Continue"
-    });
+    let allocationSaved = false;
+    try {
+      await jcnSaveNewStockDraft(data.product,stockAllocation);
+      allocationSaved = true;
+    } catch (draftError) {
+      const retry = await Swal.fire({
+        ...ALERT_THEME,icon:"warning",title:"Product created; draft not verified",
+        text:"The product already exists. Do not add it again. "+draftError.message,
+        showCancelButton:true,confirmButtonText:"Retry draft only",cancelButtonText:"Skip retry"
+      });
+      if(retry.isConfirmed){try {await jcnSaveNewStockDraft(data.product,stockAllocation);allocationSaved=true;} catch (retryError) {console.error("DRAFT RETRY ERROR",retryError);}}
+    }
+    if(allocationSaved){
+      await Swal.fire({...ALERT_THEME,icon:"success",title:"Product Added",text:"Product and exact stock allocation draft saved. Active stock remains size-only until variant activation.",confirmButtonText:"Continue"});
+    }else{
+      const recovery=await Swal.fire({...ALERT_THEME,icon:"warning",title:"Product saved; allocation needs recovery",text:"Do not create this product again. Open Variant Stock on the existing product and reconcile the allocation. Download your entered quantities for reference.",showCancelButton:true,confirmButtonText:"Download allocation",cancelButtonText:"Continue"});
+      if(recovery.isConfirmed)jcnDownloadNewStockDraft(data.product,stockAllocation);
+    }
 
     resetProductForm();
 

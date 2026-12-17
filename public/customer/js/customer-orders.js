@@ -28,6 +28,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   setupOrderEvents();
 
   await loadOrders();
+  await jcnPersistentDemoOrders.load();
   await handlePaymentReturn();
 });
 
@@ -106,7 +107,7 @@ function setupTabs() {
             "PendingVerification";
 
         verificationTab.textContent =
-            "Pending Verification (0)";
+            "Pending (0)";
 
         pendingTab.after(verificationTab);
     }
@@ -191,6 +192,13 @@ function setupOrderEvents() {
             button.disabled=false;
         });
 
+        return;
+      }
+
+      if (action === "cancel-bulk") {
+        if (!button.disabled && !paymentBusy) {
+            void cancelBulkOrder(orderId);
+        }
         return;
       }
 
@@ -286,7 +294,7 @@ async function loadOrders() {
     if (
         ["localhost", "127.0.0.1"]
             .includes(window.location.hostname) &&
-        ["5000", "5500"].includes(window.location.port)
+        window.location.port === "5500"
     ) {
 
         try {
@@ -574,12 +582,37 @@ function isWaitingPayment(order) {
   );
 }
 
+// Regular PayPal payment verification is not inventory preparation.
+function isInventoryPreparationStarted(order) {
+  const prep = String(order.inventory_preparation || "").trim().toLowerCase();
+  return Boolean(order.cashier_verified_at) &&
+    ["preparing", "ready", "ready to ship", "prepared"].includes(prep);
+}
+
+function usesCashierPreparationLifecycle(order) {
+  return !order.is_capstone_test && (isRegularPayPalOrder(order) ||
+    (order.payment_method === "PayPal" && isStudioPayPalOrder(order) &&
+      !isBulkStudioPaymentOrder(order)));
+}
+
 function getDisplayStatus(order) {
   if (isCancelledOrder(order)) return "Cancelled";
 
   if (isWaitingPayment(order)) return "Waiting Payment";
 
-  return normalizeStatus(order.status);
+  const status = normalizeStatus(order.status);
+
+  // Older verified regular orders may have been prematurely marked Processing.
+  // Do not show preparation as started for an unshipped, unreleased order
+  // without the recorded cashier and inventory milestones.
+  if (status === "Processing" && usesCashierPreparationLifecycle(order) &&
+      isVerifiedPaid(order) && !isInventoryPreparationStarted(order) &&
+      !order.tracking_number && !order.aftership_tracking_id &&
+      !order.cashier_released_at && !order.inventory_prepared_at) {
+    return "Pending";
+  }
+
+  return status;
 }
 
 /* ============================================
@@ -588,7 +621,7 @@ function getDisplayStatus(order) {
 
 function matchesFilter(order, filter = currentFilter) {
 
-  const status = normalizeStatus(order.status);
+  const status = getDisplayStatus(order);
 
   const cancelled = isCancelledOrder(order);
 
@@ -603,7 +636,7 @@ function matchesFilter(order, filter = currentFilter) {
       return !cancelled &&
         !waitingPayment &&
         status === "Pending" &&
-        !order.cashier_verified_at;
+        (!order.is_capstone_test || !order.cashier_verified_at);
 
     case "Processing":
       return !cancelled &&
@@ -644,7 +677,7 @@ function updateOrderTabCounts() {
   const labels = {
     All: "All",
     Pending: "To Pay",
-    PendingVerification: "Pending Verification",
+    PendingVerification: "Pending",
     Processing: "Processing",
     ToShip: "To Ship",
     ToReceive: "To Receive",
@@ -1037,10 +1070,15 @@ ${order.test_items?.length
       )}
 
       ${detailRow(
-        "Total Amount",
+        displayedPromoPricing(order) ? "Original Order Value" : "Total Amount",
         formatCurrency(order.total_amount),
         true
       )}
+
+      ${displayedPromoPricing(order) ? detailRow(
+        isVerifiedPaid(order) ? "Verified PayPal Payment" : "PayPal Amount Payable",
+        formatCurrency(displayedPromoPricing(order).payable / 100)
+      ) : ""}
 
       <div class="detail-row">
 
@@ -1056,15 +1094,7 @@ ${order.test_items?.length
 
     </div>
 
-    ${regularPayPalPricing(order) ? `<div class="jcn-order-summary">
-      <div class="jcn-section-title"><span>REGULAR PAYPAL PAYMENT SUMMARY</span></div>
-      ${detailRow("Original Order Value", formatCurrency(regularPayPalPricing(order).original / 100))}
-      ${detailRow("PayPal Discount", formatCurrency(regularPayPalPricing(order).discount / 100))}
-      ${detailRow("Net Payable", formatCurrency(regularPayPalPricing(order).payable / 100), true)}
-      ${detailRow("Verified Amount Paid", isVerifiedPaid(order) ? formatCurrency(1) : "Not verified")}
-      ${detailRow("Remaining Balance", isVerifiedPaid(order) ? formatCurrency(0) : "Pending verification")}
-    </div>` : ""}
-    ${bulkPaymentOrder ? `<div id="bulkLedgerSummary">${bulkOrderPaymentSummary(order)}</div>` : ""}
+    ${bulkPaymentOrder ? `<div id="bulkLedgerSummary">${bulkOrderPaymentSummary(order)}</div><div id="bulkCancelActions"></div>` : ""}
 
     <!-- J&T TRACKING -->
     <div class="jcn-tracking-section">
@@ -1222,14 +1252,102 @@ ${order.test_items?.length
   }
   if (bulkPaymentOrder && !cancelled) {
     void refreshSelectedBulkLedger(order, ledgerRequest);
+    void refreshBulkCancelActions(order, ledgerRequest);
   }
 }
 
 // Read-only same-origin local ledger lookup; never submits payment or refund.
+// B7.8C authenticated deposit actions. No payment inferred from a callback.
+let jcnBulkDepositBusy = false;
+const jcnBulkDepositBase = '/api/customer/studio-v2/bulk-integration/';
+function jcnBulkSameSession(token, customerId) {
+    return ['http://localhost:5500','https://jcn-apparel-system.vercel.app'].includes(location.origin) && !!token && !!customerId && localStorage.getItem('customerToken')===token && String(getCurrentCustomer().id||'')===customerId;
+}
+async function jcnBulkDepositRequest(operation, orderId, token, customerId, paypalId, stage='deposit') {
+    if (!jcnBulkSameSession(token,customerId) || !['deposit','balance'].includes(stage) || !['start','capture'].includes(operation) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId)) throw Error('Invalid payment session');
+    const body={orderId};
+    if(operation==='capture') {if(!/^[A-Za-z0-9_-]{1,64}$/.test(paypalId||''))throw Error('Invalid PayPal reference');body.paypalId=paypalId;}
+    const response=await fetch(jcnBulkDepositBase+stage+'/'+operation,{method:'POST',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await response.json();const p=data.payment;
+    if(!jcnBulkSameSession(token,customerId)||!response.ok||data.success!==true||data.payment_enabled!==true||!p||p.order_id!==orderId||p.stage!==stage)throw Error('Payment requires reconciliation');
+    return p;
+}
+async function jcnBulkVerifyDeposit(orderId,paypalId,token,customerId,stage='deposit') {
+    const p=await jcnBulkDepositRequest('capture',orderId,token,customerId,paypalId,stage);
+    const valid=stage==='balance'?p.amount_paid_minor===200&&p.outstanding_minor===0&&p.payment_status==='Paid':(p.amount_paid_minor===100&&p.outstanding_minor===100&&p.payment_status==='Partially Paid')||([100,200].includes(p.amount_paid_minor)&&p.outstanding_minor===0&&p.payment_status==='Paid');
+    if(p.paypal_order_id!==paypalId||!/^[A-Za-z0-9_-]{1,64}$/.test(p.paypal_capture_id||'')||!valid)throw Error('Payment verification incomplete');
+    await loadOrders(); if(jcnBulkSameSession(token,customerId))selectOrder(orderId);
+    await Swal.fire({icon:'success',title:p.payment_status==='Paid'?'Payment verified':'Downpayment verified',text:'Actual ₱1.00 PayPal promotional payment was verified. Original order value and promotional discount are recorded separately.',confirmButtonText:'OK'});
+}
+function jcnBulkDepositEligible(s) {
+    return s.reservation_active===true && ['deposit','balance'].includes(s.next_stage) && (s.deposit_state==='resume' || (s.deposit_state==='ready' && (s.next_stage==='balance' || Date.parse(s.payment_expires_at)>Date.now())));
+}
+async function startAuthorizedBulkDeposit(order,s,token,customerId,current,button) {
+    if(jcnBulkDepositBusy||!current()||!jcnBulkSameSession(token,customerId)||s.payment_enabled!==true||s.actual_payments_enabled!==true||!s.color_confirmed||!jcnBulkDepositEligible(s))return;
+    jcnBulkDepositBusy=true;button.disabled=true;
+    try {
+        // PayPal presents the final amount and payer approval. No extra JCN prompt.
+        if(!current()||!jcnBulkSameSession(token,customerId)||!jcnBulkDepositEligible(s))throw Error('Session or reservation changed');
+        const p=await jcnBulkDepositRequest('start',String(order.id),token,customerId,undefined,s.next_stage);
+        if(!/^[A-Za-z0-9_-]{1,64}$/.test(p.paypal_order_id||'')||!current())throw Error('Payment reference unavailable');
+        if(p.requires_capture_verification===true){
+            const verify=await Swal.fire({icon:'info',title:'Existing PayPal payment',text:'Verify the existing payment instead of paying again.',showCancelButton:true,confirmButtonText:'Verify payment'});
+            if(verify.isConfirmed&&current())await jcnBulkVerifyDeposit(String(order.id),p.paypal_order_id,token,customerId,s.next_stage);return;
+        }
+        const url=new URL(p.approve_url);
+        if(url.origin!=='https://www.paypal.com'||url.username||url.password||url.pathname!=='/checkoutnow'||url.searchParams.getAll('token').length!==1||url.searchParams.get('token')!==p.paypal_order_id)throw Error('Invalid approval URL');
+        location.assign(url.href);
+    }catch{await Swal.fire({icon:'warning',title:'Payment needs review',text:'Check My Orders or contact JCN before paying again. Do not create another payment.'});}
+    finally{jcnBulkDepositBusy=false;}
+}
+
+// Verified MAIN prepayment summary. Payment stays disabled unless server authorizes it.
+async function refreshVerifiedBulkPrepayment(order, requestId, token) {
+    if (location.origin!=='https://jcn-apparel-system.vercel.app' && (location.protocol!=='http:' || !['localhost','127.0.0.1'].includes(location.hostname) || location.port!=='5500')) return;
+    const customerId=String(getCurrentCustomer().id || '');
+    const orderId=String(order.id);
+    if (!customerId || String(order.user_id)!==customerId || !token) return;
+    const target=document.getElementById('bulkLedgerSummary');
+    if (!target) return;
+    const current=()=>requestId===bulkLedgerRequestId && selectedOrderId===orderId && allOrders.includes(order) && localStorage.getItem('customerToken')===token && String(getCurrentCustomer().id||'')===customerId && document.getElementById('bulkLedgerSummary')===target;
+    try {
+        const response=await fetch('/api/customer/studio-v2/bulk-integration/summary/'+encodeURIComponent(orderId),{cache:'no-store',headers:{Authorization:'Bearer '+token}});
+        if (!response.ok || !current()) return;
+        const data=await response.json();
+        const s=data.summary;
+        const full=s?.pricing_policy==='bulk-one-peso-full-v1';
+        if (!current() || data.success!==true || typeof data.payment_enabled!=='boolean' || data.actual_payments_enabled!==data.payment_enabled || !s || s.order_id!==orderId || s.order_number!==order.order_number || s.environment!=='live' || !['bulk-one-peso-per-stage-v1','bulk-one-peso-full-v1'].includes(s.pricing_policy) || s.order_status!==order.status || !['Pending','Unpaid','Partially Paid','Paid'].includes(s.payment_status) || !['ready','resume','expired','review','verified'].includes(s.deposit_state) || s.payment_enabled!==data.payment_enabled || s.actual_payments_enabled!==data.actual_payments_enabled) return;
+        const amounts=['subtotal_minor','shipping_minor','total_minor','display_downpayment_minor','display_initial_due_minor','display_balance_due_minor','actual_initial_due_minor','actual_balance_due_minor','actual_paid_minor'];
+        if (!amounts.every(k=>Number.isSafeInteger(s[k]) && s[k]>=0) || s.total_minor!==Math.round(Number(order.total_amount)*100) || s.subtotal_minor+s.shipping_minor!==s.total_minor || s.display_downpayment_minor!==(full?0:Math.ceil(s.subtotal_minor/2)) || s.display_initial_due_minor!==(full?s.total_minor:s.display_downpayment_minor+s.shipping_minor) || s.display_initial_due_minor+s.display_balance_due_minor!==s.total_minor || s.actual_initial_due_minor!==100 || s.actual_balance_due_minor!==(full?0:100) || !(full?[0,100]:[0,100,200]).includes(s.actual_paid_minor) || (s.actual_paid_minor!==(s.payment_status==='Paid'?(full?100:200):s.payment_status==='Partially Paid'&&!full?100:0)) || (full&&s.payment_status==='Partially Paid') || ![null,'deposit','balance'].includes(s.next_stage) || typeof s.exact_reserved!=='boolean' || typeof s.color_confirmed!=='boolean' || typeof s.reservation_active!=='boolean' || (s.payment_expires_at!==null && !Number.isFinite(Date.parse(s.payment_expires_at)))) return;
+        const panel=document.createElement('div');
+        panel.className='jcn-order-summary';
+        panel.style.cssText='margin:12px 0;padding:16px;border:1px solid rgba(212,175,55,.3);border-radius:12px;';
+        function add(tag,text,parent=panel){const el=document.createElement(tag);el.textContent=text;parent.appendChild(el);return el;}
+        const title=add('div','BULK PAYMENT SUMMARY');title.className='jcn-section-title';
+        const color=add('p',s.color_confirmed?'Garment Colors Confirmed':'Awaiting Inventory Color Confirmation');color.style.cssText='font-weight:600;color:'+(s.color_confirmed?'#399d69':'#c49c36');
+        const money=n=>formatCurrency(n/100);
+        for(const [label,value,highlight] of [
+            ['Merchandise subtotal',money(s.subtotal_minor),false],['Shipping fee',money(s.shipping_minor),false],['Total order value',money(s.total_minor),true],[full?'Payment option: Full Payment':'50% merchandise downpayment',money(full?s.total_minor:s.display_downpayment_minor),false],['Initial amount due (order value)',money(s.display_initial_due_minor),true],['Remaining merchandise balance',money(s.display_balance_due_minor),false],['Actual captured amount (before refunds)',money(s.actual_paid_minor),false],[full?'Configured PayPal full payment':'Configured PayPal initial payment',money(s.actual_initial_due_minor),true],['Configured PayPal remaining payment',money(s.actual_balance_due_minor),false]
+        ]) {const row=add('div','');row.className='detail-row';add('span',label,row);const val=add('strong',value,row);if(highlight)val.className='detail-highlight';}
+        const active=jcnBulkDepositEligible(s);
+        const note=add('p',s.deposit_state==='verified'?'All scheduled PayPal promotional payments verified.':s.deposit_state==='resume'?'Existing PayPal payment: resume or verify it; do not pay twice.':s.deposit_state==='review'?'Payment requires reconciliation. Contact JCN before retrying.':active?(s.next_stage==='balance'?'Verified downpayment. Pay the remaining scheduled balance.':'Reservation expires: '+new Date(s.payment_expires_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})+' (PHT)'):'Reservation expired. Contact JCN or cancel the unpaid order.');note.style.cssText='font-size:12px;margin:12px 0;';
+        const enabled=active&&s.exact_reserved&&s.payment_enabled===true&&s.actual_payments_enabled===true&&jcnBulkSameSession(token,customerId);
+        const label=s.next_stage==='balance'?'Remaining Balance':full?'Full Payment':'Downpayment';
+        const button=add('button',s.deposit_state==='verified'?'Payment Verified':s.deposit_state==='review'?'Payment Needs Review':!active?'Reservation Expired':!s.exact_reserved?'Exact Stock Reservation Required':enabled?(s.deposit_state==='resume'?'Resume / Verify PayPal Payment':'Pay '+label+' with PayPal - \u20b11.00'):'Pay '+label+' with PayPal - Not Yet Enabled');button.type='button';button.className='pay-btn';button.disabled=!enabled;
+        if(enabled)button.addEventListener('click',()=>startAuthorizedBulkDeposit(order,s,token,customerId,current,button));
+        const disclaimer=add('p','Original order value: '+money(s.total_minor)+'. Promotional PayPal payable: '+money(s.actual_initial_due_minor+s.actual_balance_due_minor)+'. Actual captured: '+money(s.actual_paid_minor)+'. Difference is the configured promotion, not cash collected.');disclaimer.style.cssText='font-size:12px;line-height:1.5;margin:10px 0 0;';
+        if(current())target.replaceChildren(panel);
+    } catch { /* Leave the existing unavailable summary. Never infer payment from an error. */ }
+}
+
 async function refreshSelectedBulkLedger(order, requestId) {
-  if (!["localhost", "127.0.0.1"].includes(window.location.hostname) || window.location.port !== "5000") return;
+  if (location.origin!=="https://jcn-apparel-system.vercel.app" && (!["localhost", "127.0.0.1"].includes(window.location.hostname) || window.location.port !== "5500")) return;
   const token = localStorage.getItem("customerToken");
   if (!token) return;
+  if ((order.status === "Pending Payment" && ["Pending","Unpaid"].includes(order.payment_status)) || (["Partially Paid","Paid"].includes(order.payment_status) && ["Pending","Preparing","Processing","To Ship"].includes(order.status))) {
+    await refreshVerifiedBulkPrepayment(order, requestId, token);
+    return;
+  }
   try {
     const response = await fetch(`/api/customer/studio-v2/bulk-orders/${encodeURIComponent(order.id)}/payment`, {
       cache: "no-store", headers: { Authorization: `Bearer ${token}` }
@@ -1348,8 +1466,30 @@ function noTrackingHtml(cancelled = false, order = null) {
 }
 
 function getOrderSteps(order) {
-  const status = normalizeStatus(order.status);
+  const status = getDisplayStatus(order);
   const waiting = isWaitingPayment(order);
+
+  if (usesCashierPreparationLifecycle(order)) {
+    const cashierVerified = Boolean(order.cashier_verified_at);
+    const sequence = [
+      { label: "Order Placed", detail: "Your order has been placed." },
+      { label: "Cashier Verification", detail: cashierVerified
+        ? "Order verified by cashier or admin." : "Awaiting cashier or admin verification." },
+      { label: "Awaiting Preparation", detail: "Inventory staff must start preparation." },
+      { label: "Preparing Order", detail: "Order is being processed." },
+      { label: "Ready to Ship", detail: "Order is awaiting courier handoff." },
+      { label: "To Receive", detail: "Shipment stage assigned by JCN." },
+      { label: "Order Completed", detail: "Customer order marked complete." }
+    ];
+    let stage = 0;
+    if (!waiting && isVerifiedPaid(order) && status === "Pending") stage = cashierVerified ? 2 : 1;
+    if (status === "Processing") stage = 3;
+    if (status === "To Ship") stage = 4;
+    if (status === "To Receive") stage = 5;
+    if (status === "Completed") stage = 6;
+    return { sequence, stage };
+  }
+
   const sequence = [
     { label: "Order Placed", detail: "Your order has been placed." },
     { label: "Preparing Order", detail: "Order is being processed." },
@@ -1456,6 +1596,9 @@ async function loadLatestJntUpdate(order) {
 ============================================ */
 
 function displayJntTracking(tracking, order) {
+  if (isBulkStudioPaymentOrder(order) && ['To Ship','To Receive','Completed'].includes(tracking.order_status)) {
+    order.status = tracking.order_status;
+  }
 
   const container =
     document.getElementById("jntLatestUpdate");
@@ -1498,7 +1641,9 @@ function updateDeliveryActions(order, tracking) {
 
   const paymentEligible =
     String(order.payment_method).toLowerCase() === "cod" ||
-    isVerifiedPaid(order);
+    (isBulkStudioPaymentOrder(order)
+      ? order.payment_status === 'Paid' && !!order.cashier_released_at && delivered
+      : isVerifiedPaid(order));
 
   if (orderReceivedBtn) {
 
@@ -1595,12 +1740,311 @@ function shouldShowDeliveryActions(order) {
 
 
 function isLocalStudioPaymentPage() {
+    return (
+        ["http://localhost:5500","https://jcn-apparel-system.vercel.app"].includes(location.origin)
+    );
+}
+
+function isBulkLocalOrigin() {
 
     return (
-        window.location.protocol === "http:" &&
-        window.location.hostname === "127.0.0.1" &&
-        window.location.port === "5000"
+        (location.origin === "https://jcn-apparel-system.vercel.app" || (location.protocol === "http:" && ["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "5500"))
     );
+}
+
+function canCancelBulkOrder(order) {
+
+    return Boolean(
+
+        isBulkLocalOrigin() &&
+
+        order &&
+        !order.is_capstone_test &&
+
+        String(order.user_id) ===
+            String(getCurrentCustomer().id) &&
+
+        isBulkStudioPaymentOrder(order) &&
+
+        order.status === "Pending Payment" &&
+
+        ["Pending", "Unpaid"]
+            .includes(order.payment_status) &&
+
+        order.stock_reserved_at &&
+
+        order.inventory_preparation === "Queued" &&
+
+        [
+            "paypal_order_id",
+            "paypal_capture_id",
+            "paypal_refund_id",
+            "paypal_started_at",
+            "paypal_capture_started_at",
+            "paypal_verified_at",
+            "paypal_environment",
+            "paypal_amount_minor",
+            "cashier_verified_at",
+            "cashier_released_at",
+            "inventory_prepared_at",
+            "tracking_number",
+            "aftership_tracking_id"
+        ].every(field => order[field] == null)
+
+    );
+}
+
+async function bulkPrepaymentAvailable(token) {
+
+    if (!isBulkLocalOrigin() || !token) {
+        return false;
+    }
+
+    try {
+
+        const response = await fetch(
+            "/api/customer/studio-v2/bulk-integration/status",
+            {
+                cache: "no-store",
+                headers: {
+                    Authorization: "Bearer " + token
+                }
+            }
+        );
+
+        const data = await response.json();
+
+        return (
+            response.ok &&
+            data.success === true &&
+            data.checkout_enabled === true &&
+            data.read_only === false &&
+            data.payment_enabled === false &&
+            data.actual_payments_enabled === false &&
+            localStorage.getItem("customerToken") === token
+        );
+
+    } catch {
+        return false;
+    }
+}
+
+async function refreshBulkCancelActions(order, requestId) {
+
+    const target = document.getElementById(
+        "bulkCancelActions"
+    );
+
+    if (!target) return;
+
+    target.replaceChildren();
+
+    if (!canCancelBulkOrder(order)) return;
+
+    const token = localStorage.getItem("customerToken");
+
+    if (!(await bulkPrepaymentAvailable(token))) {
+        return;
+    }
+
+    if (
+        requestId !== bulkLedgerRequestId ||
+        selectedOrderId !== String(order.id) ||
+        !allOrders.includes(order) ||
+        localStorage.getItem("customerToken") !== token ||
+        document.getElementById("bulkCancelActions") !== target
+    ) {
+        return;
+    }
+
+    const button = document.createElement("button");
+
+    button.type = "button";
+
+    button.className = "cancel-btn";
+
+    button.dataset.action = "cancel-bulk";
+
+    button.textContent = "Cancel Bulk Order";
+
+    button.disabled = paymentBusy;
+
+    target.append(button);
+}
+
+async function cancelBulkOrder(orderId) {
+
+    if (paymentBusy) return;
+
+    paymentBusy = true;
+
+    let submitted = false;
+    let confirmed = false;
+
+    const token = localStorage.getItem("customerToken");
+    const customerId = getCurrentCustomer().id;
+
+    const button = document.querySelector(
+        '[data-action="cancel-bulk"]'
+    );
+
+    if (button) button.disabled = true;
+
+    try {
+
+        if (!isBulkLocalOrigin() || !token || !customerId) {
+            throw Error("Valid customer session required.");
+        }
+
+        const order = await fetchFreshPaymentOrder(orderId);
+
+        if (
+            !canCancelBulkOrder(order) ||
+            !(await bulkPrepaymentAvailable(token))
+        ) {
+            throw Error(
+                "This bulk order is not available for cancellation."
+            );
+        }
+
+        const confirmation = await Swal.fire({
+
+            icon: "warning",
+
+            title: "Cancel Bulk Order?",
+
+            text:
+                "Cancel this unpaid bulk order and release its reserved inventory? This action cannot be undone.",
+
+            showCancelButton: true,
+
+            confirmButtonText: "Cancel Bulk Order",
+
+            cancelButtonText: "Keep Order",
+
+            customClass: {
+                popup: "jcn-popup",
+                confirmButton: "jcn-danger-btn",
+                cancelButton: "jcn-cancel-btn"
+            },
+
+            buttonsStyling: false
+        });
+
+        if (!confirmation.isConfirmed) return;
+
+        if (
+            localStorage.getItem("customerToken") !== token ||
+            getCurrentCustomer().id !== customerId
+        ) {
+            throw Error("Customer session changed.");
+        }
+
+        const fresh = await fetchFreshPaymentOrder(orderId);
+
+        if (
+            !canCancelBulkOrder(fresh) ||
+            !(await bulkPrepaymentAvailable(token)) ||
+            localStorage.getItem("customerToken") !== token ||
+            getCurrentCustomer().id !== customerId
+        ) {
+            throw Error("Order changed. Refresh My Orders.");
+        }
+
+        submitted = true;
+
+        const response = await fetch(
+
+            "/api/customer/studio-v2/bulk-integration/cancel",
+
+            {
+                method: "POST",
+                cache: "no-store",
+
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: "Bearer " + token
+                },
+
+                body: JSON.stringify({
+                    orderId: String(orderId)
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (
+            !response.ok ||
+            data.success !== true ||
+            data.order?.order_id !== String(orderId) ||
+            data.order?.status !== "Cancelled" ||
+            data.order?.stock_restored !== true
+        ) {
+            throw Error(
+                "Cancellation could not be confirmed. Refresh My Orders before retrying."
+            );
+        }
+
+        if (
+            localStorage.getItem("customerToken") !== token ||
+            getCurrentCustomer().id !== customerId
+        ) {
+            throw Error("Customer session changed. Reopen My Orders.");
+        }
+
+        const saved = await fetchFreshPaymentOrder(orderId);
+
+        if (
+            saved.status !== "Cancelled" ||
+            localStorage.getItem("customerToken") !== token ||
+            getCurrentCustomer().id !== customerId
+        ) {
+            throw Error(
+                "Cancellation requires further verification."
+            );
+        }
+
+        confirmed = true;
+
+        showSuccess(
+            "Bulk order cancelled. Reserved inventory restored."
+        );
+
+    } catch (error) {
+
+        await showError(
+
+            submitted && !confirmed
+
+                ? "Cancellation result requires verification. Refresh My Orders before retrying."
+
+                : error.message
+        );
+
+    } finally {
+
+        paymentBusy = false;
+
+        if (
+            submitted &&
+            localStorage.getItem("customerToken") === token &&
+            getCurrentCustomer().id === customerId
+        ) {
+
+            const target = document.getElementById(
+                "bulkCancelActions"
+            );
+
+            if (target) target.replaceChildren();
+
+            await loadOrders();
+
+        } else if (button?.isConnected) {
+
+            button.disabled = false;
+        }
+    }
 }
 
 function canCancelStudioPayment(order) {
@@ -1751,7 +2195,9 @@ async function resumeStudioPayment(order) {
     const token =
         localStorage.getItem("customerToken");
 
-    const amount = Number(order.total_amount);
+    const promotion = studioPromoPricing(order);
+    if (!promotion) throw new Error("Existing full-price or invalid customized payment requires JCN reconciliation. Do not pay again.");
+    const amount = promotion.payable / 100;
 
     if (
         !token ||
@@ -1889,6 +2335,15 @@ function canCancelOrder(order) {
 ============================================ */
 
 async function cancelOrder(orderId) {
+
+  const bulkCandidate = allOrders.find(item =>
+    String(item.id) === String(orderId)
+  );
+
+  if (isBulkStudioPaymentOrder(bulkCandidate || {})) {
+    return await cancelBulkOrder(orderId);
+  }
+
   const order = allOrders.find(item =>
     String(item.id) === String(orderId)
   );
@@ -2309,9 +2764,16 @@ async function removeVerifiedPayPalCartItems(order) {
           ) || "null"
         );
 
-        if (
-          direct?.requestId === order.checkout_request_id
-        ) {
+        let matchingStudioAttempt = false;
+        if (isStudioPayPalOrder(order) && !isBulkStudioPaymentOrder(order)) {
+          const studio = JSON.parse(localStorage.getItem(
+            `jcnStudioPayPalAttempt_${customer.id}_${order.checkout_request_id}`
+          ) || "null");
+          matchingStudioAttempt = ["studio-v2-full-price", "studio-v2-paypal-one-peso-v1"].includes(studio?.mode) &&
+            studio.requestId === order.checkout_request_id &&
+            String(studio.orderId) === String(order.id);
+        }
+        if (direct?.requestId === order.checkout_request_id || matchingStudioAttempt) {
           sessionStorage.removeItem(sessionKey);
         }
 
@@ -2626,9 +3088,7 @@ function isStudioPayPalOrder(order) {
 function requireStudioPaymentLocalOrigin() {
 
     if (
-        window.location.protocol !== "http:" ||
-        window.location.hostname !== "127.0.0.1" ||
-        window.location.port !== "5000"
+        !["http://localhost:5500","https://jcn-apparel-system.vercel.app"].includes(location.origin)
     ) {
         throw new Error(
             "Customized payment verification is not available in this environment."
@@ -2636,10 +3096,21 @@ function requireStudioPaymentLocalOrigin() {
     }
 }
 
+function studioPromoPricing(order) {
+    if (!isStudioPayPalOrder(order) || isBulkStudioPaymentOrder(order) || order.payment_method !== "PayPal" ||
+        order.paypal_pricing_policy !== "studio-v2-paypal-one-peso-v1") return null;
+    const original = Math.round(Number(order.total_amount) * 100);
+    const discount = Number(order.paypal_discount_minor);
+    if (!Number.isSafeInteger(original) || original < 100 || order.paypal_discount_minor == null ||
+        !Number.isSafeInteger(discount) || discount < 0 || Number(order.paypal_payable_minor) !== 100 || discount + 100 !== original) return null;
+    return {original, discount, payable: 100};
+}
+function displayedPromoPricing(order) { return regularPayPalPricing(order) || studioPromoPricing(order); }
 function isStudioPaymentVerified(order) {
 
-    const totalMinor =
-        Math.round(Number(order.total_amount) * 100);
+    const promotion = studioPromoPricing(order);
+    if (order.paypal_pricing_policy != null && !promotion) return false;
+    const totalMinor = promotion ? promotion.payable : Math.round(Number(order.total_amount) * 100);
 
     return (
         order.paypal_environment === "live" &&
@@ -2804,9 +3275,15 @@ async function handleStudioPayPalReturn(url) {
 
         await Swal.fire({
             icon: "success",
-            title: "Payment Verified",
-            text:
-                "Your customized order payment has been confirmed."
+            title: "Payment Verified!",
+            text: "Your customized order payment has been successfully verified.",
+            confirmButtonText: "View Order",
+            customClass: {
+                popup: "jcn-popup",
+                title: "jcn-success-title",
+                confirmButton: "jcn-confirm-btn"
+            },
+            buttonsStyling: false
         });
 
         return true;
@@ -2921,7 +3398,33 @@ async function handleRegularPayPalReturn(url) {
   }
 }
 
+// Authenticated deposit verification; URL is navigation, never evidence of payment.
+async function handleBulkReturnNavigation() {
+    const url=new URL(location.href), q=new URLSearchParams(url.hash.slice(1));
+    if(!q.has('jcn_bulk_return'))return false;
+    const state=q.get('jcn_bulk_return'),orderId=q.get('order_id'),stage=q.get('stage'),paypalId=q.get('paypal_order_id');
+    const allowed=['jcn_bulk_return','order_id','stage','paypal_order_id'];
+    const token=localStorage.getItem('customerToken'),customerId=String(getCurrentCustomer().id||'');
+    const valid=jcnBulkSameSession(token,customerId)&&[...q.keys()].every(k=>allowed.includes(k)&&q.getAll(k).length===1)&&['returned','cancelled'].includes(state)&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId||'')&&['deposit','balance'].includes(stage)&&(state==='returned'?/^[A-Za-z0-9_-]{1,64}$/.test(paypalId||''):paypalId===null);
+    const order=valid&&allOrders.find(o=>String(o.id)===orderId&&String(o.user_id)===customerId&&isBulkStudioPaymentOrder(o));
+    if(!order){await Swal.fire({icon:'warning',title:'Payment needs review',text:'The return could not be matched to your current order. Do not pay again; contact JCN.'});return true;}
+    selectOrder(orderId);
+    const clear=()=>history.replaceState({},document.title,url.pathname+url.search);
+    if(state==='cancelled'){clear();await Swal.fire({icon:'info',title:'PayPal checkout cancelled',text:'No payment is assumed. Check your order before retrying.'});return true;}
+    if(jcnBulkDepositBusy)return true;
+    jcnBulkDepositBusy=true;
+    try{
+        // Verify and capture through the existing authenticated, provider-verified route.
+        // The callback itself is never proof of payment.
+        await jcnBulkVerifyDeposit(orderId,paypalId,token,customerId,stage);clear();
+    }catch{await Swal.fire({icon:'warning',title:'Payment needs review',text:'Do not pay again. Check your PayPal activity and contact JCN for reconciliation.'});}
+    finally{jcnBulkDepositBusy=false;}
+    return true;
+}
+
 async function handlePaymentReturn() {
+    if (await handleBulkReturnNavigation()) return;
+    if (await jcnPersistentDemoOrders.handleReturn(new URL(window.location.href))) return;
     if (await handleRegularPayPalReturn(new URL(window.location.href))) return;
 
 
@@ -3240,4 +3743,122 @@ window.loadOrders = loadOrders;
   } else {
     initializeOrdersMobileSidebar();
   }
+})();
+
+/* =========================================================
+   STEP 7.5B — ISOLATED CAPSTONE DEMO PAYMENT HISTORY
+   Never insert these rows into commercial allOrders.
+========================================================= */
+const jcnPersistentDemoOrders = (() => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const REF = /^[A-Za-z0-9_-]{1,64}$/;
+  const origins = ["http://localhost:5500", "https://jcn-apparel-system.vercel.app"];
+  let busy = false;
+  let historyGeneration = 0;
+  function session() {
+    const token = localStorage.getItem("customerToken");
+    const id = String(getCurrentCustomer()?.id || "");
+    if (!token || !UUID.test(id)) throw new Error("Please sign in again.");
+    return {token,id};
+  }
+  function unchanged(s) {
+    return localStorage.getItem("customerToken") === s.token && String(getCurrentCustomer()?.id || "") === s.id;
+  }
+  function money(n) { return "₱" + (Number(n)/100).toLocaleString("en-PH", {minimumFractionDigits:2, maximumFractionDigits:2}); }
+  function minor(n) { return Number.isSafeInteger(Number(n)) && Number(n) >= 0 && n !== null && n !== "" && n !== undefined; }
+  function validAmounts(row) {
+    const fields = ["order_total_minor","subtotal_minor","shipping_minor","required_downpayment_minor","initial_due_minor","actual_captured_minor","demo_credited_minor","demo_remaining_balance_minor"];
+    if (!fields.every(k=>minor(row[k])) || Number(row.actual_test_charge_minor)!==100 || !Number.isSafeInteger(Number(row.total_quantity)) || Number(row.total_quantity)<1 || Number(row.total_quantity)>30) return false;
+    const total=Number(row.order_total_minor), sub=Number(row.subtotal_minor), ship=Number(row.shipping_minor), due=Number(row.initial_due_minor), dep=Number(row.required_downpayment_minor), credit=Number(row.demo_credited_minor), captured=Number(row.actual_captured_minor);
+    if (row.is_bulk !== (Number(row.total_quantity)>=10) || total!==sub+ship || due<100 || due>total || dep!==(row.is_bulk?Math.ceil(sub/2):0) || due!==(row.is_bulk?dep+ship:total) || Number(row.demo_remaining_balance_minor)!==total-credit) return false;
+    return row.payment_state==="test_payment_verified" ? captured===100 && credit===due && row.demo_payment_status===(row.is_bulk?"Partially Paid":"Paid") : captured===0 && credit===0 && row.demo_payment_status==="Unpaid";
+  }
+  function section() {
+    let panel=document.getElementById("jcnPersistentDemoHistory");
+    if (!panel) {
+      const list=document.getElementById("ordersList");
+      if (!list || !list.parentElement) return null;
+      panel=document.createElement("section"); panel.id="jcnPersistentDemoHistory";
+      panel.style.cssText="margin:16px 0;padding:14px;border:1px solid #d4af37;border-radius:12px;overflow-wrap:anywhere;";
+      list.insertAdjacentElement("afterend",panel);
+    }
+    return panel;
+  }
+  function text(parent,tag,value) { const el=document.createElement(tag);el.textContent=value;parent.appendChild(el);return el; }
+  function button(parent,label,action) {
+    const el=text(parent,"button",label);el.type="button";el.style.cssText="margin:8px 8px 0 0;padding:8px 12px;border:1px solid #d4af37;border-radius:7px;cursor:pointer;background:transparent;color:inherit;";
+    el.addEventListener("click",action);return el;
+  }
+  function startPanel(panel) {
+    panel.replaceChildren();
+    text(panel,"h3","Capstone demonstration orders");
+    text(panel,"p","Separate from commercial orders. Actual payment is ₱1.00; payment credit and fulfillment are simulated.");
+    button(panel,"Refresh demo orders",()=>void load());
+  }
+  async function load() {
+    if (!origins.includes(location.origin)) return;
+    const generation=++historyGeneration;
+    let s;
+    try { s=session(); } catch { document.getElementById("jcnPersistentDemoHistory")?.remove();return; }
+    const panel=section(); if(!panel)return;
+    startPanel(panel);text(panel,"p","Loading demonstration history…");
+    try {
+      const res=await fetch("/api/customer/capstone-demo/orders",{cache:"no-store",headers:{Authorization:"Bearer "+s.token}});
+      const data=await res.json();
+      if (generation!==historyGeneration) return;
+      if (!unchanged(s)) {panel.remove();return;}
+      if(!res.ok || data.success!==true || !Array.isArray(data.orders))throw new Error("Unable to load demonstration history.");
+      startPanel(panel);
+      if (!data.orders.length) {text(panel,"p","No demonstration orders yet.");return;}
+      for(const row of data.orders) {
+        if(row.customer_id!==s.id || row.is_capstone_test!==true || row.currency!=="PHP" || !UUID.test(row.id||"") || !validAmounts(row)) continue;
+        const card=document.createElement("article");card.style.cssText="border-top:1px solid #8886;padding:12px 0;";panel.appendChild(card);
+        text(card,"strong","Demo order: "+row.id);
+        text(card,"p",Number(row.total_quantity)+" customized pieces • "+(row.is_bulk?"Bulk downpayment":"Full payment")+" • "+row.demo_payment_status+" (Demo)");
+        text(card,"p","Original total: "+money(row.order_total_minor));
+        if(row.is_bulk)text(card,"p","50% merchandise downpayment: "+money(row.required_downpayment_minor)+"; shipping: "+money(row.shipping_minor));
+        text(card,"p","Simulated initial due: "+money(row.initial_due_minor));
+        text(card,"p","Actual captured: "+money(row.actual_captured_minor));
+        text(card,"p","Simulated credit: "+money(row.demo_credited_minor)+"; remaining balance: "+money(row.demo_remaining_balance_minor));
+        text(card,"p","Payment state: "+String(row.payment_state).replace(/_/g," "));
+        if (["awaiting_approval","capturing"].includes(row.payment_state) && row.checkout_origin===location.origin && REF.test(row.paypal_order_id||"")) {
+          button(card,"Verify existing ₱1 payment",()=>void capture(row.id,row.paypal_order_id));
+        } else if(row.payment_state==="creating") {
+          text(card,"p","Creation pending or needs reconciliation. Do not create another payment blindly.");
+        }
+      }
+    } catch {
+      if(generation===historyGeneration && unchanged(s)) {startPanel(panel);text(panel,"p","Demo history unavailable. Refresh to try again; do not pay again blindly.");}
+      else if(generation===historyGeneration)panel.remove();
+    }
+  }
+  async function capture(orderId,paypalId) {
+    if(busy || paymentBusy)return false;
+    if(!origins.includes(location.origin) || !UUID.test(orderId||"") || !REF.test(paypalId||"")) {await showError("Invalid demonstration payment reference.");return false;}
+    busy=true;paymentBusy=true;
+    try {
+      const s=session();
+      const confirm=await Swal.fire({icon:"question",title:"Verify existing demonstration payment?",text:"The server will verify the existing PayPal transaction and may capture the approved ₱1.00. No new PayPal order will be created. Any full or partial payment credit is simulated.",showCancelButton:true,confirmButtonText:"Verify ₱1 payment",cancelButtonText:"Not now"});
+      if(!confirm.isConfirmed)return false;
+      if(!unchanged(s))throw new Error("Customer session changed.");
+      const response=await fetch("/api/paypal/capstone-demo/capture",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",Authorization:"Bearer "+s.token},body:JSON.stringify({order_id:orderId,paypal_order_id:paypalId})});
+      const row=await response.json();
+      if(!unchanged(s))throw new Error("Customer session changed. Check your payment history after signing in.");
+      if(!response.ok || row.success!==true || row.order_id!==orderId || row.is_capstone_test!==true || row.currency!=="PHP" || row.payment_verified!==true || row.payment_state!=="test_payment_verified" || !validAmounts(row))throw new Error("Payment not confirmed. Check existing PayPal activity and demo history before paying again.");
+      // Only clear matching return parameters, never clear commercial cart or attempts.
+      const url=new URL(location.href);
+      if(url.searchParams.get("capstone_demo_order_id")===orderId && url.searchParams.get("capstone_demo_token")===paypalId) {
+        url.searchParams.delete("capstone_demo_order_id");url.searchParams.delete("capstone_demo_token");history.replaceState({},document.title,url.pathname+url.search+url.hash);
+      }
+      await load();
+      await Swal.fire({icon:"success",title:"Demonstration payment verified",text:"Actual captured: ₱1.00. Demo status: "+row.demo_payment_status+". Simulated credit: "+money(row.demo_credited_minor)+". Simulated remaining balance: "+money(row.demo_remaining_balance_minor)+". No commercial settlement."});
+      return true;
+    } catch(error) {await showError(error.message || "Unable to verify payment.");return false;}
+    finally{busy=false;paymentBusy=false;}
+  }
+  async function handleReturn(url) {
+    if(!url.searchParams.has("capstone_demo_order_id") && !url.searchParams.has("capstone_demo_token"))return false;
+    await capture(url.searchParams.get("capstone_demo_order_id"),url.searchParams.get("capstone_demo_token"));return true;
+  }
+  return {load,handleReturn};
 })();

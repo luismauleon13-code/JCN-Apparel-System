@@ -33,6 +33,8 @@ const API_BASE =
   ========================================================== */
 
   function logout() {
+  window.JCNAdminSupportPresence?.end();
+
     localStorage.removeItem("adminToken");
     localStorage.removeItem("adminUser");
     localStorage.removeItem("admin");

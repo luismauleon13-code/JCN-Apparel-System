@@ -1,3 +1,11 @@
 {
-    "java.compile.nullAnalysis.mode": "automatic"
+    "java.compile.nullAnalysis.mode": "automatic",
+    "liveServer.settings.port": 5500,
+    "liveServer.settings.host": "127.0.0.1",
+    "liveServer.settings.proxy": {
+        "enable": true,
+        "baseUri": "/api",
+        "proxyUri": "http://127.0.0.1:5000/api"
+    },
+    "liveServer.settings.ignoreFiles": ["**/.git/**", "**/.env*", "**/node_modules/**", "**/backend/**", "**/sql/**"]
 }

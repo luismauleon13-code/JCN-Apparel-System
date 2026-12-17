@@ -1,6 +1,7 @@
 
 const {
     stagingEnabled,
+    mainLocalExactEnabled,
     productionCatalogToolsEnabled,
     loadActiveCatalog
 } = require("../services/jcn-variant-inventory");
@@ -21,10 +22,23 @@ module.exports = function registerVariantInventory({
 
         res.set("Cache-Control","no-store");
 
+        if(require('../services/jcn-production-origin.cjs').production(env) && env.JCN_MAIN_VARIANT_EXACT_ENABLED==='true') {
+            return require('../services/jcn-production-origin.cjs').hostedRequest(req,env) ? next() : res.status(403).json({success:false,message:"Unauthorized production inventory origin."});
+        }
+        if(mainLocalExactEnabled(env)){
+            const host = String(req.headers?.host || "").toLowerCase();
+            const remote = req.socket?.remoteAddress;
+            if(!["localhost:5500","127.0.0.1:5500","localhost:5000","127.0.0.1:5000","[::1]:5500","[::1]:5000"].includes(host) ||
+               !["127.0.0.1","::1","::ffff:127.0.0.1"].includes(remote)){
+                return res.status(403).json({success:false,message:"Local exact inventory access only."});
+            }
+            return next();
+        }
+
         if(!stagingEnabled(env)){
             return res.status(503).json({
                 success:false,
-                message:"Variant inventory is available in staging only."
+                message:"Exact variant inventory is disabled in this environment."
             });
         }
 

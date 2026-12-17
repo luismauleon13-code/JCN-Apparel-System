@@ -986,3 +986,16 @@ body {
     display: block;
   }
 }
+
+/* Approved design grouping: display only, original variant records preserved. */
+.cart-item.jcn-approved-group { align-items:start; grid-template-columns:24px 100px minmax(0,1fr); background:var(--panel); }
+.jcn-approved-group > .item-actions { grid-column:2 / -1; flex-direction:row; justify-content:flex-end; }
+.jcn-approved-group .cart-select { margin-top:8px; }
+.jcn-group-meta { font-weight:700; color:var(--gold); }
+.jcn-variant-list { margin:12px 0; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+.jcn-variant-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:12px; padding:10px; color:var(--text); font-size:13px; }
+.jcn-variant-row + .jcn-variant-row { border-top:1px solid var(--border); }
+.jcn-variant-row .stock-status { margin:4px 0 0; font-size:11px; }
+.jcn-group-total { display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--text); font-size:14px; }
+.jcn-group-total strong { color:var(--gold); font-size:17px; }
+@media(max-width:520px) { .cart-item.jcn-approved-group { grid-template-columns:20px 64px minmax(0,1fr); gap:8px; } .jcn-approved-group .item-info { grid-column:2 / -1; } .jcn-approved-group .cart-product-image { grid-column:2; } .jcn-variant-row { gap:6px; padding:8px; font-size:12px; } }

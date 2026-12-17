@@ -126,6 +126,8 @@ function session({
 
     document: {
 
+      addEventListener: (key, fn) => { events[key] = fn; },
+
       documentElement: {
 
         dataset
@@ -136,6 +138,11 @@ function session({
 
     localStorage,
     AbortSignal,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 1,
+    clearInterval() {},
 
     fetch: async (url, opts) => {
 

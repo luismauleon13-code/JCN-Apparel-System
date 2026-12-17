@@ -906,3 +906,133 @@ select option {
     transition: none;
   }
 }
+
+/* Grouped Studio checkout summary and verified bulk quote presentation. */
+.order-item.jcn-summary-group { background:var(--panel); }
+.jcn-summary-group .order-item-info { width:100%; min-width:0; }
+.jcn-summary-variant { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:9px; font-size:13px; color:var(--text); }
+.jcn-summary-total { border-top:1px solid var(--border); padding-top:9px; }
+#jcnPayPalPricingNote.jcn-bulk-breakdown { border:1px solid var(--border); border-radius:12px; padding:14px; margin-top:12px; font-size:14px; color:var(--text); background:var(--panel); white-space:normal !important; }
+.jcn-bulk-heading { display:block; color:var(--gold); margin-bottom:10px; font-size:13px; }
+.jcn-bulk-row { display:flex; justify-content:space-between; gap:12px; padding:7px 0; }
+.jcn-bulk-row strong { white-space:nowrap; }
+.jcn-bulk-initial { border-top:1px solid var(--border); margin-top:4px; color:var(--gold); font-size:16px; }
+.jcn-bulk-message { display:block; color:var(--muted); font-size:12px; margin-top:8px; }
+.payment-card[hidden] { display:none !important; }
+
+/* JCN BULK PAYMENT UI START */
+
+.jcn-bulk-breakdown {
+    padding: 18px !important;
+    border-radius: 14px !important;
+}
+
+.jcn-bulk-breakdown .jcn-bulk-heading {
+    display: block !important;
+    color: #d6b454;
+    font-size: 13px;
+    margin-bottom: 16px;
+    letter-spacing: .3px;
+}
+
+.jcn-bulk-breakdown div:has(> label > input[name="jcnBulkPaymentMode"]) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    margin: 12px 0 18px !important;
+}
+
+.jcn-bulk-breakdown label:has(> input[name="jcnBulkPaymentMode"]) {
+    display: grid !important;
+    grid-template-columns: 18px minmax(0, 1fr) !important;
+    align-items: center !important;
+    justify-content: start !important;
+    gap: 10px !important;
+    width: 100% !important;
+    min-height: 60px;
+    box-sizing: border-box;
+    padding: 14px !important;
+    margin: 0 !important;
+    border: 1px solid rgba(150,150,150,.35);
+    border-radius: 10px;
+    background: rgba(128,128,128,.05);
+    font-size: 13px !important;
+    font-weight: 600;
+    line-height: 1.5;
+    text-align: left !important;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+}
+
+.jcn-bulk-breakdown input[name="jcnBulkPaymentMode"] {
+    appearance: auto !important;
+    width: 17px !important;
+    min-width: 17px !important;
+    max-width: 17px !important;
+    height: 17px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    accent-color: #d6b454;
+    cursor: pointer;
+    box-shadow: none !important;
+}
+
+.jcn-bulk-breakdown label:has(> input[name="jcnBulkPaymentMode"]:checked) {
+    border-color: #d6b454 !important;
+    background: rgba(214,180,84,.10) !important;
+}
+
+.jcn-bulk-breakdown label:has(> input[name="jcnBulkPaymentMode"]:focus-visible) {
+    outline: 2px solid #d6b454;
+    outline-offset: 3px;
+}
+
+.jcn-bulk-breakdown label:has(> input[name="jcnBulkPaymentMode"]:disabled) {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.jcn-bulk-breakdown .jcn-bulk-row {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 16px !important;
+    padding: 8px 0 !important;
+    font-size: 13px;
+}
+
+.jcn-bulk-breakdown .jcn-bulk-row > strong {
+    flex-shrink: 0;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.jcn-bulk-breakdown .jcn-bulk-initial {
+    border-top: 1px solid rgba(150,150,150,.25);
+    color: #d6b454;
+    padding-top: 14px !important;
+    margin-top: 6px;
+}
+
+.jcn-bulk-breakdown .jcn-bulk-message {
+    display: block !important;
+    margin-top: 14px;
+    padding: 12px;
+    border-radius: 8px;
+    background: rgba(128,128,128,.07);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+@media (max-width: 480px) {
+    .jcn-bulk-breakdown div:has(> label > input[name="jcnBulkPaymentMode"]) {
+        grid-template-columns: 1fr !important;
+    }
+
+    .jcn-bulk-breakdown {
+        padding: 14px !important;
+    }
+}
+
+/* JCN BULK PAYMENT UI END */

@@ -1,5 +1,6 @@
 
 const express = require("express");
+const bulkLedger = require("../services/jcn-bulk-cashier-ledger");
 
 const {
     staffPaymentEligible,
@@ -12,7 +13,9 @@ const {
 
 module.exports = function createInventoryRouter({
   supabase,
-  verifyStaffToken
+  verifyStaffToken,
+  getBulkWorkflowExecution,
+  bulkLocalRequest
 }) {
 
   if (
@@ -43,6 +46,48 @@ module.exports = function createInventoryRouter({
       .trim()
       .toLowerCase();
   };
+
+  // The read API is scoped to authenticated staff and the selected order IDs.
+  async function inventoryBulkMap(req, rows) {
+    return bulkLedger.forOrders(supabase, req.inventoryStaff.id, rows);
+  }
+  function bulkInventoryState(order, bulk) {
+    const full = bulk?.pricing_policy === 'bulk-one-peso-full-v1';
+    const staged = bulk?.pricing_policy === 'bulk-one-peso-per-stage-v1';
+    const initial = bulk?.valid === true && (full || staged) &&
+      bulk.deposit_verified === true && bulk.refund_hold === false &&
+      bulk.actual_refunded_amount === 0 &&
+      (full ? order.payment_status === 'Paid' && bulk.actual_captured_amount === 1 && bulk.provider_remaining_amount === 0 :
+       (order.payment_status === 'Partially Paid' && bulk.actual_captured_amount === 1 && bulk.provider_remaining_amount === 1 && !bulk.balance_verified) ||
+       (order.payment_status === 'Paid' && bulk.actual_captured_amount === 2 && bulk.provider_remaining_amount === 0 && bulk.balance_verified === true));
+    const complete = initial && order.payment_status === 'Paid' && bulk.provider_remaining_amount === 0;
+    return {initial:Boolean(initial), complete:Boolean(complete)};
+  }
+  // Resolve only the saved verifier IDs from this authorized order page.
+  async function inventoryVerifierMap(rows) {
+    const ids = [...new Set(rows.filter(row => row.cashier_verified_at &&
+      uuid.test(String(row.cashier_verified_by || "")))
+      .map(row => String(row.cashier_verified_by).toLowerCase()))];
+    const result = new Map();
+    if (!ids.length) return result;
+    try {
+      const { data, error } = await supabase.from("admin_users")
+        .select("id, full_name, username, role").in("id", ids);
+      if (error) throw error;
+      for (const account of data || []) {
+        const id = String(account.id || "").toLowerCase();
+        if (!ids.includes(id)) continue;
+        const name = String(account.full_name || "").trim() ||
+          String(account.username || "").trim() || null;
+        const role = ({ cashier: "Cashier", admin: "Admin",
+          inventory_staff: "Inventory Staff", graphic_designer: "Graphic Designer" })[normalize(account.role)] || null;
+        result.set(id, { name, role });
+      }
+    } catch (error) {
+      console.warn("INVENTORY VERIFIER LOOKUP FAILED", error.code || "lookup");
+    }
+    return result;
+  }
 
   const invalid = message => {
     return Object.assign(
@@ -540,6 +585,7 @@ router.get(
           "paypal_discount_minor",
           "paypal_payable_minor",
           "checkout_request_id",
+          "paypal_started_at",
           "paypal_capture_started_at",
           "paypal_environment",
           "paypal_amount_minor",
@@ -611,7 +657,7 @@ router.get(
       ========================================= */
 
       .or(
-        "and(status.in.(Pending,Preparing,Processing,To Ship),or(payment_method.eq.COD,and(payment_method.eq.PayPal,payment_status.ilike.Paid))),and(status.eq.To Receive,tracking_number.not.is.null,or(payment_method.eq.COD,and(payment_method.eq.PayPal,payment_status.ilike.Paid)))"
+        "and(status.in.(Pending,Preparing,Processing,To Ship),or(payment_method.eq.COD,and(payment_method.eq.PayPal,payment_status.in.(Paid,Partially Paid)))),and(status.eq.To Receive,tracking_number.not.is.null,or(payment_method.eq.COD,and(payment_method.eq.PayPal,payment_status.ilike.Paid)))"
       )
 
 
@@ -657,7 +703,12 @@ router.get(
        FORMAT INVENTORY ORDER DETAILS
     ========================================== */
 
+    const verifiers = await inventoryVerifierMap(data || []);
+    const bulkRows = await inventoryBulkMap(req, data || []);
     const orders = (data || []).map(order => {
+      const verifier = order.cashier_verified_at
+        ? verifiers.get(String(order.cashier_verified_by || "").toLowerCase())
+        : null;
 
 
       /* ----------------------------------------
@@ -708,7 +759,10 @@ router.get(
          PAYMENT ELIGIBILITY
       ---------------------------------------- */
 
-      const paymentEligible = staffPaymentEligible(order);
+      const bulk = bulkLedger.project(order, bulkRows);
+      const bulkState = bulk ? bulkInventoryState(order, bulk) : null;
+      const bulkAllowed = bulk && typeof bulkLocalRequest === 'function' && bulkLocalRequest(req);
+      const paymentEligible = bulk ? Boolean(bulkAllowed && bulkState.initial) : staffPaymentEligible(order);
 
 
       /* ========================================
@@ -842,6 +896,8 @@ router.get(
 
         paymentEligible &&
 
+        (!bulk || bulkState.complete) &&
+
         hasItems &&
 
         isPreparing &&
@@ -861,6 +917,8 @@ router.get(
         isReady &&
 
         orderStatus !== "to receive" &&
+
+        (!bulk || (bulkState.complete && require('../services/jcn-bulk-logistics.cjs').enabled())) &&
 
         cashierVerified &&
 
@@ -901,7 +959,15 @@ router.get(
         cashier_verified:
           cashierVerified,
 
-        regular_paypal: regularPayPalSummary(order),
+        cashier_verified_name: verifier?.name ?? null,
+        cashier_verified_role: verifier?.role ?? null,
+
+        regular_paypal: bulk ? null : regularPayPalSummary(order),
+        bulk_payment: bulk ? {valid: bulk.valid, payment_option: bulk.payment_option,
+          original_amount: bulk.original_amount, original_initial_amount: bulk.original_initial_amount,
+          original_balance_amount: bulk.original_balance_amount, actual_captured_amount: bulk.actual_captured_amount,
+          provider_remaining_amount: bulk.provider_remaining_amount, refund_hold: bulk.refund_hold,
+          initial_verified: bulkState.initial, fully_verified: bulkState.complete} : null,
 
         staff_payment_eligible: paymentEligible,
 
@@ -1062,6 +1128,7 @@ router.patch(
           "paypal_discount_minor",
           "paypal_payable_minor",
           "checkout_request_id",
+          "paypal_started_at",
           "paypal_capture_started_at",
           "paypal_environment",
           "paypal_amount_minor",
@@ -1143,6 +1210,22 @@ router.patch(
        PAYMENT ELIGIBILITY
     ---------------------------------- */
 
+    const bulk = bulkLedger.project(order, await inventoryBulkMap(req,[order]));
+    if (bulk) {
+      const state = bulkInventoryState(order, bulk);
+      if (typeof bulkLocalRequest !== 'function' || !bulkLocalRequest(req) || !state.initial || (action==='ready' && !state.complete)) {
+        return res.status(409).json({success:false,message:'Verified bulk payment and authorized staff workflow are required. Refresh the order.'});
+      }
+      const service = typeof getBulkWorkflowExecution === 'function' ? getBulkWorkflowExecution() : null;
+      if (service?.mode !== 'full' || typeof service.staff !== 'function') return res.status(503).json({success:false,message:'Bulk inventory workflow unavailable.'});
+      if (action==='start' && checked.length!==0) throw invalid('Start requires an empty checklist.');
+      try {
+        const input={orderId:id,revision,...(action==='ready'?{checked}:{})};
+        const actor={id:req.inventoryStaff.id,role:normalize(req.inventoryStaff.role),status:normalize(req.inventoryStaff.status)};
+        const result=await service.staff(action,actor,input);
+        return res.json({success:true,message:action==='ready'?'Order is ready for shipment.':'Order preparation started.',preparation:result.inventory_preparation});
+      } catch { return res.status(409).json({success:false,message:'Bulk preparation outcome requires refresh. Do not repeat until the order is reloaded.'}); }
+    }
     const paymentEligible = staffPaymentEligible(order);
 
     if (!paymentEligible) {

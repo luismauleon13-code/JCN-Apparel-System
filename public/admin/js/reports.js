@@ -35,6 +35,8 @@
   // ========================================================
 
   function clearAdminSession() {
+  window.JCNAdminSupportPresence?.end();
+
     localStorage.removeItem("adminToken");
     localStorage.removeItem("adminUser");
     localStorage.removeItem("admin");
@@ -75,7 +77,10 @@
     return ["Gross: " + moneyMinor(m.gross_minor, pdf),
       "Discount: " + (m.discount_minor === null ? "N/A" : moneyMinor(m.discount_minor, pdf)),
       "Collected: " + (m.collected_minor === null && ["cancelled", "test"].includes(m.source) ? "Excluded" : moneyMinor(m.collected_minor, pdf)),
-      m.collection_status].join("\n");
+      ...(m.source === 'bulk-paypal' ? [
+        'PayPal captured: ' + moneyMinor(m.captured_minor, pdf),
+        'PayPal refunded: ' + moneyMinor(m.refunded_minor, pdf)
+      ] : []), m.collection_status].join("\n");
   }
   function financialSummary(orders) {
     const totals = {gross:0, discount:0, collected:0, review:0};

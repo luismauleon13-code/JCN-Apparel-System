@@ -28,11 +28,26 @@ function stagingEnabled(env=process.env){
     }
 }
 
+// B7.11D: exact inventory reads/adjustments for explicitly enabled MAIN-local development.
+function mainLocalExactEnabled(env=process.env){
+    try {
+        return env.JCN_MAIN_VARIANT_EXACT_ENABLED === "true" &&
+            env.NODE_ENV === "development" && !env.VERCEL && !env.VERCEL_ENV &&
+            env.JCN_STAGING_LOCAL_ONLY !== "true" &&
+            new URL(env.SUPABASE_URL).origin === "https://wxnhqntrydzzwzwrqghk.supabase.co";
+    } catch { return false; }
+}
+
+function exactInventoryEnabled(env=process.env){
+    return stagingEnabled(env) || mainLocalExactEnabled(env) ||
+        (env.JCN_MAIN_VARIANT_EXACT_ENABLED === "true" && require('./jcn-production-origin.cjs').production(env));
+}
+
 async function loadActiveCatalog(
     supabase,env=process.env
 ){
 
-    if(!stagingEnabled(env)){
+    if(!exactInventoryEnabled(env)){
         return [];
     }
 
@@ -94,7 +109,7 @@ async function enrichCatalog(
     products,supabase,env=process.env
 ){
 
-    if(!stagingEnabled(env)){
+    if(!exactInventoryEnabled(env)){
         return products;
     }
 
@@ -133,6 +148,8 @@ async function enrichCatalog(
 module.exports = {
     productionCatalogToolsEnabled,
     stagingEnabled,
+    mainLocalExactEnabled,
+    exactInventoryEnabled,
     loadActiveCatalog,
     enrichCatalog
 };

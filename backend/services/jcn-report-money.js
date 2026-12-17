@@ -2,7 +2,7 @@
 const { cents, regularPayPalSummary, verifiedStudioFullPayment,
   requiresStudioPaymentProof, requiresBulkPaymentIsolation } = require('./unified-order-policy');
 const norm = v => String(v ?? '').trim().toLowerCase();
-function reportMoney(order) {
+function reportMoney(order, bulk = null) {
   const result = { gross_minor: null, discount_minor: null, collected_minor: null,
     collection_status: 'Needs review', source: 'unverified' };
   try {
@@ -10,6 +10,14 @@ function reportMoney(order) {
     const status = norm(order.status), payment = norm(order.payment_status), method = norm(order.payment_method);
     if (order.is_capstone_test === true || payment === 'paid (test)') {
       return {...result, collection_status: 'Test excluded', source: 'test'};
+    }
+    if (bulk) {
+      if (!bulk.valid || bulk.order_id !== order.id || cents(bulk.original_amount) !== result.gross_minor) return result;
+      return {...result, discount_minor: cents(bulk.configured_discount_amount),
+        captured_minor: cents(bulk.actual_captured_amount), refunded_minor: cents(bulk.actual_refunded_amount),
+        collected_minor: cents(bulk.actual_net_amount),
+        collection_status: bulk.refund_hold ? 'Verified bulk collections - refund review' : bulk.actual_refunded_amount > 0 ? 'Verified bulk refund' : 'Verified bulk PayPal ledger',
+        source: 'bulk-paypal'};
     }
     if (order.paypal_refund_id || order.refunded_at || ['refunded','partially refunded'].includes(payment)) {
       return {...result, collection_status: 'Refund review', source: 'refund'};
@@ -22,7 +30,7 @@ function reportMoney(order) {
       if (!s?.valid) return result;
       result.discount_minor = cents(s.discount_amount);
       if (s.verified && order.paypal_started_at && Number.isFinite(Date.parse(order.paypal_started_at))) {
-        return {...result, collected_minor: cents(s.paid_amount), collection_status: 'Verified PayPal', source: 'regular-paypal'};
+        return {...result, collected_minor: cents(s.paid_amount), collection_status: 'Verified PayPal', source: s.policy === 'studio-v2-paypal-one-peso-v1' ? 'studio-paypal' : 'regular-paypal'};
       }
       if (s.paid_amount === 0) return {...result, collected_minor: 0, collection_status: 'Not collected', source: 'unpaid'};
       return result;
@@ -58,14 +66,14 @@ function summarizeReport(orders) {
     else {
       totals.collected_minor += m.collected_minor;
       if (m.source === 'cod-recorded') totals.recorded_cod_minor += m.collected_minor;
-      if (['regular-paypal','studio-paypal'].includes(m.source)) totals.verified_paypal_minor += m.collected_minor;
+      if (['regular-paypal','studio-paypal','bulk-paypal'].includes(m.source)) totals.verified_paypal_minor += m.collected_minor;
     }
   }
   if (!Object.values(totals).every(Number.isSafeInteger)) throw new Error('Report amount exceeds supported limit.');
   return totals;
 }
 // Stable ID pagination avoids silent PostgREST max-rows truncation. No snapshot guarantee.
-async function readReportOrders(supabase, configure = q => q) {
+async function readReportOrders(supabase, configure = q => q, actorId = null) {
   const rows = [], seen = new Set();
   const limit = 200;
   let expected = null;
@@ -79,7 +87,16 @@ async function readReportOrders(supabase, configure = q => q) {
       if (!row.id || seen.has(row.id)) throw new Error('Report changed while loading. Refresh and retry.');
       seen.add(row.id); rows.push(row);
     }
-    if (rows.length === expected) return rows;
+    if (rows.length === expected) {
+      if (actorId) {
+        const ledger = require('./jcn-bulk-cashier-ledger');
+        for (let i = 0; i < rows.length; i += 100) {
+          const batch = rows.slice(i,i+100), bulk = await ledger.forOrders(supabase,actorId,batch);
+          for (const row of batch) row.report_money = reportMoney(row,ledger.project(row,bulk));
+        }
+      }
+      return rows;
+    }
     if (rows.length > expected || data.length !== limit) throw new Error('Incomplete report data. Refresh and retry.');
   }
 }

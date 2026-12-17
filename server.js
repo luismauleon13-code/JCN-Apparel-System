@@ -29,7 +29,7 @@ const {
 const supabase = require("./backend/config/supabaseClient");
 
 
-const { isCustomized, verifiedPayableTotal, releaseBalanceSatisfied, staffPaymentEligible, assertRegularPayPalOrder, regularPayPalSummary } =
+const { isCustomized, verifiedPayableTotal, releaseBalanceSatisfied, staffPaymentEligible, assertRegularPayPalOrder, regularPayPalSummary, verifiedStudioFullPayment } =
   require("./backend/services/unified-order-policy");
 
 const { reportMoney, summarizeReport, readReportOrders } = require("./backend/services/jcn-report-money");
@@ -68,20 +68,135 @@ app.use(express.json({
 
 
 /* =========================================================
-   JCN STUDIO V2 — PHASE 3.7
-   MAIN-LOCAL SAFETY GUARD
+   JCN PAYPAL ROUTE SAFETY
 
-   Default: Deny all mutations.
-
-   This is a temporary isolation layer while testing
-   against the MAIN Supabase database.
+   Persistent Capstone routes have their own security guards.
+   All other PayPal routes retain their existing protection.
 ========================================================= */
 
-/* Legacy PayPal reconciliation safety guard */
-app.use(
+const jcnLegacyPayPalPause =
     require("./backend/services/jcn-legacy-paypal-pause")
-        .legacyPayPalPause
-);
+        .legacyPayPalPause;
+
+const jcnCapstoneDemoRouteMethods = new Map([
+
+    [
+        "/api/paypal/capstone-demo/capabilities",
+        "GET"
+    ],
+
+    [
+        "/api/paypal/capstone-demo/checkout",
+        "POST"
+    ],
+
+    [
+        "/api/paypal/capstone-demo/return",
+        "GET"
+    ],
+
+    [
+        "/api/paypal/capstone-demo/capture",
+        "POST"
+    ],
+
+    [
+        "/api/customer/capstone-demo/orders",
+        "GET"
+    ]
+
+]);
+
+app.use((req, res, next) => {
+
+    const pathname = req.path
+
+        .toLowerCase()
+
+        .replace(/\/+$/, "");
+
+    const method =
+        req.method.toUpperCase();
+
+    /* Allow only the explicitly registered new routes. */
+
+    if (
+
+        jcnCapstoneDemoRouteMethods.get(pathname)
+            === method
+
+    ) {
+
+        return next();
+
+    }
+
+    /* Prevent duplicate legacy checkout options when
+       persistent demonstration checkout is enabled. */
+
+    if (
+
+        process.env.JCN_CAPSTONE_DEMO_CHECKOUT_ENABLED
+            === "true"
+
+    ) {
+
+        if (
+
+            pathname ===
+                "/api/paypal/capstone/capabilities" &&
+
+            method === "GET"
+
+        ) {
+
+            res.set("Cache-Control", "no-store");
+
+            return res.json({
+
+                success: true,
+
+                enabled: false
+
+            });
+
+        }
+
+        if (
+
+            pathname ===
+                "/api/paypal/capstone/checkout"
+
+        ) {
+
+            res.set("Cache-Control", "no-store");
+
+            return res.status(503).json({
+
+                success: false,
+
+                message:
+                    "Legacy demonstration checkout is unavailable."
+
+            });
+
+        }
+
+    }
+
+    /* Preserve existing legacy payment protection. */
+
+    return jcnLegacyPayPalPause(
+
+        req,
+
+        res,
+
+        next
+
+    );
+
+});
 
 function jcnMainLocalSafetyGuard(req, res, next) {
   if (
@@ -310,18 +425,81 @@ function allowRoles(...roles) {
   };
 }
 
+
 // =========================================================
 // CUSTOMER JWT AUTH - GRAPHIC DESIGN SUBMISSION
-// Matches /api/auth/customer-login: HS256, JWT_SECRET, id, role=customer.
 // =========================================================
-// STEP 11H.6.3 — existing customer authentication, review-only bulk application.
-require("./backend/services/jcn-studio-v2-bulk-application").mountBulkApplicationRoutes({
-  app, supabase, authenticate: verifyCustomerToken, env: process.env
-});
-// STEP 11H.1 — local authenticated bulk ledger; all payment mutations disabled.
-require("./backend/services/jcn-studio-v2-bulk-routes").mountStudioBulkRoutes({
-  app, supabase, authenticate: verifyCustomerToken, env: process.env
-});
+
+// Existing authenticated bulk application routes
+require("./backend/services/jcn-studio-v2-bulk-application")
+  .mountBulkApplicationRoutes({
+    app,
+    supabase,
+    authenticate: verifyCustomerToken,
+    env: process.env
+  });
+
+// Existing authenticated bulk ledger routes
+require("./backend/services/jcn-studio-v2-bulk-routes")
+  .mountStudioBulkRoutes({
+    app,
+    supabase,
+    authenticate: verifyCustomerToken,
+    env: process.env
+  });
+
+// =========================================================
+// JCN BULK WORKFLOW INTEGRATION
+// =========================================================
+
+const getBulkWorkflowExecution =
+  require("./backend/services/jcn-bulk-workflow-candidate.cjs")
+    .createWorkflowMount({
+      env: process.env,
+      supabase,
+      prepare: require(
+        "./backend/services/jcn-studio-v2-cod-order"
+      ).prepareStudioBulkWiringSnapshot
+    });
+
+// =========================================================
+// CUSTOMER AND STAFF WORKFLOW AVAILABILITY
+// =========================================================
+
+require("./backend/services/jcn-bulk-wiring-preview")
+  .mountBulkWiringPreview({
+    app,
+    supabase,
+    authenticateCustomer: verifyCustomerToken,
+    authenticateStaff: verifyStaffToken,
+    env: process.env,
+    getWorkflowExecution: getBulkWorkflowExecution
+  });
+
+// =========================================================
+// BULK CHECKOUT, PAYMENT AND STAFF EXECUTION
+// =========================================================
+
+require("./backend/services/jcn-bulk-payment-entrypoints")
+  .mountBulkPaymentEntrypoints({
+    app,
+    supabase,
+    authenticateCustomer: verifyCustomerToken,
+    authenticateStaff: verifyStaffToken,
+    env: process.env,
+
+    getPaymentExecution: require(
+      "./backend/services/jcn-bulk-execution-mount"
+    ).createPaymentExecutionMount({
+      env: process.env,
+      supabase,
+      paypalLiveRequest
+    }),
+
+    getRefundExecution: require("./backend/services/jcn-bulk-payment-entrypoints").createRefundRoleMount({env: process.env, supabase, paypalLiveRequest}),
+  getWorkflowExecution: getBulkWorkflowExecution
+  });
+
 
 async function verifyCustomerToken(req, res, next) {
   const match = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || "");
@@ -3223,7 +3401,7 @@ app.get("/api/admin/overview", async (req, res) => {
     const todayStart = Date.parse(`${part("year")}-${part("month")}-${part("day")}T00:00:00+08:00`);
     const salesData = await readReportOrders(supabase, q => q
       .gte("created_at", new Date(todayStart).toISOString())
-      .lt("created_at", new Date(todayStart + 86400000).toISOString()));
+      .lt("created_at", new Date(todayStart + 86400000).toISOString()), req.staff.id);
     const todayReport = summarizeReport(salesData);
     const todayRevenue = todayReport.collected_minor / 100;
 
@@ -4394,6 +4572,8 @@ app.get(
 
         paid: "Paid",
 
+        "partially paid": "Partially Paid",
+
         pending: "Pending",
 
         unpaid: "Unpaid"
@@ -4541,7 +4721,9 @@ app.get(
          08. FORMAT CASHIER ORDER DATA
       ========================================== */
 
+      const bulkRows = await readCashierBulkOrders(req.staff.id, data || []);
       const orders = (data || []).map(order => {
+        const bulk = cashierBulkLedger.project(order, bulkRows);
 
         const payment = String(
           order.payment_status || ""
@@ -4641,7 +4823,8 @@ app.get(
 
           // OUTSTANDING PAYMENT
           regular_paypal: regularPayPalSummary(order),
-          amount_due:
+          bulk_payment: bulk,
+          amount_due: bulk ? (bulk.valid ? bulk.provider_remaining_amount : null) :
             regularPayPalSummary(order) ? regularPayPalSummary(order).outstanding_balance : amountDue
 
         };
@@ -4732,6 +4915,11 @@ app.get(
       // -----------------------------------------------------
       // 1) USE DEDICATED cashier_payments TABLE WHEN PRESENT
       // -----------------------------------------------------
+      const bulkPlans = await cashierBulkLedger.all(supabase, req.staff.id);
+      if (bulkPlans.some(r => !r.valid)) throw Error("Bulk payment ledger needs reconciliation");
+      const bulkIds = new Set(bulkPlans.map(r => r.order_id));
+      const bulkNumbers = new Set(bulkPlans.map(r => r.order_number).filter(Boolean));
+      const bulkPaymentRows = cashierBulkLedger.records(bulkPlans);
       const {
         data: paymentRows,
         error: paymentTableError
@@ -4755,7 +4943,9 @@ app.get(
         const policyNumbers = new Set(policyOrders.map(order => order.order_number).filter(Boolean));
         let payments = (paymentRows || []).filter(row =>
           !policyIds.has(String(row.order_id ?? row.order ?? "")) &&
-          !policyNumbers.has(row.order_number)
+          !policyNumbers.has(row.order_number) &&
+          !bulkIds.has(String(row.order_id ?? row.order ?? "")) &&
+          !bulkNumbers.has(row.order_number)
         ).map((row) => {
           const orderId = row.order_id ?? row.order ?? null;
 
@@ -4797,6 +4987,7 @@ app.get(
         });
 
         for (const order of policyOrders) {
+          if (bulkIds.has(String(order.id))) continue;
           const summary = regularPayPalSummary(order);
           if (!summary?.verified) continue;
           payments.push({
@@ -4810,6 +5001,7 @@ app.get(
             created_at: order.paypal_verified_at, regular_paypal: summary
           });
         }
+        payments.push(...bulkPaymentRows);
         if (search) {
           payments = payments.filter((payment) => {
             const haystack = [
@@ -4856,50 +5048,16 @@ app.get(
       // -----------------------------------------------------
       // 2) FALLBACK: BUILD PAYMENT RECORDS FROM PAID ORDERS
       // -----------------------------------------------------
-      let query = supabase
-        .from("orders")
-        .select(
-          "*",
-          { count: "exact" }
-        )
-        .eq("payment_status", "Paid");
-
-      if (search) {
-        const escapedSearch = search.replace(
-          /[\\%_]/g,
-          (character) => `\\${character}`
-        );
-
-        query = query.ilike(
-          "customer_name",
-          `%${escapedSearch}%`
-        );
+      const paidOrders = [];
+      for (let offset=0; ; offset+=500) {
+        const {data: batch,error: ordersError}=await supabase.from("orders").select("*")
+          .eq("payment_status","Paid").order("id",{ascending:true}).range(offset,offset+499);
+        if (ordersError) throw ordersError;
+        paidOrders.push(...(batch || []));
+        if (!batch || batch.length<500) break;
       }
 
-      const {
-        data: paidOrders,
-        error: ordersError,
-        count
-      } = await query
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .range(from, to);
-
-      if (ordersError) {
-        console.error("CASHIER PAYMENT RECORDS ERROR:", {
-          code: ordersError.code,
-          message: ordersError.message,
-          details: ordersError.details,
-          hint: ordersError.hint
-        });
-
-        return res.status(500).json({
-          success: false,
-          message: "Unable to load payment records."
-        });
-      }
-
-      const payments = (paidOrders || []).map((order) => {
+      const payments = (paidOrders || []).filter(order=>!bulkIds.has(String(order.id))).map((order) => {
         const method = String(order.payment_method || "").trim();
         const orderId = String(order.id);
 
@@ -4935,16 +5093,17 @@ app.get(
         };
       });
 
+      payments.push(...bulkPaymentRows);
+      const filteredPayments = payments.filter(payment => !search || [payment.customer_name,payment.customer_email,payment.order_number,payment.reference,payment.payment_method,payment.status,payment.verified_by].map(v=>String(v??"").toLowerCase()).join(" ").includes(search));
+      filteredPayments.sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0));
+      const total = filteredPayments.length;
       return res.status(200).json({
         success: true,
-        payments,
-        total: count ?? 0,
+        payments: filteredPayments.slice(from,to+1),
+        total,
         page,
         limit,
-        totalPages: Math.max(
-          1,
-          Math.ceil((count ?? 0) / limit)
-        )
+        totalPages: Math.max(1,Math.ceil(total/limit))
       });
     } catch (error) {
       console.error("CASHIER PAYMENT RECORDS SERVER ERROR:", error);
@@ -4960,6 +5119,13 @@ app.get(
 /* ==========================================================
    CASHIER REVIEW, ORDER VERIFICATION, AND RELEASE
 ========================================================== */
+
+// B7.13B: trusted, read-only projection of the actual bulk payment ledger.
+const cashierBulkLedger = require("./backend/services/jcn-bulk-cashier-ledger");
+async function readCashierBulkOrders(actorId, rows) {
+  try { return await cashierBulkLedger.forOrders(supabase, actorId, rows); }
+  catch { console.warn("BULK_CASHIER_LEDGER_READ_UNAVAILABLE"); return new Map(); }
+}
 
 function cashierNormalize(value) {
   return String(value || "").trim().toLowerCase();
@@ -5320,6 +5486,156 @@ function cashierValidId(value) {
 
 }
 
+// Resolve the saved verifier, never the currently signed-in staff member.
+async function cashierVerifier(row) {
+  if (!row.cashier_verified_at || !cashierValidId(row.cashier_verified_by)) return {name: null, role: null};
+  try {
+    const {data, error} = await supabase.from("admin_users")
+      .select("id, full_name, username, role").eq("id", row.cashier_verified_by).maybeSingle();
+    if (error) throw error;
+    if (!data || data.id !== row.cashier_verified_by) return {name:null, role:null};
+    return {name: String(data.full_name || "").trim() || String(data.username || "").trim() || null,
+      role: ({admin:"Admin",cashier:"Cashier",inventory_staff:"Inventory Staff",graphic_designer:"Graphic Designer"})[cashierNormalize(data.role)] || null};
+  } catch (error) {
+    console.error("CASHIER VERIFIER LOOKUP FAILED", error.code || "lookup");
+    return {name:null, role:null};
+  }
+}
+
+function cashierReceiptEligible(row) {
+  if (!row || !cashierValidId(row.id) || !cashierValidId(row.user_id) ||
+      !cashierValidId(row.cashier_verified_by) || !Number.isFinite(Date.parse(row.cashier_verified_at)) ||
+      ["cancelled","canceled"].includes(cashierNormalize(row.status)) ||
+      ["refunded","cancelled","canceled"].includes(cashierNormalize(row.payment_status)) ||
+      row.paypal_refund_id || row.refunded_at || !Number.isFinite(Number(row.total_amount)) || Number(row.total_amount) <= 0 ||
+      !cashierReadItems(row.inventory_items).length || cashierReadItems(row.inventory_items).some(i => !i || typeof i !== "object" || Array.isArray(i))) return false;
+  if (cashierNormalize(row.payment_method) === "cod") return true;
+  if (row.payment_method !== "PayPal") return false;
+  if (row.paypal_pricing_policy != null) return regularPayPalSummary(row)?.verified === true;
+  return verifiedStudioFullPayment(row);
+}
+
+function cashierReceiptText(row, verifier) {
+  if (!cashierReceiptEligible(row)) throw new Error("Verified receipt unavailable.");
+  const clean = value => String(value ?? "").replace(/\s+/g," ").trim().slice(0,250) || "—";
+  const money = value => value != null && Number.isFinite(Number(value)) ? `PHP ${Number(value).toFixed(2)}` : "Not recorded";
+  const fmtDate = value => Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat("en-PH", {timeZone:"Asia/Manila",dateStyle:"medium",timeStyle:"short"}).format(new Date(value)) + " (PHT)" : "Not recorded";
+  const summary = regularPayPalSummary(row);
+  const cod = cashierNormalize(row.payment_method) === "cod";
+  const codCollected = cod && cashierNormalize(row.payment_status) === "paid" && Boolean(row.cod_confirmed_at);
+  const items = cashierReadItems(row.inventory_items).map((i,n) => {
+    const qty=Number(i.quantity ?? i.qty), rawPrice=i.price ?? i.unit_price, price=Number(rawPrice);
+    const valid=Number.isSafeInteger(qty) && qty>0 && rawPrice != null && Number.isFinite(price) && price>=0;
+    return `${n+1}. ${clean(i.title || i.product_name || i.name)} | ${clean(i.size)} / ${clean(i.color)} | Qty ${clean(i.quantity ?? i.qty)} | ${valid ? money(price*qty) : "Line amount not recorded"}`;
+  });
+  return [
+    cod ? "Order confirmation — COD is not a payment receipt unless collection is recorded." : "Payment receipt and order verification",
+    `Order: ${clean(row.order_number || row.id)}`,
+    `Order date: ${clean(String(row.created_at || "").slice(0,10))}`,
+    `Customer: ${clean(row.customer_name)}`,
+    `Shipping address: ${clean(row.shipping_address)}`,
+    "", "Ordered items:", ...items, "",
+    `Merchandise subtotal: ${money(row.subtotal)}`,
+    `Delivery fee: ${money(row.delivery_fee)}`,
+    `Original order value: ${money(row.total_amount)}`,
+    ...(summary?.verified === true ? [
+      `Authorized PayPal discount: ${money(summary.discount_amount)}`,
+      `Net payable: ${money(summary.payable_amount)}`,
+      `Actual verified payment: ${money(summary.paid_amount)}`,
+      `Remaining payable balance: ${money(summary.outstanding_balance)}`
+    ] : cod ? [
+      `Payment collection: ${codCollected ? money(row.total_amount) + " (confirmed)" : "Not confirmed; payment due according to COD terms"}`
+    ] : [`Actual verified payment: ${money(Number(row.paypal_amount_minor)/100)}`]),
+    `Payment method: ${clean(row.payment_method)}`,
+    `Payment status: ${clean(row.payment_status)}`,
+    ...(!cod ? [`PayPal capture reference: ${clean(row.paypal_capture_id)}`] : []),
+    `Order verified by: ${clean(verifier.name || "Staff account unavailable")}`,
+    `Order verification date: ${fmtDate(row.cashier_verified_at)}`,
+    "Your order has been verified. Inventory preparation and delivery updates are available in My Orders."
+  ].join("\n");
+}
+
+function bulkCashierReleaseEnabled() {
+  return process.env.JCN_BULK_STAFF_RELEASE_ENABLED==='true' && process.env.JCN_BULK_COMMERCIAL_PROMOTION_ENABLED==='true' && process.env.JCN_BULK_COMMERCIAL_FULL_PAYMENT_ENABLED==='true' && process.env.JCN_BULK_LIVE_ENABLED==='true' && process.env.JCN_BULK_ONE_PESO_OWNER_APPROVED==='true' && !process.env.JCN_BULK_AUTHORIZED_TEST_ORDER_ID && process.env.NODE_TLS_REJECT_UNAUTHORIZED!=='0' && require('./backend/services/jcn-bulk-wiring-preview').mainPreviewEnvironment(process.env,supabase);
+}
+function bulkCashierLocalRequest(req) {
+  return bulkCashierReleaseEnabled() && require('./backend/services/jcn-production-origin.cjs').request(req,process.env);
+}
+async function cashierOrderDetailsWithVerifier(row, actorId) {
+  const verifier = await cashierVerifier(row);
+  const details = cashierOrderDetails(row);
+  const bulk = cashierBulkLedger.project(row, await readCashierBulkOrders(actorId, [row]));
+  if (bulk) {
+    details.bulk_payment = bulk;
+    details.amount_due = bulk.valid ? bulk.provider_remaining_amount : null;
+    details.payments = bulk.valid ? cashierBulkLedger.records([bulk]) : [];
+    details.payment_history_available = bulk.valid === true;
+    const full=bulk.pricing_policy==='bulk-one-peso-full-v1';
+    const initial=bulk.valid===true && bulk.deposit_verified===true && bulk.refund_hold===false && bulk.actual_refunded_amount===0 && (full ? row.payment_status==='Paid' && bulk.actual_captured_amount===1 : ['Paid','Partially Paid'].includes(row.payment_status));
+    const complete=initial && row.payment_status==='Paid' && bulk.provider_remaining_amount===0 && (full ? bulk.actual_captured_amount===1 : bulk.balance_verified===true && bulk.actual_captured_amount===2);
+    const allowed=bulkCashierReleaseEnabled() && details.items.length>0 && !row.cashier_released_at;
+    details.actions.can_verify_order=allowed&&initial&&row.status==='Pending'&&row.inventory_preparation==='Queued'&&!row.cashier_verified_at;
+    details.actions.can_release=allowed&&complete&&require('./backend/services/jcn-bulk-logistics.cjs').enabled()&&row.status==='To Ship'&&row.inventory_preparation==='Ready to Ship'&&!!row.inventory_prepared_at&&!!row.cashier_verified_at&&!!row.tracking_number&&!!row.aftership_tracking_id;
+    details.actions.can_verify_payment=false;
+    details.actions.can_print_waybill=allowed&&complete&&!!row.cashier_verified_at&&!!details.shipping_address;
+    details.actions.release_reason=details.actions.can_release?'Ready for release. Confirm only after actual handover.':!allowed?'Bulk staff workflow unavailable or already released.':!complete?'Verified final PayPal payment required.':'Ready to Ship preparation and registered J&T tracking are required.';
+    details.actions.waybill_reason=details.actions.can_print_waybill?'Waybill is available for printing.':'Verified final PayPal payment and cashier verification required.';
+  }
+  return {...details, cashier_verified_name: verifier.name, cashier_verified_role: verifier.role,
+    actions: {...details.actions, can_send_receipt: bulk ? bulkReceiptEligible(row,bulk) : cashierReceiptEligible(row)}};
+}
+
+// The centralized notification service owns recipient lookup, queue deduplication,
+// provider delivery and retry policy. Never send to a browser-supplied address.
+function bulkReceiptEligible(row, bulk) {
+  return bulk?.valid === true && bulk.deposit_verified === true && bulk.refund_hold === false &&
+    bulk.actual_refunded_amount === 0 && bulk.actual_captured_amount > 0 &&
+    ['Partially Paid','Paid'].includes(row.payment_status) && row.payment_method==='PayPal' &&
+    cashierValidId(row.id) && cashierValidId(row.user_id) && cashierValidId(row.cashier_verified_by) &&
+    Number.isFinite(Date.parse(row.cashier_verified_at)) && !row.refunded_at && !row.paypal_refund_id &&
+    !['cancelled','canceled'].includes(cashierNormalize(row.status));
+}
+function bulkReceiptText(row,verifier,bulk) {
+  if (!bulkReceiptEligible(row,bulk)) throw Error('Verified bulk receipt unavailable');
+  const money=n=>`PHP ${Number(n).toFixed(2)}`;
+  const clean=v=>String(v??'').replace(/\s+/g,' ').trim().slice(0,250);
+  const items=cashierReadItems(row.inventory_items).map((i,n)=>`${n+1}. ${clean(i.title||i.product_name||i.name)} | ${clean(i.size)} / ${clean(i.color)} | Qty ${clean(i.quantity)}`);
+  return ['Verified bulk order payment receipt',`Order: ${clean(row.order_number||row.id)}`,`Payment option: ${bulk.payment_option}`,...items,
+    `Original order value: ${money(bulk.original_amount)}`,`Original initial amount: ${money(bulk.original_initial_amount)}`,`Original balance: ${money(bulk.original_balance_amount)}`,
+    `Configured promotional discount: ${money(bulk.configured_discount_amount)}`,`Actual PayPal captured: ${money(bulk.actual_captured_amount)}`,`Scheduled PayPal remainder: ${money(bulk.provider_remaining_amount)}`,
+    `Payment status: ${clean(row.payment_status)}`,...bulk.captures.map(c=>`${clean(c.stage)} capture: ${clean(c.reference)} | ${money(c.amount_minor/100)}`),
+    `Verified by: ${clean(verifier.name||'Staff account unavailable')}`,'Original prices are not actual cash collected.'].join('\n');
+}
+async function queueCashierReceipt(row,bulk=null) {
+  if (!(bulk ? bulkReceiptEligible(row,bulk) : cashierReceiptEligible(row))) return {status:"unavailable",message:"Verified receipt is unavailable for this order."};
+  const verifier = await cashierVerifier(row);
+  const cod = cashierNormalize(row.payment_method) === "cod";
+  const result = await notificationService.notifyCustomer(row.user_id, {
+    category:"order", eventType:"order_verification_receipt_v1",
+    title: cod ? "Your Order Confirmation" : "Your Order Receipt",
+    message: bulk ? bulkReceiptText(row,verifier,bulk) : cashierReceiptText(row,verifier), referenceId:row.id, referenceType:"order",
+    version:String(row.cashier_verified_at)+(bulk?`:bulk:${bulk.actual_captured_amount}`:""), actionUrl:"/customer/html/customer-orders.html",
+    actionLabel:"View My Orders", status:"success", sendEmail:true
+  });
+  if (!result?.notification?.id) return {status:"unavailable",message:"Receipt notification was not confirmed."};
+  const readQueue = async () => {
+    const {data,error} = await supabase.from("jcn_email_queue").select("id, status")
+      .eq("notification_id",result.notification.id).maybeSingle();
+    if(error) throw error;
+    return data;
+  };
+  let queued=await readQueue();
+  if (!queued) return {status:"unavailable",message:"Email was not queued. Check email configuration and customer email."};
+  if (queued.status === "sent") return {status:"sent",message:"Receipt already sent; no duplicate email requested."};
+  if (["pending","failed"].includes(queued.status)) {
+    await notificationService.processEmail(queued.id);
+    queued=await readQueue();
+  }
+  if (queued?.status === "sent") return {status:"sent",message:"Receipt accepted by the email provider."};
+  if (queued?.status === "processing" || queued?.status === "pending") return {status:"queued",message:"Receipt queued or being processed; delivery is not confirmed yet."};
+  return {status:"not_confirmed",message:"Receipt delivery not confirmed. Check the email queue before retrying."};
+}
+
 /* REVIEW ORDER */
 
 app.get(
@@ -5354,7 +5670,7 @@ app.get(
 
       return res.json({
         success: true,
-        order: cashierOrderDetails(row)
+        order: await cashierOrderDetailsWithVerifier(row, req.staff.id)
       });
     } catch (error) {
       console.error("CASHIER REVIEW ERROR:", error);
@@ -5401,6 +5717,28 @@ function cashierActionHandler(action) {
         });
       }
 
+      // Bulk orders never fall through to the legacy cashier mutation.
+      const bulkRead=await supabase.from('orders').select('*').eq('id',id).maybeSingle();
+      if(bulkRead.error)throw bulkRead.error;
+      if(!bulkRead.data)return res.status(404).json({success:false,message:'Order not found.'});
+      const bulkRow=bulkRead.data;
+      const bulkLedger=cashierBulkLedger.project(bulkRow,await readCashierBulkOrders(req.staff.id,[bulkRow]));
+      if(bulkLedger || cashierBulkLedger.isBulkCandidate(bulkRow)){
+        if(!bulkCashierLocalRequest(req)||!bulkLedger?.valid) return res.status(409).json({success:false,message:'Bulk staff release disabled or ledger unavailable.'});
+        if(action==='release' && !require('./backend/services/jcn-bulk-logistics.cjs').enabled()) return res.status(409).json({success:false,message:'Bulk logistics release is disabled.'});
+        const service=getBulkWorkflowExecution();
+        if(service?.mode!=='full'||typeof service.staff!=='function')return res.status(503).json({success:false,message:'Bulk staff workflow unavailable.'});
+        await service.staff(action,{id:req.staff.id,role:req.staff.role,status:req.staff.status},{orderId:id,revision,key});
+        const fresh=await supabase.from('orders').select('*').eq('id',id).maybeSingle();
+        if(fresh.error||!fresh.data)throw Error('Action outcome requires refresh');
+        const details=await cashierOrderDetailsWithVerifier(fresh.data,req.staff.id);
+        let receiptDelivery=null;
+        if(action==='verify-order' && bulkReceiptEligible(fresh.data,details.bulk_payment)) {
+          try { receiptDelivery=await queueCashierReceipt(fresh.data,details.bulk_payment); }
+          catch { receiptDelivery={status:'not_confirmed',message:'Verification saved. Receipt delivery not confirmed.'}; }
+        }
+        return res.json({success:true,message:action==='verify-order'?'Bulk order verification saved.':'Bulk order release saved.',receipt_delivery:receiptDelivery,order:details});
+      }
       // Additional server boundary; the existing cashier RPC still owns the
       // transaction and all verification/preparation/release conditions.
       // Deposit checkout stays disabled until the RPC's balance lock is audited.
@@ -5470,7 +5808,15 @@ function cashierActionHandler(action) {
 
       // Notify only after the cashier transaction has succeeded.
       // Notification errors must not turn a committed order into a failed action.
-      if (action === "verify-order") {
+      let receiptDelivery = null;
+      if (action === "verify-order" && cashierReceiptEligible(row)) {
+        try {
+          receiptDelivery = await queueCashierReceipt(row);
+        } catch (error) {
+          console.error("CASHIER RECEIPT DELIVERY NOT CONFIRMED", error.code || "receipt");
+          receiptDelivery = {status:"not_confirmed",message:"Order verification saved. Receipt delivery not confirmed."};
+        }
+      } else if (action === "verify-order") {
         try {
           const { data: verifiedOrder, error: notificationOrderError } = await supabase
             .from("orders")
@@ -5534,9 +5880,10 @@ function cashierActionHandler(action) {
         success: true,
         message:
           action === "verify-order"
-            ? "Order verification saved."
+            ? ["Order verification saved.", receiptDelivery?.message].filter(Boolean).join(" ")
             : "Order release saved.",
-        order: cashierOrderDetails(row)
+        receipt_delivery: receiptDelivery,
+        order: await cashierOrderDetailsWithVerifier(row, req.staff.id)
       });
     } catch (error) {
       console.error("CASHIER ACTION ERROR:", error);
@@ -5557,6 +5904,26 @@ app.post(
   allowRoles("cashier", "admin"),
   cashierActionHandler("verify-order")
 );
+
+/* SEND OR CHECK ITEMIZED RECEIPT — EXISTING VERIFIED ORDER */
+app.post("/api/cashier/orders/:id/send-receipt", verifyStaffToken,
+  allowRoles("cashier", "admin"), async (req,res) => {
+    res.set("Cache-Control","no-store");
+    try {
+      const id=String(req.params.id || "").trim();
+      if (!cashierValidId(id)) return res.status(400).json({success:false,message:"Invalid order ID."});
+      const {data:row,error}=await supabase.from("orders").select("*").eq("id",id).maybeSingle();
+      if(error) throw error;
+      if(!row) return res.status(404).json({success:false,message:"Order not found."});
+      const bulk=cashierBulkLedger.project(row,await readCashierBulkOrders(req.staff.id,[row]));
+      if(!(bulk?bulkReceiptEligible(row,bulk):cashierReceiptEligible(row))) return res.status(409).json({success:false,message:"Verified order receipt unavailable."});
+      const receipt=await queueCashierReceipt(row,bulk);
+      return res.json({success:true,receipt_delivery:receipt,message:receipt.message});
+    } catch(error) {
+      console.error("CASHIER RECEIPT REQUEST NOT CONFIRMED",error.code || "receipt");
+      return res.status(503).json({success:false,message:"Receipt delivery not confirmed. Check the email queue before retrying."});
+    }
+  });
 
 /* CONFIRM RELEASE */
 
@@ -7302,7 +7669,7 @@ app.get(
 app.get("/api/admin/reports", verifyStaffToken, allowRoles("admin"), async (req, res) => {
   res.set("Cache-Control", "no-store");
   try {
-    const orders = await readReportOrders(supabase);
+    const orders = await readReportOrders(supabase, undefined, req.staff.id);
 
     const {
       count: totalUsers,
@@ -7325,7 +7692,7 @@ app.get("/api/admin/reports", verifyStaffToken, allowRoles("admin"), async (req,
       customer_phone: order.customer_phone, total_amount: order.total_amount,
       payment_method: order.payment_method, payment_status: order.payment_status,
       status: order.status, tracking_number: order.tracking_number,
-      report_money: reportMoney(order)
+      report_money: order.report_money || reportMoney(order)
     }));
     const countStatus = (...statuses) => allOrders.filter(order => statuses.includes(normalize(order.status))).length;
     const statusCounts = {
@@ -9208,6 +9575,15 @@ app.post("/api/custom-designs", async (req, res) => {
 const AFTERSHIP_TRACKING_BASE = "https://api.aftership.com/tracking/2026-07";
 const JNT_COURIER_SLUG = "jtexpress-ph";
 
+function bulkLogisticsForRequest(req) {
+  const logistics = require('./backend/services/jcn-bulk-logistics.cjs');
+  if (!logistics.enabled() || !logistics.localRequest(req)) throw new Error('Bulk logistics unavailable in this environment.');
+  return logistics.createBulkLogistics({
+    invoke: require('./backend/services/jcn-bulk-workflow-db.cjs').createWorkflowDb().invoke,
+    request: aftershipTrackingRequest, find: findAftershipTrackingByNumber, normalize: normalizeAftershipTracking
+  });
+}
+
 async function aftershipTrackingRequest(method, endpoint, payload) {
   if (!process.env.AFTERSHIP_API_KEY) {
     const error = new Error("AFTERSHIP_API_KEY is not configured in .env.");
@@ -9306,7 +9682,10 @@ async function findAftershipTrackingByNumber(trackingNumber) {
   ) || null;
 }
 
-async function loadAftershipTrackingForOrder(order) {
+async function loadAftershipTrackingForOrder(order, req) {
+  if (cashierBulkLedger.isBulkCandidate(order)) {
+    return (await bulkLogisticsForRequest(req).refresh(order, req.customer || req.staff)).tracking;
+  }
   let trackingId = order.aftership_tracking_id;
   if (!trackingId) {
     const found = await findAftershipTrackingByNumber(order.tracking_number);
@@ -9363,6 +9742,11 @@ app.post(
         .maybeSingle();
       if (error) throw error;
       if (!order) return res.status(404).json({ success: false, message: "Order not found." });
+
+      if (cashierBulkLedger.isBulkCandidate(order)) {
+        const result = await bulkLogisticsForRequest(req).register(order, req.staff, trackingNumber);
+        return res.json({success: true, message: 'J&T tracking registered and bound to the verified bulk order.', ...result});
+      }
 
 const preparationStatus = String(
   order.inventory_preparation || ""
@@ -9421,6 +9805,9 @@ if (!["cod", "paypal"].includes(paymentMethod)) {
         });
       }
 
+      // A ledger-marked order must never fall back to regular writes, even if its items are malformed.
+      const bulkTracking=cashierBulkLedger.project(order,await cashierBulkLedger.forOrders(supabase,req.staff.id,[order]));
+      if(bulkTracking) return res.status(409).json({success:false,message:'Bulk inventory snapshot requires reconciliation. No tracking registration was sent.'});
       let registered;
       if (String(order.tracking_number || "") === trackingNumber && order.aftership_tracking_id) {
         registered = await aftershipTrackingRequest("GET", `/trackings/${encodeURIComponent(order.aftership_tracking_id)}`);
@@ -9493,7 +9880,7 @@ app.get("/api/orders/:id/tracking", verifyCustomerToken, async (req, res) => {
     if (!order) return res.status(404).json({ success: false, message: "Order not found." });
     if (!order.tracking_number) return res.status(404).json({ success: false, message: "No J&T tracking number yet." });
 
-    const tracking = await loadAftershipTrackingForOrder(order);
+    const tracking = await loadAftershipTrackingForOrder(order, req);
     if (!tracking) {
       return res.status(404).json({
         success: false,
@@ -9548,11 +9935,11 @@ app.get("/api/orders/:id/sync-tracking", verifyStaffToken, allowRoles("admin"), 
     if (error) throw error;
     if (!order) return res.status(404).json({ success: false, message: "Order not found." });
     if (!order.tracking_number) return res.status(400).json({ success: false, message: "No tracking number found." });
-    const tracking = await loadAftershipTrackingForOrder(order);
+    const tracking = await loadAftershipTrackingForOrder(order, req);
     if (!tracking) return res.status(404).json({ success: false, message: "Tracking not registered in AfterShip." });
     return res.json({
       success: true,
-      status: courierToJcnOrderStatus(tracking.status, order.status),
+      status: tracking.order_status || courierToJcnOrderStatus(tracking.status, order.status),
       tracking_status: tracking.status,
       tracking
     });
@@ -9606,6 +9993,11 @@ app.patch(
 
       }
 
+
+      if (cashierBulkLedger.isBulkCandidate(order)) {
+        await bulkLogisticsForRequest(req).refresh(order, req.customer, true);
+        return res.json({success: true, message: 'Order receipt confirmed after verified J&T delivery.'});
+      }
 
       // 02. VALIDATE CURRENT ORDER STATUS
 
@@ -9682,7 +10074,7 @@ app.patch(
       // 05. VERIFY ACTUAL J&T DELIVERY
 
       const tracking =
-        await loadAftershipTrackingForOrder(order);
+        await loadAftershipTrackingForOrder(order, req);
 
       const courierStatus = String(
         tracking?.status || ""
@@ -9825,6 +10217,23 @@ function jcnAtomicPayPal() {
 }
 const { assertRegularPayPalReady, regularPayPalOrigin } =
   require("./backend/services/jcn-legacy-paypal-pause");
+
+// Read-only configuration availability; never creates an order or calls PayPal.
+app.get("/api/paypal/regular/capabilities", requirePayPalCustomer, (req, res) => {
+  res.set("Cache-Control", "no-store");
+  let enabled = false;
+  try {
+    const origin = assertRegularPayPalReady();
+    const host = String(req.headers.host || "").toLowerCase();
+    const local = origin === "http://localhost:5500";
+    enabled = host === new URL(origin).host &&
+      (!local || (["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket?.remoteAddress) &&
+        !req.headers.forwarded && !req.headers["x-forwarded-for"])) &&
+      process.env.JCN_CAPSTONE_DEMO_CHECKOUT_ENABLED !== "true";
+  } catch { /* Fail closed. */ }
+  return res.json({success: true, enabled, currency: "PHP", payable_minor: 100,
+    pricing_policy: "regular-paypal-one-peso-v1"});
+});
 
 function jcnPayPalPage(page) {
   if (!["orders", "checkout"].includes(page)) throw new Error("Invalid payment page.");
@@ -10052,13 +10461,13 @@ async function createPayPalOrder(
   const backendUrl = new URL(assertRegularPayPalReady());
 
   const localBackend =
-    !process.env.VERCEL &&
-    process.env.NODE_ENV === "development" &&
-    backendUrl.protocol === "http:" &&
-    ["localhost", "127.0.0.1"].includes(
-      backendUrl.hostname
-    ) &&
-    backendUrl.port === "5000";
+  !process.env.VERCEL &&
+  process.env.NODE_ENV === "development" &&
+  backendUrl.protocol === "http:" &&
+  ["localhost", "127.0.0.1"].includes(
+    backendUrl.hostname
+  ) &&
+  backendUrl.port === "5500";
 
   if (
     (
@@ -12084,6 +12493,8 @@ app.get(
 
                 paid: "Paid",
 
+                "partially paid": "Partially Paid",
+
                 pending: "Pending",
 
                 unpaid: "Unpaid"
@@ -12268,7 +12679,9 @@ app.get(
 
             // NORMALIZE ORDER TYPE AND PAYMENT SUMMARY.
 
+            const bulkRows = await readCashierBulkOrders(req.staff.id, realRows);
             const orders = realRows.map(order => {
+                const bulk = cashierBulkLedger.project(order, bulkRows);
 
                 const payment = String(
 
@@ -12344,7 +12757,8 @@ app.get(
                         order.total_amount,
 
                     regular_paypal: regularPayPalSummary(order),
-                    amount_due:
+                    bulk_payment: bulk,
+                    amount_due: bulk ? (bulk.valid ? bulk.provider_remaining_amount : null) :
                         regularPayPalSummary(order) ? regularPayPalSummary(order).outstanding_balance : amountDue,
 
                     payment_method:
@@ -12988,6 +13402,40 @@ require(
   getOrder: getPayPalSystemOrder
 });
 
+/* =========================================================
+   JCN PERSISTENT CAPSTONE PAYPAL ROUTES
+
+   Authenticated demonstration customers only.
+   Actual payment: PHP 1.00.
+   Commercial orders and inventory remain isolated.
+========================================================= */
+
+require(
+    "./backend/services/jcn-capstone-demo-routes"
+).mountCapstoneDemoRoutes({
+
+    app,
+
+    supabase,
+
+    env: process.env,
+
+    authenticate: requirePayPalCustomer,
+
+    provider: paypalLiveRequest
+
+});
+
+/* JCN CAPSTONE PERSISTENT ORDER HISTORY — authenticated, read-only */
+require(
+    "./backend/services/jcn-capstone-demo-history"
+).mountCapstoneDemoHistory({
+    app,
+    supabase,
+    env: process.env,
+    authenticate: requirePayPalCustomer
+});
+
 
 /* =========================================================
    REGULAR PAYPAL CANCEL RETURN
@@ -13340,7 +13788,9 @@ app.use(
   "/api/inventory",
   require("./backend/routes/inventory")({
     supabase,
-    verifyStaffToken
+    verifyStaffToken,
+    getBulkWorkflowExecution,
+    bulkLocalRequest: bulkCashierLocalRequest
   })
 );
 
@@ -13794,7 +14244,7 @@ app.use("/api", (req, res) => {
 // START SERVER
 // =========================================================
 
-const PORT = process.env.PORT || 5500;
+const PORT = process.env.PORT || 5000;
 
 const MODE =
   process.env.JCN_STUDIO_V2_REVIEW_ENV || "standard";
@@ -13858,6 +14308,9 @@ function showStartup() {
 
 }
 
+// Vercel invokes the exported Express app; no local listener or local workers there.
+module.exports = app;
+if (!process.env.VERCEL) {
 const server = HOST
 
   ? app.listen(
@@ -13925,3 +14378,5 @@ server.on("error", error => {
   process.exitCode = 1;
 
 });
+
+}

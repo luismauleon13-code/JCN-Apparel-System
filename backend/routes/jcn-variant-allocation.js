@@ -13,6 +13,31 @@ module.exports = function registerVariantAllocation({
         res.set("Cache-Control","no-store");
         if (productionCatalogToolsEnabled(process.env)) return next();
 
+        // B7.10C: MAIN-local draft allocation only. No inventory activation.
+        const env = process.env;
+        const localDraftEnabled = (() => {
+            try {
+                return env.JCN_MAIN_VARIANT_DRAFT_ENABLED === "true" &&
+                    env.NODE_ENV === "development" &&
+                    !env.VERCEL && !env.VERCEL_ENV &&
+                    env.JCN_STAGING_LOCAL_ONLY !== "true" &&
+                    new URL(env.SUPABASE_URL).origin ===
+                        "https://wxnhqntrydzzwzwrqghk.supabase.co";
+            } catch { return false; }
+        })();
+
+        if (localDraftEnabled) {
+            const host = String(req.headers?.host || "").toLowerCase();
+            const remote = req.socket?.remoteAddress;
+            if (!["localhost:5500", "127.0.0.1:5500", "localhost:5000", "127.0.0.1:5000", "[::1]:5500", "[::1]:5000"].includes(host) ||
+                !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote)) {
+                return res.status(403).json({success:false,message:"Local inventory draft access only."});
+            }
+            // Existing verifyStaffToken and allowRoles still execute next.
+            return next();
+        }
+
+
         let origin = "";
 
         try {
@@ -25,7 +50,7 @@ module.exports = function registerVariantAllocation({
         ) {
             return res.status(503).json({
                 success:false,
-                message:"Variant allocation is available in staging only."
+                message:"Variant allocation is disabled in this environment."
             });
         }
 

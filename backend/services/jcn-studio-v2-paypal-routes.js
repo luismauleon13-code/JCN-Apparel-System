@@ -1,4 +1,3 @@
-
 "use strict";
 
 const {
@@ -9,13 +8,17 @@ const {
     createStudioPayPalPayment
 } = require("./jcn-studio-v2-paypal-payment");
 
+const {
+    requiresBulkPaymentIsolation
+} = require("./unified-order-policy");
+
 const UUID =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const REF = /^[A-Za-z0-9_-]{1,64}$/;
-const { requiresBulkPaymentIsolation } = require("./unified-order-policy");
 
-function isLocalRequest(req) {
+function isLocalRequest(req,env) {
+    if(env.VERCEL||env.VERCEL_ENV||env.NODE_ENV==='production')return require('./jcn-production-origin.cjs').hostedRequest(req,env);
 
     const loopback = [
         "127.0.0.1",
@@ -42,7 +45,9 @@ function mountStudioPayPalRoutes({
 
     function baseUrl() {
 
-        const port = Number(env.PORT || 5000);
+        if(require('./jcn-production-origin.cjs').production(env))return require('./jcn-production-origin.cjs').SITE;
+        if(env.JCN_REGULAR_PAYPAL_RETURN_ORIGIN==='http://localhost:5500' && env.NODE_ENV==='development' && !env.VERCEL && env.JCN_STUDIO_V2_REVIEW_ENV==='normal-local')return 'http://localhost:5500';
+        const port = Number(env.PORT || 5500);
 
         if (
             !Number.isInteger(port) ||
@@ -52,18 +57,33 @@ function mountStudioPayPalRoutes({
             throw new Error("Invalid local port.");
         }
 
-        return "http://127.0.0.1:" + port;
+        return "http://localhost:" + port;
+    }
+
+    function isCustomerAllowed(customerId) {
+        return UUID.test(customerId) && (
+            env.JCN_STUDIO_V2_PAYPAL_GLOBAL_ACCOUNTS_ENABLED === "true" ||
+            customerId === env.JCN_STUDIO_V2_PAYPAL_TEST_CUSTOMER_ID
+        );
+    }
+
+    function promotionEnabled() {
+        return env.JCN_STUDIO_V2_PAYPAL_ONE_PESO_ENABLED === "true" &&
+            env.JCN_STUDIO_V2_PAYPAL_ONE_PESO_OWNER_APPROVED === "true";
     }
 
     function paymentService(req) {
-
+        if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_CLIENT_SECRET ||
+            env.JCN_CAPSTONE_DEMO_CHECKOUT_ENABLED === "true") {
+            throw new Error("Customized payment configuration unavailable.");
+        }
         return createStudioPayPalPayment({
             supabase,
             env,
             provider,
             getOrder,
             returnBase: baseUrl(),
-            localRequest: isLocalRequest(req)
+            localRequest: isLocalRequest(req,env)
         });
     }
 
@@ -76,7 +96,29 @@ function mountStudioPayPalRoutes({
         });
     }
 
-    // A. AUTHENTICATED ORDER AND PAYMENT CREATION
+    // Configuration probe only: no order creation, stock reservation or PayPal call.
+    app.get(
+        "/api/paypal/studio-v2/capabilities",
+        authenticate,
+        (req, res) => {
+            res.set("Cache-Control", "no-store");
+            const customerId = String(req.customer?.id || "");
+            let enabled = false;
+            if (promotionEnabled() && isCustomerAllowed(customerId)) {
+                try {
+                    paymentService(req);
+                    enabled = true;
+                } catch { /* Fail closed. */ }
+            }
+            return res.json({ success: true, enabled, currency: "PHP",
+                pricing_policy: "studio-v2-paypal-one-peso-v1", actual_amount: "1.00", min_quantity: 1,
+                max_quantity: 9, bulk_enabled: false });
+        }
+    );
+
+    /* =====================================================
+       A. AUTHENTICATED ORDER AND PAYMENT CREATION
+    ===================================================== */
 
     app.post(
         "/api/paypal/studio-v2/checkout",
@@ -96,21 +138,20 @@ function mountStudioPayPalRoutes({
                     String(req.customer?.id || "");
 
                 if (
-                    !UUID.test(customerId) ||
-                    customerId !==
-                        env.JCN_STUDIO_V2_PAYPAL_TEST_CUSTOMER_ID
+                    !isCustomerAllowed(customerId)
                 ) {
                     return res.status(403).json({
                         success: false
                     });
                 }
 
+                if (!promotionEnabled()) return unavailable(res);
                 const order = await createStudioPayPalOrder({
                     supabase,
                     env,
                     customerId,
                     body: req.body,
-                    localRequest: isLocalRequest(req)
+                    localRequest: isLocalRequest(req,env)
                 });
 
                 orderId = order.id;
@@ -138,7 +179,9 @@ function mountStudioPayPalRoutes({
         }
     );
 
-    // B. AUTHENTICATED CAPTURE
+    /* =====================================================
+       B. AUTHENTICATED CAPTURE
+    ===================================================== */
 
     app.post(
         "/api/paypal/studio-v2/capture",
@@ -186,8 +229,9 @@ function mountStudioPayPalRoutes({
         }
     );
 
-
-    // AUTHENTICATED CUSTOMIZED PAYPAL CANCELLATION
+    /* =====================================================
+       C. AUTHENTICATED CUSTOMIZED PAYPAL CANCELLATION
+    ===================================================== */
 
     app.post(
         "/api/paypal/studio-v2/cancel-order",
@@ -211,9 +255,7 @@ function mountStudioPayPalRoutes({
                     String(req.body?.system_order_id || "");
 
                 if (
-                    !UUID.test(customerId) ||
-                    customerId !==
-                        env.JCN_STUDIO_V2_PAYPAL_TEST_CUSTOMER_ID
+                    !isCustomerAllowed(customerId)
                 ) {
                     return res.status(403).json({
                         success: false,
@@ -264,10 +306,19 @@ function mountStudioPayPalRoutes({
                     );
                 }
 
-                // Bulk orders must use the separate locked ledger cancellation path.
-                // Legacy PayPal columns can be NULL even after a bulk provider claim.
-                if (requiresBulkPaymentIsolation(order) || order.paypal_refund_id || order.refunded_at) {
-                    throw new Error("Bulk or refunded payment requires reconciliation before cancellation.");
+                // Bulk orders must use the separate locked
+                // ledger cancellation path.
+                // Legacy PayPal columns can be NULL even
+                // after a bulk provider claim.
+
+                if (
+                    requiresBulkPaymentIsolation(order) ||
+                    order.paypal_refund_id ||
+                    order.refunded_at
+                ) {
+                    throw new Error(
+                        "Bulk or refunded payment requires reconciliation before cancellation."
+                    );
                 }
 
                 // Never cancel a started or uncertain payment.
@@ -363,8 +414,9 @@ function mountStudioPayPalRoutes({
         }
     );
 
-
-    // RESUME THE EXISTING CUSTOMIZED PAYMENT
+    /* =====================================================
+       D. RESUME EXISTING CUSTOMIZED PAYMENT
+    ===================================================== */
 
     app.post(
         "/api/paypal/studio-v2/resume",
@@ -385,9 +437,7 @@ function mountStudioPayPalRoutes({
                     String(req.body?.system_order_id || "");
 
                 if (
-                    !UUID.test(customerId) ||
-                    customerId !==
-                        env.JCN_STUDIO_V2_PAYPAL_TEST_CUSTOMER_ID
+                    !isCustomerAllowed(customerId)
                 ) {
                     return res.status(403).json({
                         success: false
@@ -395,6 +445,7 @@ function mountStudioPayPalRoutes({
                 }
 
                 if (!UUID.test(orderId)) {
+
                     return res.status(400).json({
                         success: false
                     });
@@ -408,7 +459,8 @@ function mountStudioPayPalRoutes({
                     order.user_id !== customerId
                 ) {
                     return res.status(404).json({
-                        success: false
+                        success: false,
+                        message: "Order not found."
                     });
                 }
 
@@ -468,9 +520,12 @@ function mountStudioPayPalRoutes({
         }
     );
 
-    // C. BROWSER RETURN
-    // A GET request never captures money.
-    // Frontend must authenticate and POST capture.
+    /* =====================================================
+       E. PAYPAL SUCCESS BROWSER RETURN
+
+       A GET request never captures money.
+       Frontend must authenticate and POST capture.
+    ===================================================== */
 
     app.get(
         "/api/paypal/studio-v2/success",
@@ -483,8 +538,11 @@ function mountStudioPayPalRoutes({
 
                 paymentService(req);
 
-                const orderId = req.query?.system_order_id;
-                const paypalId = req.query?.token;
+                const orderId =
+                    req.query?.system_order_id;
+
+                const paypalId =
+                    req.query?.token;
 
                 if (
                     typeof orderId !== "string" ||
@@ -519,8 +577,11 @@ function mountStudioPayPalRoutes({
         }
     );
 
-    // D. CANCELLATION RETURN
-    // Never mark the order paid or release stock here.
+    /* =====================================================
+       F. PAYPAL CANCELLATION RETURN
+
+       Never mark the order paid or release stock here.
+    ===================================================== */
 
     app.get(
         "/api/paypal/studio-v2/cancel",
@@ -533,7 +594,8 @@ function mountStudioPayPalRoutes({
 
                 paymentService(req);
 
-                const orderId = req.query?.system_order_id;
+                const orderId =
+                    req.query?.system_order_id;
 
                 if (
                     typeof orderId !== "string" ||
@@ -565,6 +627,10 @@ function mountStudioPayPalRoutes({
         }
     );
 }
+
+/* =====================================================
+   MODULE EXPORTS
+===================================================== */
 
 module.exports = {
     mountStudioPayPalRoutes,

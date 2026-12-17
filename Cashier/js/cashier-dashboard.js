@@ -172,6 +172,25 @@ const PAGE_SIZE = 10;
       detailField("PayPal verification", summary.verified === true ? "Verified" : "Not verified");
   }
 
+  function bulkPaymentDetails(order) {
+    const s=order?.bulk_payment;
+    if (!s) return "";
+    if (s.valid!==true) return detailField("Bulk payment ledger", "Unavailable — do not infer payment") + detailField("Original order value",money(order.total_amount));
+    return detailField("Original order value",money(s.original_amount))+
+      detailField("Payment option",s.payment_option)+
+      detailField("Original downpayment + shipping",money(s.original_initial_amount))+
+      detailField("Original remaining merchandise balance",money(s.original_balance_amount))+
+      detailField("Next amount on original schedule",money(s.original_next_amount))+
+      detailField("Configured PayPal downpayment",money(s.configured_initial_amount))+
+      detailField("Configured PayPal balance",money(s.configured_balance_amount))+
+      detailField("Configured price difference (not cash)",money(s.configured_discount_amount))+
+      detailField("Actual verified PayPal captures",money(s.actual_captured_amount))+
+      detailField("Actual verified refunds",money(s.actual_refunded_amount))+
+      detailField("Net PayPal collection (before provider fees)",money(s.actual_net_amount))+
+      detailField("PayPal scheduled remainder",money(s.provider_remaining_amount))+
+      detailField("Ledger state",s.refund_hold?"Refund review":s.balance_verified?"Both stages captured":s.deposit_verified?(s.pricing_policy==='bulk-one-peso-full-v1'?"Full payment captured":"Downpayment captured"):"Awaiting verified payment");
+  }
+
   function dateTime(value) {
 
     if (!value) return "—";
@@ -233,6 +252,14 @@ const PAGE_SIZE = 10;
   /* =====================================================
      07. DELIVERY STATUS
   ===================================================== */
+
+  function paymentRecordBadge(record) {
+    // Keep capture/refund evidence intact while displaying the current order settlement.
+    if (record?.status === "Captured" && record?.bulk_stage && record.order_payment_status) {
+      return badge(record.order_payment_status) + '<small style="display:block;margin-top:4px">Captured</small>';
+    }
+    return badge(record?.status);
+  }
 
   function getDeliveryStatus(order) {
 
@@ -364,6 +391,7 @@ const PAGE_SIZE = 10;
   async function api(path, options = {}) {
 
     let response;
+    if (!token || localStorage.getItem("staffToken") !== token) throw new Error("Staff session changed. Sign in again.");
 
     try {
 
@@ -397,6 +425,7 @@ const PAGE_SIZE = 10;
 
     }
 
+    if (localStorage.getItem("staffToken") !== token) throw new Error("Staff session changed. Sign in again.");
     if (response.status === 401) {
 
       signOut();
@@ -499,7 +528,8 @@ const PAGE_SIZE = 10;
         (order) =>
           String(order.payment_status)
             .toLowerCase() === "paid" &&
-          (!order.regular_paypal || order.regular_paypal.verified === true)
+          (!order.regular_paypal || order.regular_paypal.verified === true) &&
+          (!order.bulk_payment || (order.bulk_payment.valid === true && (order.bulk_payment.balance_verified === true || (order.bulk_payment.pricing_policy==='bulk-one-peso-full-v1' && order.bulk_payment.deposit_verified===true && order.bulk_payment.provider_remaining_amount===0)) && !order.bulk_payment.refund_hold))
       ).length;
 
     const amounts = state.rows
@@ -540,11 +570,11 @@ const PAGE_SIZE = 10;
 
   function renderRows() {
 
-    const isOrders = state.view === "orders";
+    const isOrders = state.view !== "records";
 
     $("tableCaption").textContent =
       isOrders
-        ? "Cashier orders"
+        ? (state.view === "demo" ? "Demo PayPal orders — latest 100 verified receipts" : "Cashier orders")
         : "Payment records";
 
     $("tableHead").innerHTML = isOrders
@@ -606,7 +636,7 @@ const PAGE_SIZE = 10;
                 </small>
                 <small>
                   ${escapeHTML(row.order_type || "Unknown")}
-                  ${row.is_capstone_test ? " ? Test" : ""}
+                  ${row.is_capstone_test ? " · Demonstration" : ""}
                 </small>
               </td>
 
@@ -621,11 +651,12 @@ const PAGE_SIZE = 10;
               <td>
                 ${money(row.total_amount)}
                 ${row.regular_paypal ? `<small>Net payable: ${money(row.regular_paypal.payable_amount)}</small><small>Verified paid: ${money(row.regular_paypal.paid_amount)}</small>` : ""}
+                ${row.bulk_payment ? (row.bulk_payment.valid ? `<small>Original next amount: ${money(row.bulk_payment.original_next_amount)}</small><small>Actual captured: ${money(row.bulk_payment.actual_captured_amount)}</small>` : `<small>Bulk ledger unavailable</small>`) : ""}
 
                 <small>
                   ${row.is_capstone_test
                     ? "Test charge: " + money(row.test_amount_paid)
-                    : "Due: " + money(row.amount_due)}
+                    : (row.bulk_payment ? "PayPal scheduled due: " : "Due: ") + money(row.amount_due)}
                 </small>
               </td>
 
@@ -676,10 +707,11 @@ const PAGE_SIZE = 10;
 
             <td>
               ${money(row.amount)}
+              ${row.bulk_stage ? `<small>${escapeHTML(row.bulk_stage === "full" ? "Full payment" : row.bulk_stage === "deposit" ? "Downpayment" : "Remaining balance")}</small>${row.original_stage_amount != null ? `<small>Original stage value: ${money(row.original_stage_amount)}</small>` : ""}<small>Original order: ${money(row.original_order_amount)}</small>` : ""}
             </td>
 
             <td>
-              ${badge(row.status)}
+              ${paymentRecordBadge(row)}
             </td>
 
             <td>
@@ -742,10 +774,8 @@ const PAGE_SIZE = 10;
 
     }
 
-    const endpoint =
-      state.view === "orders"
-        ? "/unified-orders"
-        : "/payments";
+    const endpoint = state.view === "demo" ? "/capstone-demo/orders" :
+      state.view === "orders" ? "/unified-orders" : "/payments";
 
     try {
 
@@ -757,12 +787,17 @@ const PAGE_SIZE = 10;
         return;
       }
 
-      const rows =
-        state.view === "orders"
-          ? data.orders
-          : data.payments;
-
-      const total = Number(data.total);
+      let rows = state.view === "records" ? data.payments : data.orders;
+      let total = Number(data.total);
+      if (state.view === "demo") {
+        if (!Array.isArray(rows)) throw new Error("Invalid demonstration history.");
+        rows = rows.map(o => demoOrder(o, data.verification_enabled));
+        const query = normalize(state.query);
+        rows = rows.filter(o => !query || [o.id, o.customer_name, o.order_number].some(v => normalize(v).includes(query)));
+        total = rows.length;
+        state.page = Math.min(state.page, Math.max(1, Math.ceil(total / PAGE_SIZE)));
+        rows = rows.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE);
+      }
 
       if (
         !Array.isArray(rows) ||
@@ -816,6 +851,48 @@ const PAGE_SIZE = 10;
      15. ORDER DETAILS FIELD
   ===================================================== */
 
+  // Only the authenticated demonstration API supplies these rows.
+  const demoPrefix = "capstone-demo:";
+  const demoUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function demoOrder(o, enabled) {
+    if (!o || o.is_capstone_test !== true || !demoUuid.test(o.id || "") ||
+        o.currency !== "PHP" || o.payment_state !== "test_payment_verified" ||
+        Number(o.actual_captured_minor) !== 100 || !o.verified_at ||
+        !/^[A-Za-z0-9_-]{1,64}$/.test(o.paypal_capture_id || "") ||
+        !["Paid", "Partially Paid"].includes(o.demo_payment_status)) {
+      throw new Error("Invalid demonstration receipt.");
+    }
+    const amounts = [o.order_total_minor, o.required_downpayment_minor, o.shipping_minor,
+      o.demo_credited_minor, o.demo_remaining_balance_minor].map(Number);
+    if (amounts.some(n => !Number.isSafeInteger(n) || n < 0) || amounts[3]+amounts[4] !== amounts[0]) {
+      throw new Error("Invalid demonstration amounts.");
+    }
+    const verified = o.cashier_verified === true;
+    return {
+      id: demoPrefix + o.id, revision: verified ? 1 : 0,
+      is_capstone_test: true, is_persistent_demo: true,
+      order_number: "DEMO-" + o.id, order_type: "Customized · " + o.total_quantity + " pcs",
+      customer_name: o.customer_name || "Customer", created_at: o.created_at,
+      total_amount: amounts[0]/100, test_amount_paid: 1,
+      demo_downpayment: amounts[1]/100, demo_shipping: amounts[2]/100,
+      demo_credit: amounts[3]/100, demo_balance: amounts[4]/100,
+      payment_method: "PayPal", payment_status: o.demo_payment_status + " (Demo)",
+      status: verified ? "Ready for demo preparation" : "Awaiting cashier verification (Demo)",
+      verified_at: o.cashier_verified_at || null, cashier_verified_name: o.cashier_name || null,
+      items: Array.isArray(o.items) ? o.items.map(i=>({title:i.title || "Customized garment",size:i.size,color:i.color,quantity:i.quantity,unit_price:i.unit_price})) : [],
+      payments: [{created_at:o.verified_at,reference:o.paypal_capture_id,amount:1,status:"Verified test receipt"}],
+      actions: {can_verify_order: enabled === true && !verified, can_verify_payment:false, can_release:false,
+        can_print_waybill:false, release_reason:"Demonstration only. No commercial settlement, stock deduction or shipment."}
+    };
+  }
+  async function readDemoOrder(id) {
+    const raw = String(id).slice(demoPrefix.length);
+    if (!demoUuid.test(raw)) throw new Error("Invalid demonstration order.");
+    const data = await api("/capstone-demo/order/" + encodeURIComponent(raw));
+    const order = demoOrder(data.order, data.verification_enabled);
+    if (order.id !== id) throw new Error("Demonstration order mismatch.");
+    return order;
+  }
   function detailField(label, value) {
 
     return `
@@ -850,6 +927,8 @@ const PAGE_SIZE = 10;
       };
 
     }
+
+    if (order.is_persistent_demo) return {allowed:false, reason:"Demonstration orders cannot print a shipping waybill."};
 
     const status = normalize(order.status);
 
@@ -1041,6 +1120,9 @@ const PAGE_SIZE = 10;
       state.busy ||
       actions.can_release !== true;
 
+    const receiptButton = $("jcnSendOrderReceipt");
+    if (receiptButton) receiptButton.disabled = state.busy || actions.can_send_receipt !== true;
+
     // Close order details
 
     $("closeDialog").disabled =
@@ -1114,7 +1196,7 @@ const PAGE_SIZE = 10;
           order.customer_phone
         )}
 
-        ${order.regular_paypal ? regularPaymentDetails(order) : detailField(
+        ${order.bulk_payment ? bulkPaymentDetails(order) : order.regular_paypal ? regularPaymentDetails(order) : detailField(
           "Total amount",
           money(order.total_amount)
         )}
@@ -1122,11 +1204,17 @@ const PAGE_SIZE = 10;
         ${detailField(
           order.is_capstone_test
             ? "Actual test payment"
-            : "Amount due",
+            : order.bulk_payment ? "PayPal scheduled remainder" : "Amount due",
           money(order.is_capstone_test
             ? order.test_amount_paid
             : order.amount_due)
         )}
+
+        ${order.is_persistent_demo ?
+          detailField("Simulated merchandise downpayment", money(order.demo_downpayment)) +
+          detailField("Shipping included in demo plan", money(order.demo_shipping)) +
+          detailField("Simulated payment credit", money(order.demo_credit)) +
+          detailField("Simulated remaining balance", money(order.demo_balance)) : ""}
 
         ${detailField(
           "Payment method",
@@ -1168,10 +1256,11 @@ const PAGE_SIZE = 10;
 
         ${detailField(
           "Verified by",
-          order.cashier_verified_name || order.verified_by || "Not yet verified"
+          order.verified_at ? (order.cashier_verified_name || "Staff account unavailable") : "Not yet verified"
         )}
 
-${detailField(
+${order.verified_at && order.cashier_verified_role ? detailField("Verifier role (current)", order.cashier_verified_role) : ""}
+        ${detailField(
           "Order release",
           order.released_at
             ? dateTime(order.released_at)
@@ -1181,11 +1270,17 @@ ${detailField(
       </dl>
 
 
+      ${order.actions?.can_send_receipt === true ? `
+        <div style="margin:16px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <button id="jcnSendOrderReceipt" type="button" style="padding:10px 16px;border:1px solid #d4af37;border-radius:8px;background:#d4af37;color:#171717;font-weight:600;cursor:pointer" ${state.busy ? "disabled" : ""}>Send Receipt to Customer</button>
+          <span class="muted" style="font-size:12px">Uses the saved customer email; does not repeat a sent itemized receipt.</span>
+        </div>` : ""}
+
       <!-- ORDERED ITEMS -->
 
       <h3>Ordered items</h3>
 
-      ${items.some(item => item.is_customized === true) ? `
+      ${!order.is_persistent_demo && items.some(item => item.is_customized === true) ? `
         <p style="color:#e6c35c;font-weight:600">Customized product · Approved artwork</p>
         <button type="button" data-jcn-approved-order="${escapeHTML(order.id)}">View Design Details</button>
       ` : ""}
@@ -1310,7 +1405,7 @@ ${detailField(
                     </td>
 
                     <td>
-                      ${badge(payment.status)}
+                      ${paymentRecordBadge(payment)}
                     </td>
 
                   </tr>
@@ -1364,6 +1459,22 @@ ${detailField(
 
     `;
 
+    const receiptButton = $("jcnSendOrderReceipt");
+    if (receiptButton) receiptButton.addEventListener("click", async () => {
+      if (state.busy || state.selected?.id !== order.id || order.actions?.can_send_receipt !== true) return;
+      state.busy = true;
+      updateActionButtons();
+      showNotice("Checking receipt delivery…",false,true);
+      try {
+        const data = await api(`/orders/${encodeURIComponent(order.id)}/send-receipt`, {method:"POST"});
+        showNotice(data.message || "Receipt delivery not confirmed.", data.receipt_delivery?.status !== "sent",true);
+      } catch (error) {
+        showNotice(error.message,true,true);
+      } finally {
+        state.busy = false;
+        updateActionButtons();
+      }
+    });
     updateActionButtons();
 
   }
@@ -1424,7 +1535,7 @@ ${detailField(
 
     try {
 
-      const data = await api(
+      const data = String(id).startsWith(demoPrefix) ? {order:await readDemoOrder(id)} : await api(
         String(id).startsWith("capstone:")
           ? `/capstone/order/${encodeURIComponent(id)}`
           : `/orders/${encodeURIComponent(id)}`
@@ -1530,7 +1641,9 @@ ${detailField(
         ? "Confirm verification of this capstone test order. No actual fulfillment will occur."
         : config.description;
     $("cashierConfirmHint").textContent =
-      order.is_capstone_test
+      order.is_persistent_demo
+        ? "The verified receipt will be ready for simulated inventory preparation. No commercial payment or shipment."
+        : order.is_capstone_test
         ? "Order status will change to Processing. Historical product details may be unavailable."
         : config.hint;
     $("cashierConfirmOrderNumber").textContent = pendingConfirmation.orderNumber;
@@ -1645,7 +1758,8 @@ ${detailField(
 
     }
 
-    const payload = {
+    if (order.is_persistent_demo && action !== "verify-order") return {success:false,message:"Demonstration action unavailable."};
+    const payload = order.is_persistent_demo ? {order_id: order.id.slice(demoPrefix.length)} : {
       revision: order.revision,
       ...(order.is_capstone_test
         ? { order_id: order.id }
@@ -1682,7 +1796,7 @@ ${detailField(
 
       const data = await api(
 
-        order.is_capstone_test
+        order.is_persistent_demo ? "/capstone-demo/verify" : order.is_capstone_test
           ? "/capstone/verify"
           : `/orders/${encodeURIComponent(order.id)}/${action}`,
 
@@ -1703,7 +1817,14 @@ ${detailField(
 
       );
 
-      state.selected = validateOrder(data.order);
+      if (order.is_persistent_demo) {
+        if (data.success !== true || data.is_capstone_test !== true || data.cashier_verified !== true ||
+            data.order_id !== payload.order_id || Number(data.actual_captured_minor) !== 100) {
+          throw new Error("Demonstration verification could not be confirmed.");
+        }
+        state.selected = await readDemoOrder(order.id);
+        if (!state.selected.verified_at || state.selected.actions.can_verify_order) throw new Error("Refresh to confirm cashier verification.");
+      } else state.selected = validateOrder(data.order);
 
       actionKeys.delete(operation);
 
@@ -2854,6 +2975,7 @@ ${detailField(
        SIDEBAR NAVIGATION
     =============================================== */
 
+    // Retired demo navigation; commercial order and payment views are unchanged.
     document.querySelectorAll("[data-view]")
       .forEach((button) => {
 
@@ -2881,7 +3003,7 @@ ${detailField(
 
               ? "Orders & Payments"
 
-              : "Payment Records";
+              : state.view === "demo" ? "Demo PayPal Orders" : "Payment Records";
 
           $("statusFilter").hidden =
             state.view !== "orders";

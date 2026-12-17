@@ -286,6 +286,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   setupInventoryLogout();
 
+  setupBulkColorQueue();
   loadPreparationOrders();
 });
 
@@ -372,6 +373,7 @@ function inventoryPaymentMoney(value) {
 
 function isInventoryPaymentEligible(order) {
   if (order.staff_payment_eligible === false || order.payment_eligible === false) return false;
+  if (order.bulk_payment) return order.bulk_payment.valid === true && order.bulk_payment.initial_verified === true && order.staff_payment_eligible === true;
   const regular = inventoryRegularPaymentSummary(order);
   if (regular) return regular.valid === true && regular.verified === true &&
     regular.paid_amount === 1 && regular.outstanding_balance === 0;
@@ -728,6 +730,7 @@ function getPreparationEligibility(order) {
       );
     }
 
+    if (order.bulk_payment && order.bulk_payment.fully_verified !== true) return blocked('Waiting for verified remaining PayPal payment before Ready to Ship.');
     if (order.can_mark_ready === false) {
       return blocked(
         "This order cannot be marked ready."
@@ -763,8 +766,20 @@ function getPreparationEligibility(order) {
 
 function canManageInventoryTracking(order) {
 
-  if (order.is_capstone_test === true) {
-    return false;
+  if (order.is_capstone_test === true) return false;
+
+  // Bulk tracking is supported by the dedicated authenticated logistics gateway.
+  // Require explicit server eligibility and verified settlement; bindings are immutable.
+  if (order.bulk_payment) {
+    const bulk = order.bulk_payment;
+    return bulk.valid === true && bulk.fully_verified === true &&
+      bulk.refund_hold === false && bulk.provider_remaining_amount === 0 &&
+      normalizeInventoryValue(order.payment_status) === "paid" &&
+      normalizeInventoryValue(order.status) === "to ship" &&
+      isInventoryReady(order) && isCashierVerified(order) &&
+      isInventoryPaymentEligible(order) && order.is_ready_for_tracking === true &&
+      !order.cashier_released_at && !order.released_at &&
+      !hasInventoryTracking(order) && !order.aftership_tracking_id;
   }
 
   const orderStatus = normalizeInventoryValue(
@@ -1703,12 +1718,6 @@ ${order.is_capstone_test === true ? `
     Capstone test order ? Simulated preparation only
   </p>
 ` : ""}
-${order.cashier_verified_name ? `
-  <p>
-    <strong>Verified by:</strong>
-    ${escapeInventoryHtml(order.cashier_verified_name)}
-  </p>
-` : ""}
 <!-- CUSTOMER AND PAYMENT -->
 
       <p>
@@ -1732,7 +1741,15 @@ ${order.cashier_verified_name ? `
       </p>
 
 
-      ${inventoryRegularPaymentSummary(order) ? (() => {
+      ${order.bulk_payment ? (() => {
+        const b=order.bulk_payment;
+        if (!b.valid) return '<p>Bulk payment ledger requires reconciliation.</p>';
+        return `<p><strong>Payment option:</strong> ${escapeInventoryHtml(b.payment_option)}</p>
+          <p><strong>Original order value:</strong> ${escapeInventoryHtml(inventoryPaymentMoney(b.original_amount))}</p>
+          <p><strong>Actual PayPal captured:</strong> ${escapeInventoryHtml(inventoryPaymentMoney(b.actual_captured_amount))}</p>
+          <p><strong>Scheduled PayPal remainder:</strong> ${escapeInventoryHtml(inventoryPaymentMoney(b.provider_remaining_amount))}</p>
+          <p><strong>Payment:</strong> ${b.fully_verified?'Fully verified':b.initial_verified?'Downpayment verified':'Needs verification'}</p>`;
+      })() : inventoryRegularPaymentSummary(order) ? (() => {
         const summary = inventoryRegularPaymentSummary(order);
         return `<p><strong>Original order value:</strong> ${escapeInventoryHtml(inventoryPaymentMoney(summary.original_amount))}</p>
           <p><strong>PayPal discount:</strong> ${escapeInventoryHtml(inventoryPaymentMoney(summary.discount_amount))}</p>
@@ -1834,6 +1851,15 @@ ${order.cashier_verified_name ? `
       </p>
 
 
+      ${verified ? `
+        <p><strong>Verified by:</strong>
+          ${escapeInventoryHtml(order.cashier_verified_name || "Staff name unavailable")}
+          ${order.cashier_verified_role ? `(${escapeInventoryHtml(order.cashier_verified_role)})` : ""}
+        </p>
+        ${order.cashier_verified_at ? `<p><strong>Verified at:</strong>
+          ${escapeInventoryHtml(formatOrderDate({created_at: order.cashier_verified_at}))}</p>` : ""}
+      ` : ""}
+
       <!-- PAYMENT WARNING -->
 
       ${
@@ -1857,7 +1883,7 @@ ${order.cashier_verified_name ? `
           ? `
               <p class="positive">
 
-                Verified by cashier.
+                Order verification complete.
                 Ready to start preparation.
 
               </p>
@@ -3217,3 +3243,400 @@ function setupInventoryLogout() {
 /* =========================================================
    END OF ORDER PREPARATION JAVASCRIPT
 ========================================================= */
+
+/* B6.9: Actual bulk color confirmation queue. Separate from paid order preparation. */
+function setupBulkColorQueue() {
+  if (location.protocol !== 'http:' || !['localhost','127.0.0.1'].includes(location.hostname) || location.port !== '5500') return;
+  const main = document.getElementById('main') || document.querySelector('main');
+  if (!main || document.getElementById('jcnBulkColorQueue')) return;
+  const token = localStorage.getItem('staffToken');
+  if (!token) return;
+  const base = '/api/staff/studio-v2/bulk-integration';
+  let busy = false;
+  let generation = 0;
+  const current = () => localStorage.getItem('staffToken') === token;
+  function element(tag, text, parent) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = String(text);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  const section = element('section');
+  section.id = 'jcnBulkColorQueue';
+  section.className = 'bulk-orders-group';
+  section.style.borderBottom = '1px solid rgba(212,175,55,0.25)';
+  section.style.marginBottom = '20px';
+  section.style.padding = '0 0 16px';
+  section.setAttribute('aria-label','Awaiting garment color confirmation');
+  const header = element('div',undefined,section);
+  header.style.display = 'flex';
+  header.style.flexWrap = 'wrap';
+  header.style.gap = '12px';
+  header.style.alignItems = 'center';
+  header.style.justifyContent = 'space-between';
+  const heading = element('h3','Bulk Orders - Awaiting Color Confirmation',header);
+  heading.style.fontSize = '15px';
+  const refresh = element('button','Refresh bulk orders',header);
+  refresh.type = 'button';
+  const message = element('p','Loading bulk orders...',section);
+  message.setAttribute('role','status');
+  const cards = element('div',undefined,section);
+  const orderResults = document.getElementById('orderResults');
+  const orderList = document.getElementById('orderList');
+
+  if (!orderResults || !orderList ||
+      orderList.parentElement !== orderResults) return;
+
+  orderResults.insertBefore(section, orderList);
+  function setMessage(text) { message.textContent = text; }
+  function hideIfSessionChanged() {
+    if (current()) return false;
+    cards.replaceChildren();
+    setMessage('Staff session changed. Reopen this page.');
+    refresh.disabled = true;
+    return true;
+  }
+  async function request(endpoint,body) {
+    if (!current()) throw Error('Staff session changed.');
+    const response = await fetch(base + endpoint, {
+      method: body === undefined ? 'GET' : 'POST',
+      cache:'no-store',
+      headers:{Authorization:'Bearer '+token,...(body === undefined ? {} : {'Content-Type':'application/json'})},
+      ...(body === undefined ? {} : {body:JSON.stringify(body)})
+    });
+    const data = await response.json();
+    if (!current()) throw Error('Staff session changed.');
+    if (!response.ok || data.success !== true) {
+      const e = Error(response.status === 503 ? 'Bulk workflow is not enabled yet.' : 'Unable to verify bulk workflow. Refresh before retrying.');
+      e.status = response.status;
+      throw e;
+    }
+    return data;
+  }
+
+  async function confirmPhysicalGarments(order, items) {
+
+    const dialog = document.createElement('dialog');
+
+    dialog.id = 'jcnBulkColorDialog';
+
+    dialog.setAttribute(
+        'aria-labelledby',
+        'jcnBulkColorDialogTitle'
+    );
+
+    dialog.style.cssText =
+        'width:min(460px,calc(100vw - 32px));' +
+        'max-height:90vh;overflow:auto;' +
+        'box-sizing:border-box;padding:24px;' +
+        'background:#171717;color:#f5f5f5;' +
+        'border:1px solid #b99a46;' +
+        'border-radius:18px;' +
+        'box-shadow:0 24px 80px rgba(0,0,0,.65);';
+
+    const style = element('style', undefined, dialog);
+
+    style.textContent =
+        '#jcnBulkColorDialog::backdrop{' +
+        'background:rgba(0,0,0,.72);' +
+        'backdrop-filter:blur(4px);}' +
+        '#jcnBulkColorDialog button:focus-visible{' +
+        'outline:2px solid #f8dc86;outline-offset:3px;}';
+
+    const icon = element('div', undefined, dialog);
+
+    icon.style.cssText =
+        'width:64px;height:64px;margin:0 auto 18px;' +
+        'display:grid;place-items:center;' +
+        'border:2px solid #d4af37;border-radius:50%;' +
+        'color:#e4b94f;font-size:28px;';
+
+    const iconSymbol = element('i', undefined, icon);
+
+    iconSymbol.className = 'fa-solid fa-box-circle-check';
+
+    const title = element(
+        'h2',
+        'Confirm Garment Colors',
+        dialog
+    );
+
+    title.id = 'jcnBulkColorDialogTitle';
+
+    title.style.cssText =
+        'font-size:21px;margin:0 0 8px;' +
+        'text-align:center;font-weight:700;';
+
+    const reference = element(
+        'p',
+        'Order #' + order.order_number,
+        dialog
+    );
+
+    reference.style.cssText =
+        'text-align:center;color:#c8b57b;' +
+        'font-size:13px;margin:0 0 20px;';
+
+    const summary = element('div', undefined, dialog);
+
+    summary.style.cssText =
+        'background:#202020;border:1px solid #363329;' +
+        'border-radius:12px;padding:14px;';
+
+    let total = 0;
+
+    for (const item of items) {
+
+        const row = element('div', undefined, summary);
+
+        row.style.cssText =
+            'display:flex;align-items:center;' +
+            'justify-content:space-between;gap:12px;' +
+            'padding:12px 0;' +
+            'border-bottom:1px solid #38352e;';
+
+        const details = element('div', undefined, row);
+
+        const name = element(
+            'strong',
+            item.color + ' - ' + item.size,
+            details
+        );
+
+        name.style.cssText =
+            'display:block;font-size:14px;';
+
+        const product = element(
+            'small',
+            item.title || 'Garment',
+            details
+        );
+
+        product.style.color = '#aaa';
+
+        const quantity = element(
+            'strong',
+            item.quantity + ' pcs',
+            row
+        );
+
+        quantity.style.cssText =
+            'color:#e4b94f;white-space:nowrap;';
+
+        total += Number(item.quantity);
+    }
+
+    const totalRow = element('div', undefined, summary);
+
+    totalRow.style.cssText =
+        'display:flex;justify-content:space-between;' +
+        'padding-top:14px;font-weight:700;';
+
+    element('span', 'Total garments', totalRow);
+
+    const totalValue = element(
+        'span',
+        total + ' pcs',
+        totalRow
+    );
+
+    totalValue.style.color = '#e4b94f';
+
+    const description = element(
+        'p',
+        'Confirm only after physically checking all listed garments. No payment will be collected.',
+        dialog
+    );
+
+    description.style.cssText =
+        'text-align:center;color:#b9b9b9;' +
+        'font-size:13px;line-height:1.6;' +
+        'margin:18px 0;';
+
+    const form = element('form', undefined, dialog);
+
+    form.method = 'dialog';
+
+    form.style.cssText =
+        'display:flex;gap:10px;margin-top:16px;';
+
+    const cancel = element('button', 'Cancel', form);
+
+    cancel.type = 'submit';
+    cancel.value = 'cancel';
+    cancel.autofocus = true;
+
+    cancel.style.cssText =
+        'flex:1;padding:13px 10px;' +
+        'background:#242424;color:#eee;' +
+        'border:1px solid #555;border-radius:9px;' +
+        'cursor:pointer;font-weight:600;';
+
+    const confirmButton = element(
+        'button',
+        'Confirm Colors',
+        form
+    );
+
+    confirmButton.type = 'submit';
+    confirmButton.value = 'confirm';
+
+    confirmButton.style.cssText =
+        'flex:1;padding:13px 10px;' +
+        'background:linear-gradient(135deg,#f4d475,#d4af37);' +
+        'color:#151515;border:0;border-radius:9px;' +
+        'cursor:pointer;font-weight:700;';
+
+    document.body.appendChild(dialog);
+
+    return new Promise(resolve => {
+
+        dialog.returnValue = 'cancel';
+
+        dialog.addEventListener('close', () => {
+
+            const accepted =
+                dialog.returnValue === 'confirm';
+
+            dialog.remove();
+
+            resolve(accepted);
+
+        }, { once: true });
+
+        try {
+
+            dialog.showModal();
+
+        } catch {
+
+            dialog.remove();
+
+            resolve(false);
+        }
+    });
+  }
+
+  function render(orders) {
+    cards.replaceChildren();
+    if (!Array.isArray(orders) || orders.length > 50) throw Error('Invalid bulk order list.');
+    if (!orders.length) { setMessage('No bulk orders awaiting color confirmation.'); return; }
+    setMessage(orders.length + ' bulk order(s) awaiting physical color confirmation.' + (orders.length === 50 ? ' Showing the first 50. Refresh after confirming orders.' : ''));
+    for (const order of orders) {
+      const items = order.inventory_items;
+      if (!Array.isArray(items) || items.length < 1 || items.length > 30) throw Error('Invalid saved inventory items.');
+      const card = element('article',undefined,cards);
+      card.style.border = '1px solid rgba(212,175,55,0.3)';
+      card.style.borderRadius = '10px';
+      card.style.padding = '18px';
+      card.style.marginTop = '12px';
+      const orderHeading = element('h3','Order ' + order.order_number,card);
+
+      orderHeading.style.fontSize = '16px';
+
+      const status = element('span','Awaiting Color Confirmation',card);
+
+      status.style.display = 'inline-block';
+      status.style.padding = '5px 9px';
+      status.style.borderRadius = '6px';
+      status.style.background = 'rgba(212,175,55,0.12)';
+      status.style.color = '#d4af37';
+      status.style.fontSize = '12px';
+
+      element('p','Bulk Order | ' + order.custom_quantity +
+        ' pieces | PayPal / Pending Payment',card);
+      element('p','Check each physical garment color, size and quantity. This is not payment verification.',card);
+      const deadline = new Date(order.payment_expires_at);
+      element('p','Reservation expires: ' + deadline.toLocaleString(),card);
+      const checks = [];
+      const confirm = element('button','Confirm Colors',card);
+      confirm.type = 'button';
+      confirm.disabled = true;
+      for (const item of items) {
+        const label = element('label',undefined,card);
+        label.style.display = 'flex';
+        label.style.gap = '8px';
+        label.style.alignItems = 'center';
+        label.style.margin = '10px 0';
+        label.style.padding = '12px';
+        label.style.border = '1px solid rgba(212,175,55,.16)';
+        label.style.borderRadius = '8px';
+        label.style.background = 'rgba(128,128,128,.06)';
+        label.style.cursor = 'pointer';
+        const input = element('input',undefined,label);
+        input.type = 'checkbox';
+        checks.push(input);
+        element('span',String(item.title || 'Garment') + ' | ' + item.color + ' | ' + item.size + ' | Qty: ' + item.quantity,label);
+        input.addEventListener('change',() => { confirm.disabled = busy || !current() || !checks.every(x => x.checked); });
+      }
+      card.appendChild(confirm);
+      confirm.addEventListener('click',async () => {
+        if (busy || hideIfSessionChanged() || !checks.every(x => x.checked)) return;
+        const selectedGeneration = generation;
+
+        busy = true;
+
+        let accepted = false;
+
+        try {
+
+            accepted = await confirmPhysicalGarments(
+                order,
+                items
+            );
+
+        } finally {
+
+            busy = false;
+        }
+
+        if (
+            !accepted ||
+            hideIfSessionChanged() ||
+            selectedGeneration !== generation ||
+            !card.isConnected ||
+            !checks.every(x => x.checked)
+        ) return;
+        busy = true;
+        refresh.disabled = true;
+        for (const control of cards.querySelectorAll('button,input')) control.disabled = true;
+        let outcome;
+        try {
+          const data = await request('/confirm-colors',{orderId:order.id,expectedItems:items,checked:checks.map((_,index)=>index)});
+          if (data.order?.order_id !== order.id || data.order?.confirmed !== true) throw Error('Confirmation could not be verified.');
+          outcome = 'Garment colors confirmed for '+order.order_number+'. No payment was taken.';
+        } catch {
+          outcome = 'Confirmation could not be verified. Review refreshed orders before retrying.';
+        } finally {
+          busy = false;
+          if (!hideIfSessionChanged()) {
+            cards.replaceChildren();
+            await load();
+            if (current()) setMessage(outcome + ' ' + message.textContent);
+          }
+        }
+      });
+    }
+  }
+  async function load() {
+    if (busy || hideIfSessionChanged()) return;
+    busy = true;
+    const id = ++generation;
+    refresh.disabled = true;
+    cards.replaceChildren();
+    setMessage('Loading verified bulk orders...');
+    try {
+      const data = await request('/awaiting-colors');
+      if (id !== generation || hideIfSessionChanged()) return;
+      render(data.orders);
+    } catch (error) {
+      cards.replaceChildren();
+      if (!hideIfSessionChanged()) setMessage(error.message);
+    } finally {
+      busy = false;
+      if (current()) refresh.disabled = false;
+    }
+  }
+  refresh.addEventListener('click',() => { void load(); });
+  void load();
+}

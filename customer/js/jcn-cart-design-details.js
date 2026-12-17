@@ -931,7 +931,9 @@
         );
 
         note.textContent =
-          "Actual submitted garment and artwork. Read-only preview.";
+          Number(node.dataset.jcnGroupCount || 1) > 1
+            ? `Approved artwork shown on ${item.color || "the first color"} · ${item.size || "first size"}. All variants are listed above.`
+            : "Actual submitted garment and artwork. Read-only preview.";
 
       })
 
@@ -1107,7 +1109,7 @@
             value => value.cartKey === key
           )
 
-        : items[index];
+        : items[Number(node.dataset.jcnCartIndex ?? index)];
 
       if (
         !item ||

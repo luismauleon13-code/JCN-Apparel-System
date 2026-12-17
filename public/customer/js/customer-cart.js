@@ -544,6 +544,84 @@ async function changeCartSize(index, newSize) {
    RENDER CART
 ========================================== */
 
+// Group approved Studio variants for display only. Never merge checkout records.
+function jcnApprovedGroupKey(item) {
+  if (!item || item.source !== "studio-v2" || item.is_customized !== true) return null;
+  const id = String(item.approved_design_id || "");
+  const revision = Number(item.approved_design_version);
+  const product = String(item.product_id || "");
+  if (!id || id !== String(item.custom_design_request_id || "") ||
+      !Number.isSafeInteger(revision) || revision < 1 || !product) return null;
+  return JSON.stringify([id, revision, product]);
+}
+function jcnDisplayGroups(items) {
+  const groups = [], lookup = new Map();
+  items.forEach((item, index) => {
+    const key = jcnApprovedGroupKey(item);
+    let group = key && lookup.get(key);
+    if (!group) {
+      group = { key, indexes: [] };
+      groups.push(group);
+      if (key) lookup.set(key, group);
+    }
+    group.indexes.push(index);
+  });
+  return groups;
+}
+// A group checkbox always represents every original variant index.
+function jcnSelectGroup(indexes, checked) {
+  indexes.forEach(index => checked ? selectedCartIndexes.add(index) : selectedCartIndexes.delete(index));
+}
+function jcnRemoveGroup(indexes) {
+  const removed = new Set(indexes);
+  const next = [], selection = new Set();
+  cart.forEach((item, index) => {
+    if (removed.has(index)) return;
+    if (selectedCartIndexes.has(index)) selection.add(next.length);
+    next.push(item);
+  });
+  cart = next;
+  selectedCartIndexes = selection;
+  saveCart();
+}
+function jcnRenderApprovedGroup(group) {
+  const indexes = group.indexes;
+  const index = indexes[0], item = cart[index];
+  const quantity = indexes.reduce((sum, i) => sum + cartQuantity(cart[i]), 0);
+  const subtotal = indexes.reduce((sum, i) => sum + Number(cart[i].price || 0) * cartQuantity(cart[i]), 0);
+  const valid = indexes.every(i => getCartAvailability(i).valid);
+  const node = document.createElement("div");
+  node.className = "cart-item jcn-approved-group" + (valid ? "" : " cart-unavailable");
+  node.dataset.jcnStudioCartKey = String(item.cartKey || "");
+  node.dataset.jcnCartIndex = String(index);
+  node.dataset.jcnGroupCount = String(indexes.length);
+  node.innerHTML = `
+    <input type="checkbox" class="cart-select" data-index="${index}" aria-label="Select entire approved design">
+    <img class="cart-product-image" alt="Approved garment preview">
+    <div class="item-info">
+      <h3>${escapeCartHTML(item.title || "Customized Garment")}</h3>
+      <p class="jcn-group-meta">${quantity >= 10 ? "Bulk order" : "Customized order"} · ${quantity} pieces · ${indexes.length} variant(s)</p>
+      <p>Size, color and quantity are locked to the approved design.</p>
+      <div class="jcn-variant-list" aria-label="Approved variants">
+        ${indexes.map(i => {
+          const v = cart[i], a = getCartAvailability(i), qty = cartQuantity(v);
+          return `<div class="jcn-variant-row"><div><strong>${escapeCartHTML(v.color || "N/A")} · ${escapeCartHTML(v.size || "N/A")}</strong><p class="stock-status ${a.className}">${escapeCartHTML(a.message)}</p></div><span>Qty: ${qty}</span><strong>${cartMoney(Number(v.price || 0) * qty)}</strong></div>`;
+        }).join("")}
+      </div>
+      <div class="jcn-group-total"><span>Total · ${quantity} pieces</span><strong>${cartMoney(subtotal)}</strong></div>
+    </div>
+    <div class="item-actions"><button type="button" class="remove-btn"><i class="fa-solid fa-trash"></i> Remove Design</button></div>`;
+  const image = node.querySelector(".cart-product-image");
+  image.src = item.image || item.product_image || getCartProduct(item)?.product_image || "https://placehold.co/120x120?text=JCN";
+  image.onerror = () => { image.onerror = null; image.src = "https://placehold.co/120x120?text=JCN"; };
+  const checkbox = node.querySelector(".cart-select");
+  checkbox.checked = indexes.every(i => selectedCartIndexes.has(i));
+  checkbox.indeterminate = !checkbox.checked && indexes.some(i => selectedCartIndexes.has(i));
+  checkbox.addEventListener("change", event => { jcnSelectGroup(indexes, event.target.checked); renderCart(); });
+  node.querySelector(".remove-btn").addEventListener("click", () => jcnRemoveGroup(indexes));
+  return node;
+}
+
 function renderCart() {
   const container = document.getElementById("cartItems");
   const count = document.getElementById("cartCount");
@@ -551,7 +629,7 @@ function renderCart() {
   if (!container) return;
 
   if (count) {
-    count.textContent = `${cart.length} item(s)`;
+    count.textContent = `${jcnDisplayGroups(cart).length} item(s)`;
   }
 
   container.innerHTML = "";
@@ -566,7 +644,12 @@ scheduleShippingQuote();
     return;
   }
 
-  cart.forEach((item, index) => {
+  jcnDisplayGroups(cart).forEach(group => {
+    if (group.key) {
+      container.appendChild(jcnRenderApprovedGroup(group));
+      return;
+    }
+    const index = group.indexes[0], item = cart[index];
     const studioLocked = item.source === "studio-v2";
     const availability = getCartAvailability(index);
     const stock = getSizeStock(item);
@@ -581,6 +664,7 @@ scheduleShippingQuote();
 
     const element = document.createElement("div");
 
+    element.dataset.jcnCartIndex = String(index);
     // Identify the exact customized cart variant.
 if (item.source === "studio-v2") {
   element.dataset.jcnStudioCartKey =
@@ -815,42 +899,9 @@ async function setQty(index, value) {
 
 function removeItem(index) {
   if (!cart[index]) return;
-
-  const target = cart[index];
-
-  const group =
-    target.source === "studio-v2" &&
-    target.approved_design_id;
-
-  const retained = [];
-
-  const newSelection = new Set();
-
-  cart.forEach((item, i) => {
-
-    if (
-      i === index ||
-      (
-        group &&
-        item.source === "studio-v2" &&
-        item.approved_design_id === target.approved_design_id
-      )
-    ) {
-      return;
-    }
-
-    if (selectedCartIndexes.has(i)) {
-      newSelection.add(retained.length);
-    }
-
-    retained.push(item);
-  });
-
-  cart = retained;
-
-  selectedCartIndexes = newSelection;
-
-  saveCart();
+  const key = jcnApprovedGroupKey(cart[index]);
+  const group = jcnDisplayGroups(cart).find(g => key ? g.key === key : g.indexes.includes(index));
+  if (group) jcnRemoveGroup(group.indexes);
 }
 
 function getSelectedItems() {
@@ -1087,6 +1138,13 @@ function scheduleShippingQuote() {
 function updateSummary() {
   const selectedItems = getSelectedItems();
   const hasStudioV2 = selectedItems.some(item => item.source === "studio-v2");
+  const bulk = selectedItems.filter(isCustomizedCartItem).reduce((n, item) => n + cartQuantity(item), 0) >= 10;
+  const method = document.getElementById("paymentMethod");
+  if (method) {
+    const cod = method.querySelector('option[value="COD"]');
+    if (cod) cod.disabled = bulk;
+    if (bulk) method.value = "PayPal";
+  }
 
   const subtotal = selectedItems.reduce(
     (total, item) =>

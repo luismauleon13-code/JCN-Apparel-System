@@ -1,6 +1,6 @@
 /* JCN PayPal isolation: only the new verified regular workflow may be enabled. */
 const LIVE_ORIGIN = "https://jcn-apparel-system.vercel.app";
-const LOCAL_ORIGIN = "http://127.0.0.1:5000";
+const LOCAL_ORIGIN = "http://localhost:5500";
 
 function regularPayPalOrigin(env = process.env) {
     const origin = env.JCN_REGULAR_PAYPAL_RETURN_ORIGIN;
@@ -22,6 +22,7 @@ function assertRegularPayPalReady(env = process.env) {
         env.JCN_REGULAR_PAYPAL_OWNER_APPROVED !== "true" ||
         env.JCN_PAYPAL_ENVIRONMENT !== "live" ||
         env.JCN_PAYPAL_CAPSTONE_TEST_MODE !== "false" ||
+        env.JCN_CAPSTONE_DEMO_CHECKOUT_ENABLED === "true" ||
         env.JCN_PAYPAL_CHECKOUT_MODE !== "verified" ||
         !/^[A-Za-z0-9_-]{1,64}$/.test(String(env.JCN_REGULAR_PAYPAL_MERCHANT_ID || "").trim()) ||
         !env.PAYPAL_CLIENT_ID || !env.PAYPAL_CLIENT_SECRET) {
@@ -80,6 +81,7 @@ const regularRoutes = new Set([
 function legacyPayPalPause(req, res, next) {
     const pathname = String(req.path || "").toLowerCase().replace(/\/+$/, "");
     if (pathname !== "/api/paypal" && !pathname.startsWith("/api/paypal/")) return next();
+    if (String(req.method || "").toUpperCase() === "GET" && pathname === "/api/paypal/regular/capabilities") return next();
     if (pathname === "/api/paypal/studio-v2" || pathname.startsWith("/api/paypal/studio-v2/")) return next();
     if (capstoneRoutes.has(`${String(req.method || "").toUpperCase()} ${pathname}`) &&
         capstonePayPalLocalRequest(req)) return next();
