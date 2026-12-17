@@ -1,9 +1,9 @@
-﻿{
-    "$schema":  "https://openapi.vercel.sh/vercel.json",
-    "crons":  [
-                  {
-                      "path":  "/api/internal/support/worker",
-                      "schedule":  "0 0 * * *"
-                  }
-              ]
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/internal/support/worker",
+      "schedule": "0 0 * * *"
+    }
+  ]
 }
