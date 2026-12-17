@@ -43,10 +43,10 @@ const base = {
 const decide = overrides =>
   route({ ...base, ...overrides });
 
-test("01 - First question goes to AI", () => {
+test("01 - First question prioritizes available staff", () => {
   assert.equal(
-    decide({ firstAnswered: false }).reason,
-    "first_response"
+    decide({ firstAnswered: false }).action,
+    "WAIT_HUMAN"
   );
 });
 
@@ -225,7 +225,7 @@ test("18 - Assigned agent protected", () => {
   );
 });
 
-test("19 - First AI response protected", () => {
+test("19 - Takeover allowed before first AI answer", () => {
   assert.equal(
     canTakeOver(
       {
@@ -234,7 +234,7 @@ test("19 - First AI response protected", () => {
       },
       admin.id
     ),
-    false
+    true
   );
 });
 
@@ -281,5 +281,78 @@ test("23 - Invalid mode rejected", () => {
       mode: "invalid"
     }),
     TypeError
+  );
+});
+
+test("24 - First inquiry uses AI when nobody is online", () => {
+  assert.deepEqual(
+    decide({
+      firstAnswered: false,
+      agents: []
+    }),
+    {
+      action: "AI",
+      reason: "no_available_agent"
+    }
+  );
+});
+
+test("25 - First inquiry uses AI when all staff are busy", () => {
+  assert.equal(
+    decide({
+      firstAnswered: false,
+      agents: [
+        { ...admin, accepting: false },
+        { ...cashier, accepting: false }
+      ]
+    }).action,
+    "AI"
+  );
+});
+
+test("26 - Explicitly busy or away staff are excluded", () => {
+  assert.equal(
+    decide({
+      firstAnswered: false,
+      agents: [
+        { ...admin, availability: "busy" },
+        { ...cashier, availability: "away" }
+      ]
+    }).action,
+    "AI"
+  );
+});
+
+test("27 - Available cashier handles first payment inquiry", () => {
+  assert.deepEqual(
+    decide({
+      firstAnswered: false,
+      category: "payment"
+    }).candidateIds,
+    [cashier.id, admin.id]
+  );
+});
+
+test("28 - Existing human ownership remains protected", () => {
+  assert.equal(
+    decide({
+      firstAnswered: false,
+      assignedAgentId: admin.id
+    }).action,
+    "HUMAN"
+  );
+});
+
+test("29 - Offline staff cannot take over", () => {
+  assert.equal(
+    canTakeOver(
+      {
+        ...base,
+        firstAnswered: false,
+        agents: []
+      },
+      admin.id
+    ),
+    false
   );
 });

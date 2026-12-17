@@ -232,6 +232,18 @@
 
     } = options;
 
+    // Staff dashboard links must also work without a preview query.
+    // This only controls navigation; the support server verifies the session.
+    const staticLink = role !== "admin" && doc?.getElementById("jcnStaffSupportLink");
+    if (staticLink) {
+      const local = Boolean(location &&
+        ["http:", "https:"].includes(location.protocol) &&
+        ["localhost", "127.0.0.1"].includes(location.hostname) &&
+        ["5000", "5500"].includes(location.port));
+      staticLink.style.display = local ? "" : "none";
+      return local;
+    }
+
     if (
       !Object.hasOwn(PAGES, role) ||
       !localPreview(location) ||

@@ -3448,7 +3448,6 @@ updateActionButtons();
 ===================================================== */
 
 if (
-  window.JCNAdminOperations &&
   new URLSearchParams(location.search).get("view") === "records"
 ) {
 

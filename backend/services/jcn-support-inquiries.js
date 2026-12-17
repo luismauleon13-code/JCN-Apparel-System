@@ -263,7 +263,7 @@ function createSupportInquiryHandler({supabase}) {
     if (typeof message !== 'string' || !message.trim() || message.length > 600) return res.status(400).json({success: false, message: 'Enter 1 to 600 characters.'});
     const input = {message, history: Array.isArray(req.body.history) ? req.body.history.slice(-10) : [], customerId: req.customer?.id, supabase, signal: req.signal};
     try {
-      if (humanRequest(message)) return res.json(answer('general', 'Use Request staff to submit a human assistance request. A connection is confirmed only when the conversation shows a human agent.'));
+      if (humanRequest(message)) return res.json(answer('general', 'Staff assistance is routed automatically. A connection is confirmed when the conversation shows a human agent.'));
       const customReply = customizationInquiry(message);
 
       if (customReply) return res.json(customReply);
@@ -277,9 +277,9 @@ function createSupportInquiryHandler({supabase}) {
         });
       if (reply) return res.json(reply);
       if (/\b(?:payment|paypal|cod|bayad)\b/.test(norm(message))) return res.json(answer('payment', 'Checkout shows the available payment methods. To check a payment already made, ask for your order payment status or provide its order reference. Do not send passwords, OTPs or card details here.'));
-      return res.json(answer('general', 'I can check current garment stock and catalog prices, your order/payment/tracking records, or help you request staff. What would you like to check?'));
+      return res.json(answer('general', 'I can check current garment stock and catalog prices, your order/payment/tracking records, or connect you with available customer service staff automatically. What would you like to check?'));
     } catch {
-      return res.json(answer('general', 'I cannot verify those records right now. Please try again, check Shop Products or My Orders, or request staff assistance.'));
+      return res.json(answer('general', 'I cannot verify those records right now. Please try again, check Shop Products or My Orders, or try again when customer support is available.'));
     }
   };
 }

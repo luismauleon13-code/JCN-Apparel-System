@@ -624,7 +624,7 @@ async function setupMasterApparelCatalog() {
         return;
     }
 
-    select.addEventListener("change", () => {
+    select.addEventListener("change", async () => {
 
         const previous = activeApparelTemplate;
 
@@ -644,12 +644,17 @@ async function setupMasterApparelCatalog() {
             "#colorsContainer .colorCheck:checked"
         );
 
-        if (hasSelection && !window.confirm(
-            "Changing the apparel template will reset " +
-            "the selected sizes, colors and quantities. Continue?"
-        )) {
-            select.value = previous?.code || "";
-            return;
+        if (hasSelection) {
+            const selectedCode = select.value;
+            const confirmed = await window.JCNManagementDialogs.confirm(
+                "Changing the apparel template will reset the selected sizes, colors and quantities. Continue?",
+                {title: "Change apparel template", confirmText: "Change template"}
+            );
+            if (!select.isConnected || select.value !== selectedCode || activeApparelTemplate !== previous) return;
+            if (!confirmed) {
+                select.value = previous?.code || "";
+                return;
+            }
         }
 
         activeApparelTemplate = next;

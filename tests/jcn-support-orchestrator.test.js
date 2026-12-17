@@ -107,17 +107,17 @@ const cases = [
   },
 
   {
-    name: "03 - First question remains AI",
+    name: "03 - First question prioritizes human support",
     input: {
       conversation: {
         firstAnswered: false
       }
     },
-    expected: "CLAIM_AI",
+    expected: "QUEUE_HUMAN",
     check(result) {
-      assert.equal(
-        result.reason,
-        "first_response"
+      assert.deepEqual(
+        result.candidateIds,
+        ["admin-1", "cashier-1"]
       );
     }
   },
@@ -551,4 +551,18 @@ test("30 - Planning does not mutate database snapshot", () => {
 
     before
   );
+});
+
+test("First inquiry with no available agents claims AI", () => {
+  const result = decide(
+    context({
+      agents: [],
+      conversation: {
+        firstAnswered: false
+      }
+    })
+  );
+
+  assert.equal(result.action, "CLAIM_AI");
+  assert.equal(result.reason, "no_available_agent");
 });

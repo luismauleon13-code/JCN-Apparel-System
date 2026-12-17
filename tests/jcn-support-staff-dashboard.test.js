@@ -633,3 +633,82 @@ test("21 - All four management roles supported", async () => {
     f.client.dispose();
   }
 });
+
+test("Automatic click takeover uses authenticated acceptance", async () => {
+
+  const f = fixture();
+
+  try {
+    await f.client.refresh();
+    await f.client.selectConversation(CHAT, true);
+
+    const actions = f.calls.filter(
+      call => call.path.endsWith("/accept")
+    );
+
+    assert.equal(actions.length, 1);
+    assert.deepEqual(actions[0].body, {
+      expectedVersion: 1
+    });
+
+    assert.equal(
+      f.client.snapshot().selected.assignedToMe,
+      true
+    );
+
+    assert.equal(
+      f.client.snapshot().messages.length,
+      1
+    );
+  } finally {
+    f.client.dispose();
+  }
+});
+
+test("Opening owned conversation never accepts twice", async () => {
+
+  const f = fixture();
+
+  try {
+    await f.client.refresh();
+    await f.client.selectConversation(OWN, true);
+
+    assert.equal(
+      f.calls.filter(
+        call => call.path.endsWith("/accept")
+      ).length,
+      0
+    );
+
+    assert.equal(
+      f.client.snapshot().selected.assignedToMe,
+      true
+    );
+  } finally {
+    f.client.dispose();
+  }
+});
+
+test("AI-only mode blocks automatic takeover", async () => {
+
+  const f = fixture({ mode: "ai_only" });
+
+  try {
+    await f.client.refresh();
+    await f.client.selectConversation(CHAT, true);
+
+    assert.equal(
+      f.calls.some(
+        call => call.path.endsWith("/accept")
+      ),
+      false
+    );
+
+    assert.equal(
+      f.client.snapshot().messages.length,
+      0
+    );
+  } finally {
+    f.client.dispose();
+  }
+});

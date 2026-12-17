@@ -610,15 +610,8 @@
 
     refresh.id = "jcnSSRefresh";
 
-    const requestStaff = button("Request staff", "jcn-ss-secondary");
-    requestStaff.id = "jcnSSRequestStaff";
-    requestStaff.title = "Request human assistance; availability is confirmed only after acceptance.";
 
-    toolbar.append(
-      older,
-      refresh,
-      requestStaff
-    );
+    toolbar.append(older, refresh);
 
     const messages = el(
       "div",
@@ -735,18 +728,18 @@
       logo.className = "jcn-chat-avatar";
       iconize(logo, "shirt");
       heading.className = "jcn-chat-heading";
-      title.textContent = "JCN AI Assistant";
+      title.textContent = "JCN Smart Support";
       close.className = "jcn-chat-close";
       iconize(close, "minus");
       messages.className = "jcn-chat-messages";
       toolbar.className = "jcn-chat-quick-actions";
       form.className = "jcn-chat-form";
-      input.placeholder = "Ask JCN AI...";
+      input.placeholder = "Type your message...";
       send.className = "";
       iconize(send, "paper-plane");
       notice.className = "jcn-chat-status";
       // Use the original shortcut topics; all messages use the shared client.
-      toolbar.append(requestStaff, older, refresh);
+      toolbar.append(older, refresh);
       for (const [label, question] of [
         ["Design Ideas", "Suggest a minimalist design for a school event."],
         ["Budget Picks", "What T-shirt prices are below 500 pesos?"],
@@ -1028,20 +1021,39 @@
 
       const allowed = controls(snapshot);
 
-      status.textContent = classicAppearance && state.tone === "ai"
-        ? (snapshot.lastError ? "Support connection needs attention" : "Ready to assist")
-        : state.label;
+      const supportLabels = {
+        ai: "AI assistant active",
+        human: "Live staff connected",
+        waiting: "Connecting to available staff...",
+        resolved: "Conversation resolved",
+        offline: state.label
+      };
+
+      const connectionIssue = Boolean(
+        snapshot.lastError
+      );
+
+      status.textContent = connectionIssue
+        ? "Support connection needs attention"
+        : (supportLabels[state.tone] || state.label);
+
       if (classicAppearance) {
-        launcher.dataset.supportTone = snapshot.lastError ? "offline" : state.tone;
+        launcher.dataset.supportTone = connectionIssue
+          ? "offline"
+          : state.tone;
       }
 
       status.className =
         "jcn-ss-status jcn-ss-" +
-        state.tone;
+        (connectionIssue ? "offline" : state.tone);
+
+      input.placeholder =
+        state.tone === "resolved"
+          ? "Conversation resolved"
+          : "Type your message...";
 
       send.disabled = !allowed.canSend;
       for (const shortcut of classicQuick) shortcut.disabled = !allowed.canSend;
-      requestStaff.disabled = !allowed.canSend || ['human', 'waiting'].includes(snapshot.conversation?.state);
 
       // Background history polling must not disable or blur the composer.
       // The send control and client still enforce the exclusive request lock.
@@ -1434,7 +1446,6 @@
       )
     );
 
-    requestStaff.addEventListener('click', () => run(() => client.send('I would like to speak to staff.')));
 
     startNew.addEventListener(
 

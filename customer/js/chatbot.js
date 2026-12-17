@@ -450,10 +450,10 @@ function jcnFormatAssistantReply(target, raw) {
 
 async function initializeJCNChatbot() {
 
+  // JCN LOCAL ALL COMMERCE SUPPORT
   const useManualSupport =
-    JCN_IS_LOCAL &&
-    ["5000", "5500"].includes(location.port) &&
-    location.pathname.endsWith("/dashboard.html");
+    JCN_IS_LOCAL && ["5000", "5500"].includes(location.port) &&
+    ["dashboard.html","customer-shop.html","customer-notifications.html","customer-cart.html","customer-checkout.html","customer-orders.html","customer-profile.html"].includes(location.pathname.split("/").pop());
 
   if (
     !useManualSupport &&
@@ -475,7 +475,7 @@ async function initializeJCNChatbot() {
 
   try {
     const fragmentURL = new URL("chatbot.html", document.baseURI);
-    const response = await fetch(fragmentURL);
+    const response = await fetch(fragmentURL, { cache: "no-store" });
     if (!response.ok) {
       throw new Error(`Chatbot HTML not found: HTTP ${response.status}`);
     }
@@ -535,7 +535,6 @@ if (useManualSupport) {
   const info = get("jcnChatConversationInfo");
   const stateText = get("jcnChatConversationState");
 
-  const requestStaff = get("jcnChatRequestStaff");
   const refresh = get("jcnChatRefresh");
   const retryArea = get("jcnChatRetryArea");
   const retry = get("jcnChatRetry");
@@ -549,7 +548,6 @@ if (useManualSupport) {
     indicator,
     info,
     stateText,
-    requestStaff,
     refresh,
     retryArea,
     retry,
@@ -574,9 +572,9 @@ if (useManualSupport) {
     "customization, payments, delivery and order tracking.";
 
   const states = {
-    ai: "JCN AI Assistant",
-    waiting: "Waiting for available staff",
-    human: "Connected to customer service",
+    ai: "AI assistant active",
+    waiting: "Waiting for staff assistance",
+    human: "Live staff connected",
     resolved: "Conversation resolved",
     offline: "Customer Support"
   };
@@ -714,13 +712,13 @@ if (useManualSupport) {
 
     chatWindow.dataset.supportState = state;
 
-    availability.textContent = states[state];
-    indicator.style.color = colors[state];
+    availability.textContent = snapshot.lastError ? "Support connection unavailable" : states[state];
+    indicator.style.color = colors[snapshot.lastError ? "offline" : state];
 
     const dot = container.querySelector(".jcn-chat-dot");
 
     if (dot) {
-      dot.style.backgroundColor = colors[state];
+      dot.style.backgroundColor = colors[snapshot.lastError ? "offline" : state];
     }
 
     info.hidden = ![
@@ -737,11 +735,6 @@ if (useManualSupport) {
       button.disabled = !connected || locked;
     });
 
-    requestStaff.disabled =
-      !connected ||
-      locked ||
-      state === "waiting" ||
-      state === "human";
 
     refresh.disabled = snapshot.busy;
     refresh.hidden = true;
@@ -914,8 +907,8 @@ if (useManualSupport) {
     toggle.setAttribute(
       "aria-label",
       open
-        ? "Minimize JCN AI Assistant"
-        : "Open JCN AI Assistant"
+        ? "Minimize JCN Smart Support"
+        : "Open JCN Smart Support"
     );
 
     if (open) {
@@ -1003,15 +996,6 @@ if (useManualSupport) {
     });
   });
 
-  requestStaff.addEventListener("click", () => {
-
-    if (requestStaff.disabled) return;
-
-    void sendSupportMessage(
-      "I want to talk to a human agent."
-    );
-
-  });
 
   refresh.addEventListener("click", () => {
 
@@ -1124,7 +1108,7 @@ if (useManualSupport) {
 
       chatWindow.hidden = !open;
       toggle.setAttribute("aria-expanded", String(open));
-      toggle.setAttribute("aria-label", open ? "Minimize JCN AI Assistant" : "Open JCN AI Assistant");
+      toggle.setAttribute("aria-label", open ? "Minimize JCN Smart Support" : "Open JCN Smart Support");
 
       if (open) {
         input.focus();
@@ -1428,7 +1412,7 @@ if (useManualSupport) {
     });
 
     setOpen(false);
-    console.log("JCN AI Assistant initialized for the signed-in customer.");
+    console.log("JCN Smart Support initialized for the signed-in customer.");
   } catch (error) {
     console.error("JCN CHATBOT INITIALIZATION ERROR:", error);
     document.getElementById("jcnChatbotContainer")?.remove();

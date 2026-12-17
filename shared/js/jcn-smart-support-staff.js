@@ -96,6 +96,7 @@
       conversationId: uuid(row.conversationId),
       state: row.state,
       category: row.category,
+      ...(typeof row.customerName === "string" && row.customerName.trim() ? { customerName: Array.from(row.customerName.trim()).slice(0,120).join("") } : {}),
       version: revision(row.version),
       assignedToMe: row.assignedToMe,
       hasPendingMessage: row.hasPendingMessage === true
@@ -116,7 +117,8 @@
     return {
       id: uuid(row.id),
       senderType: row.senderType,
-      content: row.content
+      content: row.content,
+      ...(typeof row.createdAt === "string" && Number.isFinite(Date.parse(row.createdAt)) ? {createdAt: row.createdAt} : {})
     };
   }
 
@@ -157,6 +159,7 @@
     let currentAfterId = null;
 
     let busy = false;
+    let backgroundRefresh = false;
     let disposed = false;
     let polling = false;
     let timer = null;
@@ -175,6 +178,7 @@
         nextAfterId,
         currentAfterId,
         busy,
+        backgroundRefresh,
         disposed,
         error,
         notice
@@ -362,7 +366,7 @@
       }
     }
 
-    async function exclusive(action) {
+    async function exclusive(action, background = false) {
 
       assertSession();
 
@@ -371,6 +375,7 @@
       }
 
       busy = true;
+      backgroundRefresh = background;
       error = null;
 
       publish();
@@ -394,7 +399,7 @@
       } finally {
 
         busy = false;
-
+        backgroundRefresh = false;
         publish();
       }
     }
@@ -546,7 +551,7 @@
       return exclusive(refreshInternal);
     }
 
-    async function selectConversation(id) {
+    async function selectConversation(id, autoTakeover = false) {
 
       return exclusive(async () => {
 
@@ -564,6 +569,13 @@
 
         if (selected.assignedToMe) {
           await readHistory();
+        } else if (
+          autoTakeover === true &&
+          availability?.accepting &&
+          availability?.availability === "available" &&
+          mode !== "ai_only"
+        ) {
+          await mutateInternal("accept");
         }
       });
     }
@@ -622,9 +634,7 @@
       });
     }
 
-    async function mutate(action, value) {
-
-      return exclusive(async () => {
+    async function mutateInternal(action, value) {
 
         if (!selected || !availability) {
           throw fail("NOT_FOUND");
@@ -754,7 +764,12 @@
         return {
           confirmed: true
         };
-      });
+    }
+
+    async function mutate(action, value) {
+      return exclusive(
+        () => mutateInternal(action, value)
+      );
     }
 
     function schedule(delay = pollMs) {
@@ -770,7 +785,7 @@
         try {
 
           if (!busy) {
-            await refresh();
+            await exclusive(refreshInternal, true);
           }
 
         } catch {} finally {
@@ -879,7 +894,6 @@
 
     history.setAttribute("role", "log");
 
-    const accept = button("Accept conversation", "ss-gold");
     const reply = el("textarea", "ss-input");
 
     reply.placeholder = "Type your reply...";
@@ -910,7 +924,6 @@
       chatTitle,
       chatStatus,
       history,
-      accept,
       composer
     );
 
@@ -926,6 +939,13 @@
     let client;
     let lastSelectedId = null;
     let historySignature = "";
+    let inboxSignature = "";
+    let historyConversation = null;
+
+    function displayName(row) { return row?.customerName || "Customer"; }
+    function initials(name) { return name.trim().split(/\s+/).slice(0,2).map(part => Array.from(part)[0] || "").join("").toUpperCase() || "C"; }
+    function avatar(row) { return el("span", "ss-customer-avatar", initials(displayName(row))); }
+    function timeLabel(value) { return value ? new Intl.DateTimeFormat("en-PH", {timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit",hour12:true}).format(new Date(value)) : ""; }
 
     function render(state) {
 
@@ -968,47 +988,29 @@
       next.disabled = blocked || !state.nextAfterId;
       first.disabled = blocked || !state.currentAfterId;
 
-      list.replaceChildren();
-
-      for (const row of state.inbox) {
-
-        const node = button(
-          row.category.replaceAll("_", " ") +
-            " · " +
-            (
-              row.assignedToMe
-                ? "Assigned to you"
-                : row.state === "ai"
-                ? "AI handling"
-                : "Waiting"
-            ),
-          "ss-conversation"
-        );
-
-        node.disabled = blocked;
-
-        node.setAttribute(
-          "aria-pressed",
-          String(
-            state.selected?.conversationId === row.conversationId
-          )
-        );
-
-        node.addEventListener("click", () => {
-
-          run(() =>
-            client.selectConversation(row.conversationId)
-          );
-        });
-
-        list.append(node);
+      // Preserve inbox DOM during unchanged polling responses.
+      const nextInboxSignature = JSON.stringify([state.selected?.conversationId,
+        state.inbox.map(row => [row.conversationId, row.customerName, row.category, row.state, row.assignedToMe, row.hasPendingMessage])]);
+      if (nextInboxSignature !== inboxSignature) {
+        inboxSignature = nextInboxSignature;
+        const scroll = list.scrollTop;
+        list.replaceChildren();
+        for (const row of state.inbox) {
+          const node = button("", "ss-conversation ss-messenger-row");
+          const info = el("span", "ss-customer-info");
+          const status = row.assignedToMe ? "Assigned to you" : row.state === "ai" ? "AI handling" : "Waiting for staff";
+          info.append(el("strong", "ss-customer-name", displayName(row)),
+            el("small", "ss-muted", row.category.replaceAll("_", " ") + " · " + status));
+          node.append(avatar(row), info);
+          if (row.hasPendingMessage) node.append(el("span", "ss-pending-dot", ""));
+          node.setAttribute("aria-pressed", String(state.selected?.conversationId === row.conversationId));
+          node.addEventListener("click", () => run(() => client.selectConversation(row.conversationId, true)));
+          list.append(node);
+        }
+        if (!state.inbox.length) list.append(el("p", "ss-muted", "No conversations on this page."));
+        list.scrollTop = scroll;
       }
-
-      if (!state.inbox.length) {
-        list.append(
-          el("p", "ss-muted", "No conversations on this page.")
-        );
-      }
+      for (const node of list.querySelectorAll("button.ss-conversation")) node.disabled = blocked;
 
       const selected = state.selected;
 
@@ -1021,22 +1023,36 @@
         lastSelectedId = selectedId;
       }
 
-      chatTitle.textContent = selected
-        ? selected.category.replaceAll("_", " ") + " inquiry"
-        : "Select a conversation";
+      const titleKey = selected ? selected.conversationId + "|" + displayName(selected) : "none";
+      if (chatTitle.dataset.profileKey !== titleKey) {
+        chatTitle.dataset.profileKey = titleKey;
+        chatTitle.replaceChildren();
+        if (selected) chatTitle.append(avatar(selected), el("span", "ss-customer-name", displayName(selected)));
+        else chatTitle.textContent = "Select a conversation";
+      }
 
       chatStatus.textContent = selected
         ? selected.assignedToMe
-          ? "You are handling this conversation."
-          : "Accept to view the private chat history."
-        : "Choose a conversation from the inbox.";
-
+          ? "Live support active - assigned to you."
+          : state.busy
+          ? "Connecting to conversation..."
+          : state.mode === "ai_only"
+          ? "AI-only mode is enabled."
+          : !state.availability?.accepting ||
+            state.availability?.availability !== "available"
+          ? "Set yourself as Available to take over."
+          : "Conversation not assigned. Click again to retry."
+        : "Select a customer conversation to start live support.";
       const signature = JSON.stringify([
-        selectedId, state.messages
+        selectedId, displayName(selected), state.messages
       ]);
 
       if (signature !== historySignature) {
 
+        const changedConversation = historyConversation !== selectedId;
+        const nearBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 80;
+        const previousScroll = history.scrollTop;
+        historyConversation = selectedId;
         historySignature = signature;
 
         history.replaceChildren();
@@ -1054,7 +1070,7 @@
               "small",
               "ss-muted",
               {
-                customer: "Customer",
+                customer: displayName(selected),
                 agent: "Human Agent",
                 ai: "JCN Assistant",
                 system: "System"
@@ -1065,25 +1081,19 @@
             el("div", "", row.content)
           );
 
+          if (row.createdAt) bubble.append(el("small", "ss-message-time", timeLabel(row.createdAt)));
           history.append(bubble);
         }
 
-        history.scrollTop = history.scrollHeight;
+        history.scrollTop = changedConversation || nearBottom ? history.scrollHeight : previousScroll;
       }
-
-      accept.hidden = !selected || selected.assignedToMe;
-
-      accept.disabled =
-        blocked ||
-        !state.availability?.accepting ||
-        state.mode === "ai_only";
 
       composer.hidden = !selected?.assignedToMe;
 
       for (const node of [
         reply, send, target, transfer, returnAi, resolve
       ]) {
-        node.disabled = blocked || !selected?.assignedToMe;
+        node.disabled = (node === reply && state.backgroundRefresh ? state.disposed : blocked) || !selected?.assignedToMe;
       }
 
       if (state.mode === "human_only") {
@@ -1151,10 +1161,6 @@
       () => run(() => client.firstPage())
     );
 
-    accept.addEventListener(
-      "click",
-      () => run(() => client.mutate("accept"))
-    );
 
     send.addEventListener("click", async () => {
 
@@ -1171,31 +1177,31 @@
       }
     });
 
+    // Capture the selected conversation/version before an asynchronous dialog.
+    // Never apply a confirmed action to a different conversation.
+    async function confirmedAction(action, message, title, value) {
+      const before = client.snapshot();
+      if (before.disposed || before.busy || !before.selected?.assignedToMe) return;
+      if (!await root.JCNManagementDialogs.confirm(message, { title, confirmText: "Confirm" })) return;
+      const after = client.snapshot();
+      if (after.disposed || after.busy || !after.selected?.assignedToMe ||
+          after.selected.conversationId !== before.selected.conversationId ||
+          after.selected.version !== before.selected.version) {
+        await root.JCNManagementDialogs.alert("The conversation changed. Review the current conversation and try again.", {title:"Conversation updated"});
+        return;
+      }
+      await run(() => client.mutate(action, value));
+    }
+
     transfer.addEventListener("click", () => {
-
-      if (
-        target.value.trim() &&
-        root.confirm("Transfer this conversation?")
-      ) {
-
-        run(() =>
-          client.mutate("transfer", target.value)
-        );
-      }
+      const value = target.value.trim();
+      if (value) void confirmedAction("transfer", "Transfer this conversation?", "Transfer conversation", value);
     });
-
     returnAi.addEventListener("click", () => {
-
-      if (root.confirm("Return this conversation to AI?")) {
-        run(() => client.mutate("return-ai"));
-      }
+      void confirmedAction("return-ai", "Return this conversation to AI?", "Return to AI");
     });
-
     resolve.addEventListener("click", () => {
-
-      if (root.confirm("Resolve this conversation?")) {
-        run(() => client.mutate("resolve"));
-      }
+      void confirmedAction("resolve", "Resolve this conversation?", "Resolve conversation");
     });
 
     function checkSession() {

@@ -91,7 +91,10 @@ function context(input = {}) {
   );
 
   const candidates = active
-    .filter(a => a.accepting === true)
+    .filter(a =>
+      a.accepting === true &&
+      !["busy", "away"].includes(a.availability)
+    )
     .sort(
       (a, b) =>
         rank(a) - rank(b) ||
@@ -149,14 +152,8 @@ function route(input) {
     return ai("ai_only");
   }
 
-  // AI always answers the first question
-  // in Hybrid Mode.
-  if (
-    c.mode === "hybrid" &&
-    !c.firstAnswered
-  ) {
-    return ai("first_response");
-  }
+  // Human-first routing:
+  // Check eligible staff before claiming AI work.
 
   // Existing human assignment.
   if (c.assignedAgentId) {
@@ -207,12 +204,7 @@ function canTakeOver(input, agentId) {
   const c = context(input);
 
   if (
-    c.mode === "ai_only" ||
-    c.aiInFlight ||
-    (
-      c.mode === "hybrid" &&
-      !c.firstAnswered
-    )
+    c.mode === "ai_only" || c.aiInFlight
   ) {
     return false;
   }

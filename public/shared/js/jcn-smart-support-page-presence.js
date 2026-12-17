@@ -388,7 +388,86 @@
     status.setAttribute("role", "status");
     status.style.color = "#d4af37";
 
-    host.before(nav, status);
+    if (view === "staff" && session.role !== "admin") {
+      const roles = {
+        cashier: { title: "Cashier", items: [
+          ["/Cashier/html/cashier-dashboard.html", "wallet", "Orders & Payments"],
+          ["/Cashier/html/cashier-dashboard.html?view=records", "receipt", "Payment Records"]
+        ] },
+        inventory_staff: { title: "Inventory Staff", items: [
+          ["/Inventory/html/inventory-product.html", "shirt", "Manage Products"],
+          ["/Inventory/html/order-preparation.html", "box-open", "Order Preparation"],
+          ["/Inventory/html/stock-history.html", "clock-rotate-left", "Stock History"]
+        ] },
+        graphic_designer: { title: "Graphic Designer", items: [
+          ["/graphic-designer/html/designer-dashboard.html", "palette", "Design Requests"]
+        ] }
+      };
+      const config = roles[session.role];
+      const make = (tag, cls, text) => {
+        const node = doc.createElement(tag);
+        if (cls) node.className = cls;
+        if (text) node.textContent = text;
+        return node;
+      };
+      const sidebar = make("aside", "jcn-unified-sidebar");
+      const brand = make("a", "jcn-unified-brand");
+      brand.href = urls.back;
+      const name = make("span");
+      name.append(make("strong", "", "JCN Apparel"), make("small", "", config.title));
+      brand.append(make("span", "jcn-unified-logo", "JCN"), name);
+      const menu = make("nav", "jcn-unified-nav");
+      menu.setAttribute("aria-label", config.title + " menu");
+      function item(href, icon, label, active = false) {
+        const a = make("a", active ? "active" : "");
+        a.href = href;
+        if (active) a.setAttribute("aria-current", "page");
+        const i = make("i", "fa-solid fa-" + icon);
+        i.setAttribute("aria-hidden", "true");
+        a.append(i, make("span", "", label));
+        menu.append(a);
+      }
+      menu.append(make("div", "jcn-admin-nav-heading", "Operations"));
+      for (const entry of config.items) item(...entry);
+      menu.append(make("div", "jcn-admin-nav-heading", "Customer support"));
+      item(urls.dashboard, "headset", "Smart Support", true);
+      const logout = make("button", "jcn-unified-logout");
+      logout.type = "button";
+      logout.append(make("i", "fa-solid fa-right-from-bracket"), make("span", "", "Logout"));
+      logout.addEventListener("click", async () => {
+        if (!await root.JCNManagementDialogs.confirm("Are you sure you want to logout?", {title:"Logout confirmation", confirmText:"Yes, Logout"})) return;
+        const current = portalApi.readSession(root.localStorage, "staff", session.role);
+        if (current?.token !== session.token) {
+          root.location.replace("/admin/html/admin-login.html");
+          return;
+        }
+        logout.disabled = true;
+        presence.stop("LOGOUT");
+        const controller = new AbortController();
+        const timeout = root.setTimeout(() => controller.abort(), 5000);
+        let confirmed = false;
+        try {
+          const response = await root.fetch("/api/staff/logout", {
+            method: "POST", cache: "no-store", credentials: "same-origin",
+            keepalive: true, signal: controller.signal,
+            headers: { Accept: "application/json", Authorization: "Bearer " + session.token }
+          });
+          confirmed = response.ok && (await response.json())?.success === true;
+        } catch {} finally { root.clearTimeout(timeout); }
+        if (root.localStorage.getItem("staffToken") === session.token && !root.localStorage.getItem("adminToken")) {
+          root.localStorage.removeItem("staffToken");
+          root.localStorage.removeItem("staffUser");
+        }
+        if (!confirmed) await root.JCNManagementDialogs.alert("Server logout could not be confirmed. Presence will expire automatically.", {title:"Connection notice"});
+        root.location.replace("/admin/html/admin-login.html");
+      });
+      sidebar.append(brand, make("p", "jcn-unified-label", "Staff workspace"), menu, logout);
+      doc.body.prepend(sidebar);
+      doc.body.classList.add("jcn-unified-fixed", "jcn-unified-support");
+      host.before(status);
+    } else {
+      host.before(nav, status);
+    }
 
     function readToken() {
 

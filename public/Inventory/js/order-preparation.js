@@ -2919,7 +2919,7 @@ async function saveJntTracking(event) {
 
   const isUpdate = hasInventoryTracking(order);
 
-  const confirmed = window.confirm(
+  const confirmed = await window.JCNManagementDialogs.confirm(
 
     `${isUpdate ? "Update" : "Register"} J&T tracking number?\n\n` +
 
@@ -2927,10 +2927,13 @@ async function saveJntTracking(event) {
 
     `Tracking Number: ${trackingNumber}\n\n` +
 
-    "Please make sure this is the correct J&T waybill number."
+    "Please make sure this is the correct J&T waybill number.",
+    {title: "Confirm tracking number", confirmText: "Confirm tracking"}
   );
 
-  if (!confirmed) {
+  if (!confirmed || selectedTrackingOrder !== order || isInventoryPageBusy() ||
+      !trackingInput.isConnected || trackingInput.value.trim() !== trackingNumber ||
+      !canManageInventoryTracking(order) || isDuplicateTrackingNumber(trackingNumber, order.id)) {
     return;
   }
 

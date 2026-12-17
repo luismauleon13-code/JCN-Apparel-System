@@ -20,7 +20,9 @@
   const LOGIN_PAGE = "admin-login.html";
 
   const REPORT_TIMEZONE = "Asia/Manila";
-  const TODAY_REPORT_LIMIT = 3;
+  // JCN COMMERCIAL REPORTS V19
+  const TODAY_REPORT_LIMIT = 5;
+  let reportRange = "day";
 
   const $ = id => document.getElementById(id);
 
@@ -72,16 +74,27 @@
   function moneyMinor(value, pdf = false) {
     return value === null ? "Needs review" : (pdf ? pesoPDF(value / 100) : peso(value / 100));
   }
-  function reportAmountText(order, pdf = false) {
+  function isPaidReportOrder(order) {
     const m = reportMoney(order);
-    return ["Gross: " + moneyMinor(m.gross_minor, pdf),
-      "Discount: " + (m.discount_minor === null ? "N/A" : moneyMinor(m.discount_minor, pdf)),
-      "Collected: " + (m.collected_minor === null && ["cancelled", "test"].includes(m.source) ? "Excluded" : moneyMinor(m.collected_minor, pdf)),
-      ...(m.source === 'bulk-paypal' ? [
-        'PayPal captured: ' + moneyMinor(m.captured_minor, pdf),
-        'PayPal refunded: ' + moneyMinor(m.refunded_minor, pdf)
-      ] : []), m.collection_status].join("\n");
+    const norm = v => String(v ?? "").trim().toLowerCase();
+    const payment = norm(order.payment_status);
+    const status = norm(order.status);
+    const method = norm(order.payment_method);
+    if (payment !== "paid" || ["pending", "pending payment", "cancelled", "canceled", "refunded"].includes(status)) return false;
+    if (m.gross_minor === null || m.collected_minor === null || m.collected_minor < 0) return false;
+    if (method === "cod") return m.source === "cod-recorded" && m.collected_minor === m.gross_minor;
+    if (method !== "paypal") return false;
+    if (m.source === "bulk-paypal") return m.collection_status === "Verified bulk PayPal ledger" && m.refunded_minor === 0;
+    return ["regular-paypal", "studio-paypal"].includes(m.source);
   }
+  function reportAmountText(order, pdf = false) {
+    return moneyMinor(reportMoney(order).gross_minor, pdf);
+  }
+  function reportMethod(order) {
+    return String(order.payment_method || "").trim().toLowerCase() === "paypal" ? "PayPal" : "COD";
+  }
+
+
   function financialSummary(orders) {
     const totals = {gross:0, discount:0, collected:0, review:0};
     for (const order of orders) {
@@ -98,18 +111,8 @@
   function financialCaption(f, pdf = false) {
     return `Known gross: ${moneyMinor(f.gross, pdf)} | Recorded discounts: ${moneyMinor(f.discount, pdf)} | Unresolved: ${f.review}`;
   }
-  function updateFinancialCaption(orders, available = true) {
-    const sales = $("reportTotalSales");
-    if (!sales) return;
-    let note = $("jcnReportFinancialCaption");
-    if (!note) {
-      note = document.createElement("small");
-      note.id = "jcnReportFinancialCaption";
-      note.style.display = "block";
-      note.style.whiteSpace = "normal";
-      sales.insertAdjacentElement("afterend", note);
-    }
-    note.textContent = available ? "Known collections (verified PayPal + recorded COD; order creation dates). " + financialCaption(financialSummary(orders)) : "Financial data unavailable.";
+  function updateFinancialCaption() {
+    $("jcnReportFinancialCaption")?.remove();
   }
 
   function peso(value) {
@@ -152,51 +155,17 @@
 
   function displayDate(value, includeTime = false) {
     if (!value) return "N/A";
-
     const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-      return "N/A";
-    }
-
-    const options = {
-      timeZone: REPORT_TIMEZONE
-    };
-
-    return includeTime
-      ? date.toLocaleString("en-PH", options)
-      : date.toLocaleDateString("en-PH", options);
+    if (!Number.isFinite(date.getTime())) return "N/A";
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: REPORT_TIMEZONE, month: "short", day: "numeric", year: "numeric"
+    }).formatToParts(date);
+    const part = type => parts.find(p => p.type === type)?.value;
+    const result = part("month").replace(/\.$/, "") + ". " + part("day") + ", " + part("year");
+    return includeTime ? result + ", " + date.toLocaleTimeString("en-US", {timeZone: REPORT_TIMEZONE, hour:"numeric", minute:"2-digit", hour12:true}) : result;
   }
+  function displayPDFDate(value) { return displayDate(value); }
 
-  function displayPDFDate(value) {
-    if (!value) return "N/A";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-      return "N/A";
-    }
-
-    const formattedDate = date.toLocaleDateString("en-GB", {
-      timeZone: REPORT_TIMEZONE,
-      day: "2-digit",
-      month: "short",
-      year: "numeric"
-    });
-
-    const formattedTime = date.toLocaleTimeString("en-US", {
-      timeZone: REPORT_TIMEZONE,
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true
-    });
-
-    return `${formattedDate}\n${formattedTime}`;
-  }
-
-  // ========================================================
-  // 06. PHILIPPINE DATE FORMAT
-  // ========================================================
 
   const reportDateFormatter = new Intl.DateTimeFormat(
     "en-PH",
@@ -333,7 +302,7 @@
     const row = document.createElement("tr");
     const cell = document.createElement("td");
 
-    cell.colSpan = 5;
+    cell.colSpan = 10;
 
     cell.className = isError
       ? "empty error"
@@ -358,6 +327,7 @@
 
     switch (normalized) {
 
+      case "paid":
       case "completed":
       case "delivered":
         return "status-badge badge-success";
@@ -469,164 +439,69 @@
   // 13. RENDER REPORT TABLE ROWS
   // ========================================================
 
-  function renderReportRows(
-    tableId,
-    orders,
-    emptyMessage
-  ) {
-
+  function renderReportRows(tableId, orders, emptyMessage) {
     const table = $(tableId);
-
     if (!table) return;
-
-    if (!orders.length) {
-
-      tableMessage(
-        emptyMessage,
-        false,
-        tableId
-      );
-
-      return;
-
-    }
-
-    const fragment =
-      document.createDocumentFragment();
-
-    orders.forEach(order => {
-
-      const row =
-        document.createElement("tr");
-
-      const values = [
-
-        `#${String(order.id || "").slice(0, 8)}`,
-        "Order Report",
-        displayDate(order.created_at),
-        reportAmountText(order)
-
-      ];
-
-      values.forEach(value => {
-
-        const cell =
-          document.createElement("td");
-
-        cell.textContent = value;
-        cell.style.whiteSpace = "pre-line";
-
+    if (!orders.length) { tableMessage(emptyMessage, false, tableId); return; }
+    const fragment = document.createDocumentFragment();
+    for (const order of orders) {
+      const row = document.createElement("tr");
+      const add = (value, className = "") => {
+        const cell = document.createElement("td");
+        cell.textContent = value ?? "—";
+        if (className) cell.className = className;
         row.append(cell);
-
-      });
-
-      // STATUS BADGE
-
-      const statusCell =
-        document.createElement("td");
-
-      const badge =
-        document.createElement("span");
-
-      badge.className =
-        getStatusClass(order.status);
-
-      badge.textContent =
-        order.status || "N/A";
-
-      statusCell.append(badge);
-      row.append(statusCell);
-
+        return cell;
+      };
+      const badge = (value) => {
+        const cell = add("");
+        const span = document.createElement("span");
+        span.className = getStatusClass(value);
+        span.textContent = value;
+        cell.append(span);
+      };
+      add(order.order_number || "#" + String(order.id || "").slice(0,8), "jcn-report-id");
+      add(order.customer_name || "—");
+      add(order.customer_email || "—");
+      add(order.customer_phone || "—");
+      add(reportAmountText(order), "jcn-report-amount");
+      add(reportMethod(order));
+      badge("Paid");
+      badge(order.status || "—");
+      add(order.tracking_number || "—");
+      add(displayDate(order.created_at), "jcn-report-date");
       fragment.append(row);
-
-    });
-
-    table.replaceChildren(fragment);
-
-  }
-
-  // ========================================================
-  // 14. TODAY'S RECENT REPORT SUMMARY
-  // ========================================================
-
-  function renderReportTable() {
-
-    const today =
-      reportDateKey(new Date());
-
-    const todayOrders =
-      sortedReportOrders().filter(order => {
-
-        return reportDateKey(
-          order.created_at
-        ) === today;
-
-      });
-
-    setText("todayReportDate", today);
-
-    // MAXIMUM THREE REPORTS
-
-    const visibleOrders =
-      todayOrders.slice(0, TODAY_REPORT_LIMIT);
-
-    renderReportRows(
-      "reportTable",
-      visibleOrders,
-      "No reports today."
-    );
-
-    if (todayOrders.length > 0) {
-
-      setText(
-        "todayReportCount",
-        `Showing ${visibleOrders.length} of ` +
-        `${todayOrders.length} available reports today`
-      );
-
-    } else {
-
-      setText("todayReportCount", "");
-
     }
-
+    table.replaceChildren(fragment);
+  }
+  function currentReportPeriod() {
+    return getExportReportData(reportRange, phDateISO());
+  }
+  function renderReportTable() {
+    const data = currentReportPeriod();
+    if (!data) return;
+    const orders = data.orders;
+    const summary = calculatePDFSummary(orders);
+    setText("todayReportDate", data.period);
+    setText("jcnPeriodOrderValue", peso(summary.totalOrderValue));
+    setText("jcnPeriodCollected", peso(summary.totalSales));
+    setText("jcnPeriodPaid", String(summary.totalOrders));
+    setText("jcnPeriodCompleted", String(summary.completedOrders));
+    document.querySelectorAll("[data-report-period]").forEach(button => {
+      const active = button.dataset.reportPeriod === reportRange;
+      button.setAttribute("aria-pressed", String(active));
+    });
+    const visibleOrders = orders.slice(0, TODAY_REPORT_LIMIT);
+    renderReportRows("reportTable", visibleOrders, "No verified paid transactions for this period.");
+    setText("todayReportCount", orders.length ? "Showing " + visibleOrders.length + " of " + orders.length + " paid transactions" : "");
     renderReportHistory();
-
   }
-
-  // ========================================================
-  // 15. REPORT HISTORY
-  // ========================================================
-
   function renderReportHistory() {
-
-    const filter =
-      $("reportHistoryFilter")?.value || "all";
-
-    const filteredOrders =
-      sortedReportOrders().filter(order => {
-
-        return filter === "all" ||
-          reportStatusGroup(order) === filter;
-
-      });
-
-    renderReportRows(
-      "allReportTable",
-      filteredOrders,
-      "No reports found in this category."
-    );
-
-    setText(
-      "reportHistoryCount",
-      `${filteredOrders.length} available reports`
-    );
-
+    const filter = $("reportHistoryFilter")?.value || "all";
+    const orders = (currentReportPeriod()?.orders || []).filter(order => filter === "all" || reportStatusGroup(order) === filter);
+    renderReportRows("allReportTable", orders, "No verified paid transactions for this period.");
+    setText("reportHistoryCount", orders.length + " paid transactions");
   }
-
-  // ========================================================
-  // 16. MONTHLY SALES OVERVIEW
-  // ========================================================
 
   function renderMonthlySalesChart() {
 
@@ -724,6 +599,7 @@
   function resetReportSummary() {
 
     setText("reportTotalSales", "—");
+    ["jcnPeriodOrderValue","jcnPeriodCollected","jcnPeriodPaid","jcnPeriodCompleted"].forEach(id => setText(id,"—"));
     updateFinancialCaption([], false);
     setText("reportTotalOrders", 0);
     setText("reportTotalUsers", 0);
@@ -763,7 +639,7 @@
 
     setText(
       "todayReportDate",
-      reportDateKey(new Date())
+      displayDate(new Date())
     );
 
     tableMessage(
@@ -1093,6 +969,7 @@ function showNotification(icon, title, message) {
 
           Number.isFinite(timestamp) &&
 
+          isPaidReportOrder(order) &&
           timestamp >= start &&
 
           timestamp < end
@@ -1103,25 +980,11 @@ function showNotification(icon, title, message) {
 
     // FORMAT REPORT PERIOD
 
-    const formatter =
-      new Intl.DateTimeFormat("en-GB", {
-
-        timeZone: REPORT_TIMEZONE,
-
-        year: "numeric",
-        month: "short",
-        day: "2-digit"
-
-      });
-
     const period = range === "day"
+      ? displayDate(start)
+      : displayDate(start) + " – " + displayDate(end - 1);
 
-      ? formatter.format(start)
-
-      : `${formatter.format(start)} - ` +
-        `${formatter.format(end - 1)}`;
-
-    return {
+  return {
 
       orders,
 
@@ -1147,7 +1010,7 @@ function showNotification(icon, title, message) {
 
         return String(order.status || "")
           .trim()
-          .toLowerCase() === "completed";
+          .toLowerCase() === "completed" || String(order.status || "").trim().toLowerCase() === "delivered";
 
       });
 
@@ -1168,10 +1031,12 @@ function showNotification(icon, title, message) {
 
     const financial = financialSummary(orders);
     const totalSales = financial.collected / 100;
+    const totalOrderValue = financial.gross / 100;
 
     return {
 
       totalSales,
+      totalOrderValue,
       financial,
 
       totalOrders:
@@ -1846,27 +1711,10 @@ function showNotification(icon, title, message) {
       const cardHeight = 18;
 
       const summaryCards = [
-
-        {
-          label: "Known Collections",
-          value: pesoPDF(summary.totalSales)
-        },
-
-        {
-          label: "Total Orders",
-          value: String(summary.totalOrders)
-        },
-
-        {
-          label: "Completed Orders",
-          value: String(summary.completedOrders)
-        },
-
-        {
-          label: "Cancelled Orders",
-          value: String(summary.cancelledOrders)
-        }
-
+        { label: "Paid Order Value", value: pesoPDF(summary.totalOrderValue) },
+        { label: "Total Collected", value: pesoPDF(summary.totalSales) },
+        { label: "Paid Transactions", value: String(summary.totalOrders) },
+        { label: "Completed Orders", value: String(summary.completedOrders) }
       ];
 
       summaryCards.forEach((card, index) => {
@@ -1977,19 +1825,15 @@ function showNotification(icon, title, message) {
         25
       );
 
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.text("Known collections: verified PayPal + recorded COD; order creation dates.", margin, 66);
-      doc.text(financialCaption(summary.financial, true), margin, 71);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10);
       doc.text(
 
-        "ORDER TRANSACTION DETAILS",
+        "PAID TRANSACTION DETAILS",
 
         margin,
 
-        77
+        68
 
       );
 
@@ -2001,9 +1845,7 @@ function showNotification(icon, title, message) {
       const rows =
         selectedOrders.map(order => [
 
-          pdfText(
-            String(order.id || "").slice(0, 8)
-          ),
+          pdfText(order.order_number || String(order.id || "").slice(0, 8)),
 
           pdfText(
             order.customer_name,
@@ -2020,13 +1862,9 @@ function showNotification(icon, title, message) {
 
           reportAmountText(order, true),
 
-          pdfText(
-            order.payment_method
-          ),
+          reportMethod(order),
 
-          pdfText(
-            order.payment_status
-          ),
+          "Paid",
 
           pdfText(
             order.status
@@ -2081,7 +1919,7 @@ function showNotification(icon, title, message) {
 
       doc.autoTable({
 
-        startY: 81,
+        startY: 72,
 
         theme: "grid",
 
@@ -2091,7 +1929,7 @@ function showNotification(icon, title, message) {
           "Customer",
           "Email",
           "Phone",
-          "Gross / Discount / Collected",
+          "Order Total",
           "Method",
           "Payment",
           "Status",
@@ -3048,6 +2886,16 @@ if (window.Swal) {
     // DAILY REPORT MODAL
 
     setupDailyReport();
+    document.querySelectorAll("[data-report-period]").forEach(button => {
+      button.addEventListener("click", () => {
+        if (!reportLoaded || reportLoading || exporting) return;
+        const range = button.dataset.reportPeriod;
+        if (!["day", "week", "month"].includes(range)) return;
+        reportRange = range;
+        if ($("reportHistoryFilter")) $("reportHistoryFilter").value = "all";
+        renderReportTable();
+      });
+    });
 
     // REPORT HISTORY FILTER
 

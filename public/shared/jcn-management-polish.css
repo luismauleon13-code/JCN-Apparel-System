@@ -1,0 +1,135 @@
+/* JCN staff workspace and management dialogs */
+:root{--jcn-dialog-bg:#191b20;--jcn-dialog-text:#f7f7f9;--jcn-dialog-muted:#bec0c8;--jcn-dialog-border:#34353b;--jcn-dialog-gold:#f4c542;}
+:root[data-account-theme="light"],:root[data-theme="light"]{--jcn-dialog-bg:#fff;--jcn-dialog-text:#20242b;--jcn-dialog-muted:#4b5563;--jcn-dialog-border:#dce0e6;--jcn-dialog-gold:#d6a72c;}
+:root[data-account-theme="light"] .jcn-staff-sidebar,:root[data-theme="light"] .jcn-staff-sidebar{--jcn-admin-navbar:#fff;--jcn-admin-text:#20242b;--jcn-admin-muted:#626b78;--jcn-admin-gold-text:#936a12;--jcn-admin-border:#dce0e6;--jcn-admin-active:#fff3d4;--jcn-admin-surface-hover:#f0f2f5;}
+.jcn-staff-sidebar [hidden],.jcn-unified-sidebar .jcn-unified-nav [hidden],.jcn-unified-sidebar .jcn-admin-nav-heading[hidden]{display:none!important;}
+.jcn-staff-sidebar .jcn-unified-logout{flex:0 0 auto;}
+.jcn-staff-sidebar .account{margin-top:18px;}
+body.jcn-staff-workspace{background:var(--jcn-admin-bg,#101114);}
+:root:is([data-account-theme="light"],[data-theme="light"]) body.jcn-staff-workspace{background:#f6f7f9;}
+body.jcn-staff-workspace main :is(.dashboard-card,.panel,.card){border-radius:14px;box-shadow:none;}
+body.jcn-staff-inventory .jcn-staff-single-content{grid-template-columns:minmax(0,1fr)!important;}
+body.jcn-staff-inventory .jcn-staff-single-content > main{width:100%!important;max-width:100%!important;min-width:0;}
+body.jcn-staff-inventory > .jcn-staff-sidebar{position:fixed!important;width:var(--jcn-workspace-width)!important;height:100dvh!important;inset:0 auto 0 0!important;}
+body.jcn-staff-inventory .inventory-shell,body.jcn-staff-inventory .inventory-wrapper{max-width:none!important;}
+body.jcn-unified-support{padding-left:calc(var(--jcn-workspace-width) + 24px)!important;}
+body.jcn-unified-support .ss-notice{min-height:0;padding:12px 16px;margin-top:12px;border:1px solid #8b7138;border-radius:10px;background:rgba(244,197,66,.07);color:#e6c773;overflow-wrap:anywhere;}
+body.jcn-unified-support .ss-notice:empty{display:none;}
+body.jcn-unified-support > p[role="status"]{font-size:12px;margin:0 0 18px;padding:8px 12px;border-left:2px solid #d4af37;}
+.jcn-management-dialog{box-sizing:border-box;width:min(440px,calc(100vw - 32px));max-width:100%;margin:auto;padding:26px;border:1px solid var(--jcn-dialog-border);border-top:3px solid var(--jcn-dialog-gold);border-radius:18px;background:var(--jcn-dialog-bg);color:var(--jcn-dialog-text);box-shadow:0 20px 80px #0008;font:14px/1.55 system-ui,sans-serif;text-align:left;}
+.jcn-management-dialog::backdrop{background:rgba(0,0,0,.66);}
+.jcn-dialog-emblem{display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--jcn-dialog-gold);border-radius:50%;color:var(--jcn-dialog-gold);font-weight:800;font-size:13px;margin-bottom:15px;}
+.jcn-management-dialog h2{color:var(--jcn-dialog-text);font-size:21px;font-weight:750;margin:0 0 8px;}
+.jcn-management-dialog p{color:var(--jcn-dialog-muted);white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 24px;}
+.jcn-dialog-actions{display:flex;justify-content:flex-end;gap:10px;}
+.jcn-dialog-actions button{min-height:42px;padding:10px 18px;border-radius:9px;font:600 14px system-ui,sans-serif;cursor:pointer;}
+.jcn-dialog-cancel{border:1px solid var(--jcn-dialog-border);background:transparent;color:var(--jcn-dialog-text);}
+.jcn-dialog-confirm{border:1px solid var(--jcn-dialog-gold);background:var(--jcn-dialog-gold);color:#141414;}
+/* Existing staff logout modals keep their original handlers and markup. */
+body.jcn-staff-workspace :is(.cashier-logout-box,.designer-logout-box,#inventoryLogoutModal .logout-box){background:var(--jcn-dialog-bg)!important;color:var(--jcn-dialog-text)!important;border:1px solid var(--jcn-dialog-border)!important;border-top:3px solid var(--jcn-dialog-gold)!important;border-radius:18px!important;box-shadow:0 20px 80px #0008!important;}
+body.jcn-staff-workspace :is(#confirmCashierLogout,#confirmDesignerLogout,#inventoryConfirmLogout){background:var(--jcn-dialog-gold)!important;color:#141414!important;border:1px solid var(--jcn-dialog-gold)!important;border-radius:9px!important;}
+body.jcn-staff-workspace :is(#cancelCashierLogout,#cancelDesignerLogout,#inventoryCancelLogout){background:transparent!important;color:var(--jcn-dialog-text)!important;border:1px solid var(--jcn-dialog-border)!important;border-radius:9px!important;}
+body.jcn-staff-workspace .swal2-popup{background:var(--jcn-dialog-bg);color:var(--jcn-dialog-text);border:1px solid var(--jcn-dialog-border);border-radius:16px;}
+.jcn-dialog-actions button:focus-visible{outline:2px solid var(--jcn-dialog-gold);outline-offset:3px;}
+@media(max-width:900px){body.jcn-staff-inventory > .jcn-staff-sidebar{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;max-height:45dvh!important;}body.jcn-unified-support{padding-left:12px!important;padding-right:12px!important;}}
+/* JCN COMMERCIAL DIALOG POLISH */
+
+body dialog.jcn-management-dialog {
+
+    position: fixed !important;
+    inset: 0 !important;
+
+    width: min(420px, calc(100vw - 32px)) !important;
+    height: fit-content !important;
+    max-height: calc(100dvh - 32px);
+
+    margin: auto !important;
+    padding: 30px !important;
+
+    border: 1px solid var(--jcn-dialog-border) !important;
+    border-top: 3px solid #f4c542 !important;
+    border-radius: 18px !important;
+
+    text-align: center !important;
+    overflow-y: auto;
+
+    box-shadow: 0 24px 80px rgba(0,0,0,.55);
+}
+
+body .jcn-management-dialog .jcn-dialog-emblem {
+
+    width: 58px;
+    height: 58px;
+
+    margin: 0 auto 18px;
+
+    background: rgba(244,197,66,.08);
+    border: 1px solid #e4b94f;
+
+    color: var(--jcn-admin-gold-text, #e4b94f);
+
+    font-size: 16px;
+    font-weight: 800;
+}
+
+body .jcn-management-dialog h2 {
+
+    color: var(--jcn-admin-gold-text, #f4c542) !important;
+    font-size: 21px !important;
+    font-weight: 750 !important;
+
+    margin-bottom: 12px;
+}
+
+body .jcn-management-dialog p {
+
+    font-size: 14px;
+    line-height: 1.7;
+    margin-bottom: 26px;
+}
+
+body .jcn-management-dialog .jcn-dialog-actions {
+
+    display: grid !important;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+
+    gap: 12px !important;
+
+    padding-top: 18px;
+
+    border-top: 1px solid var(--jcn-dialog-border);
+}
+
+body .jcn-management-dialog .jcn-dialog-actions button {
+
+    width: 100%;
+    min-height: 44px;
+
+    border-radius: 9px !important;
+
+    font-size: 13px !important;
+    font-weight: 700 !important;
+}
+
+body .jcn-management-dialog button.jcn-dialog-confirm {
+
+    background: #f4c542 !important;
+    color: #141414 !important;
+}
+
+body .jcn-management-dialog button.jcn-dialog-confirm:hover {
+
+    background: #ffda65 !important;
+}
+
+body .jcn-management-dialog button.jcn-dialog-cancel {
+
+    color: var(--jcn-dialog-text) !important;
+    background: transparent !important;
+}
+
+body .jcn-management-dialog button.jcn-dialog-cancel:hover {
+
+    background: rgba(128,128,128,.12) !important;
+}

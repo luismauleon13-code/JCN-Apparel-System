@@ -404,7 +404,7 @@ function createStaffSupportService(supabase) {
             data.mode === "ai_only" ||
             (
               row.state === "ai" &&
-              data.mode !== "manual_takeover"
+              !["manual_takeover", "hybrid"].includes(data.mode)
             )
           )
         ) {
@@ -423,6 +423,8 @@ function createStaffSupportService(supabase) {
           conversationId: id,
 
           category: row.category,
+
+          ...(typeof row.customer_name === "string" && row.customer_name.trim() ? { customerName: Array.from(row.customer_name.trim()).slice(0,120).join("") } : {}),
 
           state: row.state,
 

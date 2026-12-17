@@ -2052,3 +2052,21 @@ html body .jcn-export-success .jcn-export-done:hover {
   }
 
 }
+/* JCN COMMERCIAL REPORTS V19 */
+.jcn-report-period-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0;color:var(--jcn-admin-muted,#a1a5b0);font-size:13px}
+.jcn-report-period-controls{display:inline-flex;gap:4px;border:1px solid var(--jcn-admin-border,#34353b);border-radius:9px;padding:4px;background:var(--jcn-admin-input,#111318)}
+.jcn-report-period-controls button{border:1px solid transparent;background:transparent;color:var(--jcn-admin-text,#f7f7f9);font:inherit;font-weight:600;padding:7px 14px;border-radius:6px;cursor:pointer}
+.jcn-report-period-controls button[aria-pressed="true"]{background:var(--jcn-admin-active,#38301e);color:var(--jcn-admin-gold-text,#f4c542);border-color:var(--jcn-admin-border-gold,#8b7138)}
+.jcn-report-period-controls button:focus-visible{outline:2px solid var(--jcn-admin-gold,#f4c542);outline-offset:2px}
+.jcn-report-period-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.jcn-report-period-cards>div{background:var(--jcn-admin-card,#141414);border:1px solid var(--jcn-admin-border,#34353b);border-radius:10px;padding:13px 15px;min-width:0}
+.jcn-report-period-cards span{display:block;font-size:12px;color:var(--jcn-admin-muted,#a1a5b0);margin-bottom:6px}
+.jcn-report-period-cards strong{font-size:clamp(16px,1.6vw,23px);color:var(--jcn-admin-gold-text,#f4c542);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.report-history .report-table,#reportHistoryModal .report-table{min-width:1050px!important;font-size:12px}
+.report-table .jcn-report-id{font-weight:600;white-space:nowrap}
+.report-table .jcn-report-amount{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.report-table .jcn-report-date{white-space:nowrap}
+#reportHistoryModal .modal-dialog{max-width:min(96vw,1440px)}
+#reportHistoryModal .modal-body{overflow:auto}
+@media(max-width:800px){.jcn-report-period-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.jcn-report-period-controls button{padding:7px 9px}.jcn-report-period-cards>div{padding:10px}}

@@ -242,3 +242,15 @@ body[data-jcn-support-view="staff"] .ss-card {
         flex-wrap: wrap;
     }
 }
+/* JCN MESSENGER STAFF */
+.ss-messenger-row{display:flex!important;align-items:center;gap:11px;padding:12px!important;min-height:66px;text-align:left;}
+.ss-customer-avatar{display:inline-flex;align-items:center;justify-content:center;flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#e4b94f;color:#141414!important;font-weight:800;font-size:14px;letter-spacing:.02em;}
+.ss-customer-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px;}
+.ss-customer-info .ss-customer-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;}
+.ss-customer-info small{font-size:11px;line-height:1.4;overflow-wrap:anywhere;}
+.ss-pending-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#e4b94f;}
+.ss-chat h2{display:flex;align-items:center;gap:12px;min-height:40px;}
+.ss-chat h2 .ss-customer-name{overflow-wrap:anywhere;}
+.ss-message-time{display:block;font-size:10px;opacity:.85;text-align:right;margin-top:5px;}
+.ss-message.ss-agent :is(.ss-muted,.ss-message-time){color:#44320b!important;}
+.ss-messenger-row:disabled{opacity:1;}
