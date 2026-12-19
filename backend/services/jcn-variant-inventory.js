@@ -133,9 +133,22 @@ async function enrichCatalog(
             return product;
         }
 
+        // The snapshot owns stock counts. Measurements come from this product's size guide.
+        const guide = new Map((Array.isArray(product.sizes) ? product.sizes : [])
+            .filter(Boolean).map(row => [row.size, row]));
+        const sizes = entry.snapshot.sizes.map(row => {
+            const saved = guide.get(row.size);
+            if (!saved) return row;
+            const result = { ...row };
+            for (const key of ["length", "width", "sleeve"]) {
+                if (Object.hasOwn(saved, key)) result[key] = saved[key];
+            }
+            return result;
+        });
+
         return {
             ...product,
-            sizes:entry.snapshot.sizes,
+            sizes,
             colors:entry.snapshot.colors,
             quantity:entry.snapshot.quantity,
             inventory_mode:"variant",

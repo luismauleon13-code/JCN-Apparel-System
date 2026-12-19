@@ -1546,6 +1546,23 @@ html[data-theme="light"] body .search-box:focus-within {
     0 0 0 3px rgba(196, 154, 53, 0.12) !important;
 }
 
-
-
-
+/* Gold used for text needs more contrast than the gold button fill. */
+html[data-theme="light"] body :is(
+  .hero-highlight, .outline-btn:not(:hover), .view-all-link, .collection-count span,
+  .product-card .product-category, .product-card .price, .product-card .add-cart-btn:not(:hover),
+  .jcn-cart-mobile-name, .jcn-checkout-mobile-name, .jcn-orders-mobile-name, .jcn-profile-mobile-name,
+  .cart-header-actions #cartCount, .cart-panel label:has(#selectAllCart) span, .refresh-stock-btn:not(:hover), .cart-item :is(.qty-minus, .qty-plus, .remove-btn):not(:hover),
+  .shipping-information a, .checkout-edit-address, .summary-row #grandTotal,
+  .order-tabs .tab-count, .order-card .status.processing,
+  .profile-card .status, .profile-photo-btn:not(:hover), .profile-address-section strong,
+  #markAllReadBtn:not(:hover) span, .notification-filter .filter-count,
+  .notification-count-label, .notification-category.system
+) {
+  color: #795400 !important;
+}
+html[data-theme="light"] body .summary-panel .summary-row :is(strong:not(#grandTotal), span) {
+  color: var(--jcn-text) !important;
+}
+html[data-theme="light"] body .profile-address-section label > span {
+  color: var(--jcn-danger) !important;
+}

@@ -134,7 +134,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
         renderCatalog();
         showToast(rows.length
           ? 'Apparel received, but sizes, colors, or prices need review.'
-          : 'No enabled blank apparel was returned by the server.');
+          : 'There are no products available to customize right now.');
         return;
       }
 
@@ -149,7 +149,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
       selectProduct(match?.id ?? products[0].id);
     } catch (error) {
       catalogLoading = false;
-      catalogError = error.message;
+      catalogError = 'Could not load products. Refresh the page to try again.';
       products = [];
       if (selectDefault) resetProductUI();
       renderCatalog();
@@ -187,6 +187,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
   const dtf = window.JCNStudioDTF;
   let printing = dtf?.selection();
   const undoStack = [], redoStack = [];
+  let designRevision=0;
   let toastTimer = null, activeTransform = null;
   let dockOpen=false;
   let dockSection="textAccordion";
@@ -343,7 +344,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
       garmentRegistry.canTransferArtwork(previous.model,next.model));
     const discardDesign=hasDesign && !compatible;
     const items=[];
-    if(hasVariants)items.push('selected variants');
+    if(hasVariants)items.push('selected sizes and colors');
     if(discardDesign)items.push('artwork and history because the new print surface is unverified or different');
     const keepArtwork=hasDesign && compatible ? ' Your artwork and edit history will carry over.' : '';
     if(items.length && !window.confirm('Changing apparel clears '+items.join(' and ')+'.'+keepArtwork+' Change apparel?'))return false;
@@ -388,14 +389,17 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
   function selectProduct(id) {
     const next=products.find(p=>p.id===id);if(!next)return;
     const firstSelection=!state.product;
+    const changingProduct=state.product!==id;
     state.product=id;
     $('openBodyFit').disabled=false;
     renderFitSummary();
     if(!next.sizes.includes(state.size))state.size=next.sizes[0];
     const defaultBlack=next.colors.find(c=>c.toLowerCase()==='black');
-    // Choose the most representative front-view color on first load only.
-    // On later changes, preserve the customer's color when it is still available.
-    if(firstSelection && defaultBlack)state.color=defaultBlack;
+    // A named catalog color takes precedence on product changes. Restored drafts keep their color.
+    const title=' '+next.name.toLowerCase().replace(/[^a-z0-9]+/g,' ')+' ';
+    const namedColor=next.colors.find(color=>title.includes(' '+color.toLowerCase()+' '));
+    if(namedColor && changingProduct)state.color=namedColor;
+    else if(firstSelection && defaultBlack)state.color=defaultBlack;
     else if(!next.colors.includes(state.color))state.color=next.colors[0];
     const size=$('shirtSize'), color=$('shirtColor');size.replaceChildren();color.replaceChildren();
     size.disabled=false;color.disabled=false;
@@ -412,7 +416,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
     $('basePrice').textContent='Base price '+money(next.base);
     $('itemPrice').textContent=money(next.base);
     const hint=$('jcnGarmentPreviewNote');
-    if(hint)hint.textContent=next.model?'Mapped garment preview.':'No verified model is assigned to this product.';
+    if(hint)hint.textContent=next.model?'Preview your selection in 3D.':'3D preview unavailable for this product.';
     updateOrder();syncStock();renderCatalog();
     emit3D('selection', window.JCNStudio3DBridge.selection());
   }
@@ -437,7 +441,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
     if (!window.JCNStudioPhase1State?.canContinue()) {
       showDialog(
         "Complete Garment Selection",
-        "Please select and validate your garment, size, color and quantity first."
+        "Select a size, color and quantity, then confirm your selection."
       );
       return;
     }
@@ -503,7 +507,19 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
     if(!['shirt','design','review'].includes(step))return;
     if(step!=='shirt' && !window.JCNStudioPhase1State?.canContinue())return;
     const previous=state.step;
+    if(step==='design' && previous!=='design'){
+      const variants=window.JCNStudioPhase1State.snapshot().variants;
+      if(!variants.some(item=>item.size===state.size && item.color===state.color)){
+        const chosen=variants[0];
+        state.size=chosen.size;
+        state.color=chosen.color;
+        $('shirtSize').value=state.size;
+        $('shirtColor').value=state.color;
+        emit3D('selection',window.JCNStudio3DBridge.selection());
+      }
+    }
     if(previous==='design' && step!=='design'){
+      designRevision++;
       designView={
         angle:state.angle,
         mode:$('designStage').classList.contains('jcn-place-mode')?'placement':'3d',
@@ -534,7 +550,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
     }
     emit3D('step',{step});
     $('bottomGuidance').querySelector('span').textContent=step==='shirt'
-      ? 'Validate your sizes and colors to continue to Design.'
+      ? 'Confirm your selection to start customizing.'
       : step==='review' ? 'Review your garment selection and artwork. Printing is quoted separately.'
       : 'Edit front and back artwork and preview it on the supported garment.';
     if(previous!==step)notifyDraft();
@@ -551,6 +567,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
   function selectEditSide(side) {
     if(!['front','back'].includes(side))return;
     if(editSide!==side){
+      emit3D('edit-side',{side});
       checkedLayers.clear();
       editSide=side;
       state.placement=side;
@@ -767,8 +784,57 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
     renderLayers();
     return layer;
   }
+  function aiArtworkContext() {
+    const product=currentProduct();
+    const permitted=window.JCNChatDesign?.canApply({
+      step:state.step,
+      productId:product?.id,
+      model:product?.model,
+      validated:window.JCNStudioPhase1State?.canContinue()===true
+    });
+    if(!permitted)return null;
+    const color=state.color;
+    const colorway=product.model.colorways?.[color.trim().toLowerCase()];
+    return {
+      productId:product.id, modelId:product.model.id, revision:designRevision,
+      size:state.size, variants:window.JCNStudioPhase1State.snapshot().variants,
+      category:product.category, color,
+      colorHex:colorway?.body ?? window.JCNStudioPhase1State.swatch(color)
+    };
+  }
   function escapeStr(s) {return String(s||'').trim();}
   window.JCNStudioAIDesign = Object.freeze({
+    artworkContext:aiArtworkContext,
+    async applyArtwork({blob, placement, context, signal, isCurrent}) {
+      if(!(blob instanceof Blob) || blob.type!=='image/png' || !['front','back'].includes(placement)){
+        throw Error('Choose a valid generated design and print side.');
+      }
+      function checkPlacement() {
+        signal?.throwIfAborted();
+        const current=aiArtworkContext();
+        if(!context || !current || JSON.stringify(current)!==JSON.stringify(context) || (isCurrent && !isCurrent())){
+          throw Error('The garment selection changed. Check the garment and print side again.');
+        }
+        if(state.layers[placement].length>=50){
+          throw Error('Remove an unused '+placement+' artwork layer before adding another.');
+        }
+        if(activeTransform || document.querySelector('dialog[open]')){
+          throw Error('Finish the active edit or close the Studio dialog before applying artwork.');
+        }
+      }
+      checkPlacement();
+      if(!window.JCNStudioPro)throw Error('The artwork editor is still loading.');
+      const asset=await prepareArtwork(blob);
+      try {
+        checkPlacement();
+      } catch(error) {
+        URL.revokeObjectURL(asset.url);
+        throw error;
+      }
+      selectEditSide(placement);
+      const layer=addArtwork(asset,'AI Design');
+      return { layerId:layer.id, assetId:layer.assetId, side:layer.side };
+    },
 
     apply(rawConcept){
 
@@ -791,7 +857,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
 
       if(!permitted){
         throw Error(
-          'Choose a supported garment, validate its size and color, then open the Design step.'
+          'Confirm your size and color, then open Customize.'
         );
       }
 
@@ -1449,7 +1515,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
     if (product) {
       selection.restoreVariants({product_id:product.id, variants:saved.variants});
       const unavailable = saved.variants.filter(variant=>!product.sizes.includes(variant.size) || !product.colors.includes(variant.color));
-      if (unavailable.length) warnings.push('Unavailable saved variants: '+unavailable.map(variant=>variant.size+' / '+variant.color).join(', ')+'.');
+      if (unavailable.length) warnings.push('Unavailable sizes and colors: '+unavailable.map(variant=>variant.size+' / '+variant.color).join(', ')+'.');
       if (saved.variants.length && await selection.validateSelection()) {
         if (canApply()) { selectStep(saved.step); setView(saved.angle,false); }
       } else if (saved.variants.length) warnings.push('Stock and price could not be confirmed. Check the saved variants before continuing.');
@@ -1553,40 +1619,53 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
   });
   $('demoFont').onchange=e=>{const layer=findSelected();if(layer?.kind==='text' && !layer.locked){captureHistory();layer.font=e.target.value;renderLayers();}};
   $('demoTextColor').onchange=e=>{const layer=findSelected();if(layer && !layer.locked){captureHistory();layer.color=e.target.value;renderLayers();}};
+  async function prepareArtwork(file) {
+    const blob=window.JCNStudioPro ? await window.JCNStudioPro.prepareImage(file) : file;
+    if(!/^image\/(png|jpeg|webp)$/.test(blob.type) || !blob.size || blob.size>3_000_000){
+      throw Error('Choose a PNG, JPG or WebP file up to 3 MB.');
+    }
+    const url=URL.createObjectURL(blob);
+    const decoded=new Image();
+    try {
+      decoded.src=url;
+      await decoded.decode();
+      if(!decoded.naturalWidth || !decoded.naturalHeight || decoded.naturalWidth*decoded.naturalHeight>16_000_000){
+        throw Error('Artwork dimensions are too large.');
+      }
+      return {blob,url,decoded};
+    } catch {
+      URL.revokeObjectURL(url);
+      throw Error('Choose a valid image up to 16 megapixels.');
+    }
+  }
+  function addArtwork(asset,name) {
+    const assetId=window.JCNStudioDrafts.newId();
+    return addLayer('image',{
+      name:name.slice(0,24),assetId,
+      sourcePixels:{width:asset.decoded.naturalWidth,height:asset.decoded.naturalHeight}
+    },{...asset,id:assetId});
+  }
+
   let uploadRevision=0;
   $('demoArtwork').onchange=async event=>{
-    let file=event.target.files?.[0];
+    const file=event.target.files?.[0];
     if(!file)return;
     event.target.value='';
     const revision=++uploadRevision;
     const side=activeSide(),productId=state.product;
-    const name=file.name;
-    if(window.JCNStudioPro){
-      try{file=await window.JCNStudioPro.prepareImage(file);}
-      catch(error){if(revision===uploadRevision)showDialog('Artwork could not be added',error.message);return;}
-    }
-    if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>3_000_000){
-      showDialog('Artwork could not be added','Choose a PNG, JPG or WebP file up to 3 MB.');
-      return;
-    }
-    const url=URL.createObjectURL(file);
-    const image=new Image();image.src=url;
-    try{
-      await image.decode();
-      if(image.naturalWidth*image.naturalHeight>16_000_000)throw new Error('Artwork dimensions are too large');
-    }catch{
-      URL.revokeObjectURL(url);
-      if(revision===uploadRevision)showDialog('Artwork could not be opened','Choose a valid image up to 16 megapixels.');
+    let asset;
+    try {
+      asset=await prepareArtwork(file);
+    } catch(error) {
+      if(revision===uploadRevision)showDialog('Artwork could not be added',error.message);
       return;
     }
     if(revision!==uploadRevision || state.step!=='design' || activeSide()!==side || state.product!==productId){
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(asset.url);
       if(revision===uploadRevision)showToast('The print side changed. Choose the image again when ready.');
       return;
     }
-    const assetId=window.JCNStudioDrafts.newId();
-    addLayer('image',{name:name.slice(0,24), assetId,
-      sourcePixels:{width:image.naturalWidth,height:image.naturalHeight}},{id:assetId, blob:file, url, decoded:image});
+    addArtwork(asset,file.name);
     showToast('Image added to the '+side+' print area.');
   };
   for(const [id,prop] of [['elementSize','scale'],['elementRotation','rotate'],['elementOpacity','opacity']]){

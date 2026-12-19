@@ -420,7 +420,7 @@ const PAGE_SIZE = 10;
     } catch {
 
       throw new Error(
-        "Hindi makakonekta sa server. Check your internet connection and backend."
+        "Unable to connect. Check your connection and try again."
       );
 
     }
@@ -491,7 +491,7 @@ const PAGE_SIZE = 10;
     );
 
     $("pageInfo").textContent =
-      `Page ${state.page} of ${totalPages} · ${state.total} records`;
+      `Page ${state.page} of ${totalPages} · ${state.total} ${Number(state.total) === 1 ? "record" : "records"}`;
 
     $("previousButton").disabled =
       state.loading ||

@@ -136,7 +136,7 @@
 
   const heroTitle = document.createElement("strong");
 
-  heroTitle.textContent = "Choose an apparel";
+  heroTitle.textContent = "Choose a product";
 
   const heroDetails = document.createElement("span");
 
@@ -402,7 +402,7 @@
       heroImage.removeAttribute("src");
 
       heroTitle.textContent =
-        "Choose an apparel";
+        "Choose a product";
 
       heroDetails.textContent =
         "Select an available JCN garment.";
@@ -429,14 +429,13 @@
 
       selected.category,
 
-      "Preview: " +
+      "Preview " +
         (selected.size || "—") +
         " / " +
         (selected.color || "—"),
 
-      selected.model
-        ? ""
-        : "3D unavailable"
+      selected.model ? "" : "3D unavailable",
+      selected.model?.garmentNode === "JCN_Fleece_Hoodie" ? "Select Back to see the hood" : ""
 
     ]
       .filter(Boolean)
@@ -647,8 +646,7 @@
     ></p>
 
     <small>
-      Preview only. Final price requires server
-      verification and Graphic Designer approval.
+      JCN will confirm the final price after your design review.
     </small>
 
   `;
@@ -1394,7 +1392,7 @@
       title: "Choose your garment",
 
       helper:
-        "Select sizes and colors, then validate availability."
+        "Select a size, color and quantity to continue."
 
     },
 
@@ -1732,9 +1730,9 @@
 
         status.textContent =
 
-          "Please choose shirt variants and validate " +
+          "Select a size, color and quantity, then " +
 
-          "garment availability before continuing.";
+          "confirm your selection.";
 
         status.dataset.type = "error";
 
@@ -1765,7 +1763,7 @@
          SCROLL TO GARMENT SELECTOR
       ================================================ */
 
-      const selector = $("jcnV2Add");
+      const selector = $("jcnNewVariant")?.hidden ? $("jcnV2Check") : $("jcnV2Add");
 
       if (
 

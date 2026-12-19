@@ -968,7 +968,9 @@ function visibleUnreadIds(doc,area){
       "human"
     ].includes(state);
 
-    stateText.textContent = states[state];
+    stateText.textContent = state === "waiting"
+      ? "You can keep messaging while you wait."
+      : "Your messages go to the staff member helping you.";
 
     input.disabled = isResolved;
     send.disabled = !connected || locked;
@@ -980,7 +982,7 @@ function visibleUnreadIds(doc,area){
 
     if (requestStaff) {
       requestStaff.hidden = state !== "ai";
-      requestStaff.disabled = !connected || locked;
+      requestStaff.disabled = requestStaff.hidden || !connected || locked;
     }
 
     refresh.disabled = snapshot.busy;
@@ -1245,6 +1247,7 @@ function visibleUnreadIds(doc,area){
 
     button.addEventListener("click", () => {
 
+      if (button.disabled || button.hidden) return;
       void sendSupportMessage(
         button.dataset.jcnQuestion
       );

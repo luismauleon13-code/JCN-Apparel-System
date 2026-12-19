@@ -9,7 +9,7 @@ const pricing=require('../../backend/services/jcn-regular-paypal-pricing');
 const guard=require('../../backend/services/jcn-legacy-paypal-pause');
 const source=fs.readFileSync(path.join(__dirname,'../../server.js'),'utf8').replace(/\r\n/g,'\n');
 const uid='d5000000-0000-4000-8000-000000000021',oid='d5000000-0000-4000-8000-000000000022';
-const env={NODE_ENV:'development',JCN_STUDIO_V2_REVIEW_ENV:'normal-local',JCN_REGULAR_PAYPAL_ENABLED:'true',JCN_REGULAR_PAYPAL_OWNER_APPROVED:'true',JCN_REGULAR_PAYPAL_RETURN_ORIGIN:'http://127.0.0.1:5000',JCN_PAYPAL_ENVIRONMENT:'live',JCN_PAYPAL_CHECKOUT_MODE:'verified',JCN_PAYPAL_CAPSTONE_TEST_MODE:'false',JCN_REGULAR_PAYPAL_MERCHANT_ID:'MERCHANT-FIXTURE',PAYPAL_CLIENT_ID:'fixture',PAYPAL_CLIENT_SECRET:'fixture'};
+const env={NODE_ENV:'development',JCN_STUDIO_V2_REVIEW_ENV:'normal-local',JCN_REGULAR_PAYPAL_ENABLED:'true',JCN_REGULAR_PAYPAL_OWNER_APPROVED:'true',JCN_REGULAR_PAYPAL_RETURN_ORIGIN:'http://localhost:5500',JCN_PAYPAL_ENVIRONMENT:'live',JCN_PAYPAL_CHECKOUT_MODE:'verified',JCN_PAYPAL_CAPSTONE_TEST_MODE:'false',JCN_REGULAR_PAYPAL_MERCHANT_ID:'MERCHANT-FIXTURE',PAYPAL_CLIENT_ID:'fixture',PAYPAL_CLIENT_SECRET:'fixture'};
 function extract(start,end){const a=source.indexOf(start),b=source.indexOf(end,a);assert.ok(a>=0&&b>a,`Missing extraction boundary: ${start}`);return source.slice(a,b);}
 function fixture(){
  const now=new Date().toISOString();

@@ -774,7 +774,8 @@
         "cotton": 60,
         "polyester": 40
       },
-      "gsm": 260,
+      "gsm": null,
+      "gsmVerificationRequired": true,
       "fit": "Classic Fit",
       "colors": [
         {

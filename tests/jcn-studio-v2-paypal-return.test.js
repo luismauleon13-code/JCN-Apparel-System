@@ -70,13 +70,7 @@ function fixture() {
         URLSearchParams,
         API_URL: "",
 
-        window: {
-            location: {
-                protocol: "http:",
-                hostname: "127.0.0.1",
-                port: "5000"
-            }
-        },
+        window: { location: new URL("http://localhost:5500") },
 
         document: {
             title: "My Orders"
@@ -148,6 +142,11 @@ function fixture() {
         }
     });
 
+    context.location = context.window.location;
+    vm.runInContext(extract(
+        "function isBulkStudioPaymentOrder(order)",
+        "function bulkOrderPaymentSummary(order)"
+    ), context);
     vm.runInContext(helper, context);
     vm.runInContext(paidCheck, context);
 
@@ -165,7 +164,7 @@ function fixture() {
         ) {
             return context.handleStudioPayPalReturn(
                 new URL(
-                    "http://127.0.0.1:5000/orders?" +
+                    "http://localhost:5500/orders?" +
                     new URLSearchParams({
                         studio_paypal: state,
                         order_id: ORDER,

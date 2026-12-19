@@ -6541,6 +6541,8 @@ app.delete("/api/admin/users/:id", async (req, res) => {
 // Inventory Staff/Admin: product management
 // =========================================================
 
+const garmentDetails = require("./backend/services/jcn-garment-specifications");
+
 function parseProductArray(value) {
   if (Array.isArray(value)) return value;
 
@@ -6739,6 +6741,13 @@ if (
     const cleanColors = parseProductArray(colors);
     const cleanSizes = cleanProductSizes(sizes);
     const totalQuantity = productTotalQuantity(cleanSizes, quantity);
+    const specs = req.body.garment_specs === undefined ? null :
+      garmentDetails.specifications(req.body.garment_specs);
+    for (const row of cleanSizes) {
+      for (const field of ["length", "width", "sleeve"]) {
+        if (row[field] !== "") garmentDetails.dimension(row[field]);
+      }
+    }
     const imageUrl = await uploadProductImage(req.file);
 
     const { data, error } = await supabase
@@ -6753,12 +6762,14 @@ if (
           quantity: totalQuantity,
           product_image: imageUrl,
           colors: cleanColors,
+          ...(specs && { garment_specs: specs }),
           sizes: cleanSizes
         }
       ])
       .select()
       .single();
 
+    if (garmentDetails.catalogError(res, error)) return;
     if (error) {
       console.error("ADD PRODUCT ERROR:", error);
 
@@ -6774,6 +6785,7 @@ if (
       product: data
     });
   } catch (error) {
+    if (garmentDetails.catalogError(res, error)) return;
     console.error("ADD PRODUCT SERVER ERROR:", error);
 
     return res.status(500).json({
@@ -6788,6 +6800,20 @@ async function updateProductDetails(req, res) {
     const { id } = req.params;
     const body = req.body || {};
     const updates = {};
+    let originalSizes;
+    if (body.garment_specs !== undefined) {
+      updates.garment_specs = garmentDetails.specifications(body.garment_specs);
+    }
+    if (body.measurements !== undefined) {
+      if (body.sizes !== undefined || body.quantity !== undefined) {
+        return res.status(400).json({ success: false, message: "Save measurements separately from stock changes." });
+      }
+      const current = await supabase.from("products").select("sizes").eq("id", id).maybeSingle();
+      if (current.error) throw current.error;
+      if (!current.data) return res.status(404).json({ success: false, message: "Product not found." });
+      originalSizes = current.data.sizes;
+      updates.sizes = garmentDetails.mergeMeasurements(originalSizes, body.measurements);
+    }
 
     if (body.weight_grams !== undefined) {
 
@@ -6856,12 +6882,14 @@ async function updateProductDetails(req, res) {
       });
     }
 
-    const { data, error } = await supabase
-      .from("products")
-      .update(updates)
-      .eq("id", id)
-      .select()
-      .maybeSingle();
+    let write = supabase.from("products").update(updates).eq("id", id);
+    // Reject a concurrent stock adjustment instead of replacing it with an earlier snapshot.
+    if (originalSizes) write = write.eq("sizes", JSON.stringify(originalSizes));
+    const { data, error } = await write.select().maybeSingle();
+    if (garmentDetails.catalogError(res, error)) return;
+    if (!error && !data && originalSizes) {
+      return res.status(409).json({ success: false, message: "The size list or stock changed. Refresh the product and try again." });
+    }
 
     if (error) {
       return res.status(400).json({
@@ -6883,6 +6911,7 @@ async function updateProductDetails(req, res) {
       product: data
     });
   } catch (error) {
+    if (garmentDetails.catalogError(res, error)) return;
     console.error("UPDATE PRODUCT SERVER ERROR:", error);
 
     return res.status(500).json({
@@ -13856,9 +13885,15 @@ require('./backend/routes/jcn-studio-v2-workflow')({
    JCN STUDIO PRODUCT CATALOG
 ========================================================= */
 
-require("./backend/routes/jcn-studio-catalog.js")({
+const readStudioCatalog = require("./backend/routes/jcn-studio-catalog.js")({
   app,
   supabase
+});
+
+require('./backend/routes/jcn-studio-v2-ai-design')({
+  app, verifyCustomerToken, readCatalog: readStudioCatalog,
+  provider: require('./backend/services/jcn-studio-v2-ai-openai').createImageProvider(process.env),
+  quota: require('./backend/services/jcn-studio-v2-ai-quota').createQuota(supabase, process.env)
 });
 
 

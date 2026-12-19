@@ -1497,7 +1497,9 @@ function updateOrderResultCount() {
   );
 
   element.textContent =
-    `Showing ${start}–${end} of ${total} order(s)`;
+    total === 1
+      ? "Showing 1 order"
+      : `Showing ${start}–${end} of ${total} orders`;
 }
 
 
@@ -2030,13 +2032,11 @@ ${order.is_capstone_test === true ? `
 
                       ·
 
-                      ${escapeInventoryHtml(
+                      Quantity: ${escapeInventoryHtml(
                         item.quantity ??
                         item.qty ??
                         1
                       )}
-
-                      unit(s)
 
                     </small>
 
@@ -2521,7 +2521,7 @@ function renderOrderPagination() {
 
       ·
 
-      ${total} record(s)
+      ${total} ${total === 1 ? "record" : "records"}
 
     </span>
 
@@ -3419,7 +3419,7 @@ function setupBulkColorQueue() {
 
         const quantity = element(
             'strong',
-            item.quantity + ' pcs',
+            item.quantity + (Number(item.quantity) === 1 ? ' piece' : ' pieces'),
             row
         );
 
@@ -3439,7 +3439,7 @@ function setupBulkColorQueue() {
 
     const totalValue = element(
         'span',
-        total + ' pcs',
+        total + ' pieces',
         totalRow
     );
 
@@ -3524,7 +3524,7 @@ function setupBulkColorQueue() {
     cards.replaceChildren();
     if (!Array.isArray(orders) || orders.length > 50) throw Error('Invalid bulk order list.');
     if (!orders.length) { setMessage('No bulk orders awaiting color confirmation.'); return; }
-    setMessage(orders.length + ' bulk order(s) awaiting physical color confirmation.' + (orders.length === 50 ? ' Showing the first 50. Refresh after confirming orders.' : ''));
+    setMessage(`${orders.length} bulk ${orders.length === 1 ? 'order' : 'orders'} awaiting physical color confirmation.` + (orders.length === 50 ? ' Showing the first 50. Refresh after confirming orders.' : ''));
     for (const order of orders) {
       const items = order.inventory_items;
       if (!Array.isArray(items) || items.length < 1 || items.length > 30) throw Error('Invalid saved inventory items.');
@@ -3543,7 +3543,7 @@ function setupBulkColorQueue() {
       status.style.padding = '5px 9px';
       status.style.borderRadius = '6px';
       status.style.background = 'rgba(212,175,55,0.12)';
-      status.style.color = '#d4af37';
+      status.style.color = 'var(--jcn-admin-gold-text, #d4af37)';
       status.style.fontSize = '12px';
 
       element('p','Bulk Order | ' + order.custom_quantity +
@@ -3569,7 +3569,7 @@ function setupBulkColorQueue() {
         const input = element('input',undefined,label);
         input.type = 'checkbox';
         checks.push(input);
-        element('span',String(item.title || 'Garment') + ' | ' + item.color + ' | ' + item.size + ' | Qty: ' + item.quantity,label);
+        element('span',String(item.title || 'Garment') + ' | ' + item.color + ' | ' + item.size + ' | Quantity: ' + item.quantity,label);
         input.addEventListener('change',() => { confirm.disabled = busy || !current() || !checks.every(x => x.checked); });
       }
       card.appendChild(confirm);

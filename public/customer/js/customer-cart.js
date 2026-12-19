@@ -79,7 +79,7 @@ function escapeCartHTML(value) {
 }
 
 function cartMoney(value) {
-  return `₱${Number(value || 0).toFixed(2)}`;
+  return `₱${Number(value || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function cartQuantity(item) {
@@ -612,8 +612,8 @@ function jcnRenderApprovedGroup(group) {
     </div>
     <div class="item-actions"><button type="button" class="remove-btn"><i class="fa-solid fa-trash"></i> Remove Design</button></div>`;
   const image = node.querySelector(".cart-product-image");
-  image.src = item.image || item.product_image || getCartProduct(item)?.product_image || "https://placehold.co/120x120?text=JCN";
-  image.onerror = () => { image.onerror = null; image.src = "https://placehold.co/120x120?text=JCN"; };
+  image.src = item.image || item.product_image || getCartProduct(item)?.product_image || "../../logo.png";
+  image.onerror = () => { image.onerror = null; image.src = "../../logo.png"; };
   const checkbox = node.querySelector(".cart-select");
   checkbox.checked = indexes.every(i => selectedCartIndexes.has(i));
   checkbox.indeterminate = !checkbox.checked && indexes.some(i => selectedCartIndexes.has(i));
@@ -629,7 +629,8 @@ function renderCart() {
   if (!container) return;
 
   if (count) {
-    count.textContent = `${jcnDisplayGroups(cart).length} item(s)`;
+    const groups = jcnDisplayGroups(cart).length;
+    count.textContent = `${groups} ${groups === 1 ? "item" : "items"}`;
   }
 
   container.innerHTML = "";
@@ -782,11 +783,11 @@ if (item.source === "studio-v2") {
       item.image ||
       item.product_image ||
       getCartProduct(item)?.product_image ||
-      "https://placehold.co/120x120?text=JCN";
+      "../../logo.png";
 
     image.onerror = () => {
       image.onerror = null;
-      image.src = "https://placehold.co/120x120?text=JCN";
+      image.src = "../../logo.png";
     };
 
     element.querySelector(".cart-select")

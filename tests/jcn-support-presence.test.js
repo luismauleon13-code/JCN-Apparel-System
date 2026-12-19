@@ -255,15 +255,20 @@ test("15 - Availability summary", () => {
   );
 });
 
-test("16 - First question remains AI", () => {
-  assert.equal(
-    route({
-      now,
-      agents: build(),
-      firstAnswered: false
-    }).reason,
-    "first_response"
-  );
+test("16 - Hybrid first question queues available staff and falls back to AI when offline", () => {
+  const first = {now, firstAnswered: false};
+  assert.deepEqual(route({...first, agents: build()}), {
+    action: "WAIT_HUMAN",
+    candidateIds: ["admin-1", "cashier-1"],
+    waitingSince: now,
+    deadline: now + 60000
+  });
+  assert.deepEqual(route({...first, agents: build({sessions: []})}), {
+    action: "AI", reason: "no_available_agent"
+  });
+  assert.deepEqual(route({...first, agents: build(), mode: "ai_only"}), {
+    action: "AI", reason: "ai_only"
+  });
 });
 
 test("17 - Online follow-up goes to human queue", () => {

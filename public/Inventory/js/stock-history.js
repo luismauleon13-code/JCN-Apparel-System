@@ -395,7 +395,7 @@
 
           Page ${page} of ${totalPages}
 
-          · ${total} records
+          · ${total} ${Number(total) === 1 ? "record" : "records"}
 
         </span>
 

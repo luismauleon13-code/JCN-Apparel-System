@@ -1,0 +1,279 @@
+/* Studio selection and compact AI entry share the garment panel's dark surface. */
+#shirtPanel {
+  --selection-ink: #faf4e7;
+  --selection-muted: #d1c6b4;
+  --selection-gold: #f2cb83;
+  --selection-surface: #201d19;
+  --selection-line: #5d503e;
+}
+
+#shirtPanel :is(.jcn-focus-product-hero, .jcn-v2-selection, #jcnAIStart) {
+  border: 1px solid var(--selection-line);
+  border-radius: 14px;
+  background: var(--selection-surface);
+  color: var(--selection-ink);
+  padding: clamp(12px, 1vw, 18px);
+  margin-block: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#shirtPanel :is(.jcn-focus-product-info, .jcn-v2-selection) {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#shirtPanel :is(.jcn-v2-head, .jcn-v2-expand-hint) { display: none; }
+#shirtPanel :is(.jcn-v2-pick-head, .jcn-quantity-label, .jcn-v2-selection h4) {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 12px 0 7px;
+  color: var(--selection-ink);
+}
+
+#shirtPanel #jcnAIStart:not([hidden]) {
+  gap: 7px;
+  background: #1b1813;
+  border-color: #896635;
+}
+
+#jcnAIStart #jcnAIPrompt { height: 68px; }
+#jcnAIStart .jcn-ai-palette { display: none; }
+#jcnAIStart #jcnAIForm { gap: 7px; }
+#jcnAIStart #jcnAIPromptHint { margin: 0; }
+#jcnAIStart #jcnAIStartHint:empty, #jcnQtyHint:empty { display: none; }
+#jcnAIDockForm, #jcnAIStartForm { min-width: 0; }
+.jcn-ai-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+#jcnAIForm .jcn-ai-examples button {
+  padding: 6px 10px;
+  background: #352b1e;
+  color: #ffdb96;
+  border: 1px solid #715631;
+  border-radius: 20px;
+  font: inherit;
+  font-size: 12px;
+}
+
+#shirtPanel .jcn-v2-add {
+  display: grid;
+  grid-template-columns: minmax(130px, .9fr) minmax(128px, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+#shirtPanel .jcn-quantity {
+  display: grid;
+  grid-template-columns: 40px minmax(42px, 1fr) 40px;
+  align-items: center;
+  border: 1px solid var(--selection-line);
+  background: #161411;
+  border-radius: 9px;
+}
+
+#shirtPanel .jcn-quantity :is(button, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--selection-gold);
+  background: transparent;
+  box-shadow: none;
+  font-size: 20px;
+  text-align: center;
+}
+
+#shirtPanel .jcn-quantity input {
+  color: var(--selection-ink);
+  font-size: 16px;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+#shirtPanel .jcn-quantity input::-webkit-inner-spin-button { appearance: none; }
+#shirtPanel .jcn-quantity button:enabled:hover { background: #493722; }
+#shirtPanel .jcn-quantity button:disabled { opacity: .45; }
+#shirtPanel :is(#jcnV2Add, #jcnV2Check, #nextToDesign) {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 9px;
+  white-space: normal;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+#shirtPanel :is(#jcnV2Check, #nextToDesign):enabled {
+  color: #201708;
+  background: var(--selection-gold);
+}
+#shirtPanel :is(#jcnV2Add, #jcnV2Check, #nextToDesign):disabled {
+  opacity: 1;
+  background: #22242a;
+  color: #c4c3bc;
+  border-color: #514937;
+  cursor: not-allowed;
+}
+#shirtPanel :is(#jcnQtyHint, #jcnAIStartHint, .jcn-v2-variants p) {
+  display: block;
+  margin: 6px 0 0;
+  color: var(--selection-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+#shirtPanel .jcn-v2-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px 38px;
+  gap: 7px;
+  align-items: center;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--selection-line);
+  background: transparent;
+}
+#shirtPanel .jcn-v2-row > span { color: var(--selection-ink); font-size: 14px; }
+#shirtPanel .jcn-v2-row > button { color: #ffc2aa; font-size: 20px; }
+#shirtPanel .jcn-v2-totals > span { min-width: 0; color: var(--selection-muted); }
+#shirtPanel .jcn-v2-totals b { color: var(--selection-gold); font-size: 16px; }
+#shirtPanel .jcn-v2-status { font-size: 13px; line-height: 1.45; }
+#shirtPanel .jcn-v2-status[data-type="error"] { color: #ffc1a9; }
+#shirtPanel .jcn-v2-status[data-type="success"] { color: #ace2b7; }
+#shirtPanel #jcnV2Chart { overflow-x: auto; }
+body.jcn-premium-studio :is(button, input, select, summary, textarea):focus-visible {
+  outline: 2px solid #ffd88c;
+  outline-offset: -2px;
+}
+#jcnStudioActionTip { max-width: min(320px, calc(100vw - 16px)); overflow-wrap: anywhere; }
+body.jcn-premium-studio :is(.jcn-preview-mode, .jcn-v3-actions) { flex-wrap: wrap; }
+#designStage .jcn-design-rail button { padding-inline: 2px; overflow-wrap: anywhere; }
+#jcnAIJump { display: none; }
+body.jcn-premium-studio #jcnFocusStepTitle {
+  font: 600 clamp(22px, 2.1vw, 32px)/1.18 "Segoe UI", Arial, sans-serif;
+}
+body.jcn-premium-studio #appNav { transition: none !important; }
+@media (min-width: 1025px) {
+  body.jcn-premium-studio #appNav { width: var(--jcn-shell-width, 72px) !important; }
+  body.jcn-premium-studio[data-jcn-focus-step="design"] #nextToReview { margin-right: 64px; }
+  body.jcn-premium-studio #jcnChatbotContainer .jcn-chat-toggle { width: 46px; height: 46px; right: 8px; font-size: 20px; }
+}
+@media (min-width: 721px) and (max-width: 1220px) {
+  body.jcn-premium-studio .site-header .header-actions { grid-column: 2; grid-row: 1; }
+  body.jcn-premium-studio .site-header #jcnV3Flow { justify-self: center; }
+}
+@media (max-width: 1220px) {
+  body.jcn-premium-studio .site-header {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  body.jcn-premium-studio .site-header #jcnV3Flow { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 840px) {
+  body[data-jcn-focus-step="shirt"] #jcnAIJump:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #c99f58;
+    border-radius: 10px;
+    background: #372a19;
+    color: #ffda8a;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  #jcnAIStart, #jcnAIAssistantPanel { scroll-margin-block: 120px; }
+  body.jcn-premium-studio #jcnModelStatus { font-size: 11px; line-height: 1.3; }
+}
+@media (max-width: 720px) {
+  body.jcn-premium-studio .site-header {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  body.jcn-premium-studio .site-header .header-identity { display: none; }
+  body.jcn-premium-studio .site-header .header-actions {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: center;
+  }
+  body.jcn-premium-studio .site-header .header-actions :is(button, #jcnTutorialButton) {
+    padding: 6px 5px;
+    font-size: 11px;
+    min-height: 40px;
+    min-width: 0;
+  }
+  body.jcn-premium-studio .site-header #jcnV3Flow { width: 100%; min-width: 0; }
+  #jcnV3Flow .steps-list { max-width: 100%; }
+  body.jcn-premium-studio #appNav {
+    display: flex;
+    flex-direction: row;
+    height: 56px;
+    align-items: center;
+  }
+  #appNav .nav-menu { flex: 1; gap: 0; padding: 0; min-width: 0; }
+  #appNav .nav-menu a, #appNav #studioLogout {
+    display: grid;
+    place-items: center;
+    width: auto;
+    min-width: 0;
+    min-height: 44px;
+    flex: 1;
+    padding: 0;
+    margin: 0;
+  }
+  #appNav #studioLogout { flex: 0 0 12%; }
+  #appNav .nav-menu a .jcn-nav-label, #appNav #studioLogout span { display: none !important; }
+  body.jcn-premium-studio #jcnChatbotContainer .jcn-chat-toggle { bottom: 66px; width: 44px; height: 44px; }
+  body.jcn-premium-studio #workspace { padding-bottom: 120px; }
+}
+html[data-theme="light"] body.jcn-premium-studio {
+  background: #f6f3ec;
+}
+html[data-theme="light"] body.jcn-premium-studio .jcn-focus-workspace-head :is(h1, h2, p, strong, small, #jcnFocusStepTitle) {
+  color: #262118;
+}
+@media (max-width: 480px) {
+  body.jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage .jcn-preview-mode {
+    left: 8px;
+    right: 8px;
+    top: 8px;
+    max-width: none;
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+  body.jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage .jcn-v3-shirt-mode {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 3px;
+    font-size: 11px;
+    justify-content: center;
+  }
+  body.jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage .view-tabs {
+    /* The legacy preview forces a centered offset outside the Design step. */
+    left: 8px !important;
+    bottom: 8px;
+    max-width: calc(100% - 86px);
+    transform: none;
+  }
+  body.jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage .view-tabs button { padding-inline: 5px; }
+  body.jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage .jcn-model-state {
+    left: 8px;
+    bottom: 65px;
+    max-width: calc(100% - 86px);
+  }
+  #shirtPanel .jcn-v2-add { grid-template-columns: minmax(0, 1fr); }
+  #shirtPanel .jcn-v2-row { grid-template-columns: minmax(0, 1fr) 124px 34px; gap: 4px; }
+  #shirtPanel .jcn-v2-totals { gap: 7px; }
+  #shirtPanel .jcn-v2-totals > span { padding: 8px 6px; font-size: 12px; }
+  #shirtPanel .jcn-v2-totals b { font-size: 14px; }
+  #jcnAIForm .jcn-ai-examples button { min-height: 38px; }
+  #designStage .jcn-design-rail button span { font-size: 10px; }
+}

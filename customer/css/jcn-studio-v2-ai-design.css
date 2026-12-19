@@ -1,0 +1,172 @@
+#jcnAIStart[hidden],
+#jcnAIAssistantTool[hidden],
+:is(#jcnAIAssistantPanel, #jcnAIStart) [hidden] {
+  display: none;
+}
+
+#jcnAIAssistantTool .jcn-ai-spark {
+  color: #efc774;
+  font-size: 21px;
+  line-height: 1;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart):not([hidden]) {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #5b4930;
+  border-radius: 10px;
+  background: #171410;
+  color: #f8efd9;
+  font-size: 13px;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart) h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #f1ce86;
+}
+
+#jcnAIForm {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart) label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: #f1e4c9;
+  font-weight: 600;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart) :is(textarea, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid #695638;
+  border-radius: 7px;
+  padding: 8px 9px;
+  background: #242019;
+  color: #fff4e0;
+  color-scheme: dark;
+  font: inherit;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart) textarea {
+  resize: vertical;
+  line-height: 1.4;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart) textarea::placeholder,
+:is(#jcnAIAssistantPanel, #jcnAIStart) small,
+#jcnAIEmpty {
+  color: #c8baa1;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart) :is(textarea, select):focus-visible {
+  outline: 2px solid #f1ce86;
+  outline-offset: 2px;
+}
+
+.jcn-ai-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+  gap: 8px;
+}
+
+.jcn-ai-palette ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jcn-ai-palette li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid #53452f;
+  border-radius: 5px;
+  color: #f5e7ca;
+  font-size: 11px;
+}
+
+.jcn-ai-palette li span {
+  width: 13px;
+  height: 13px;
+  border: 1px solid #94815f;
+  border-radius: 50%;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart) :is(.jcn-ai-primary, .jcn-ai-secondary) {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #e3ba6f;
+  border-radius: 7px;
+  padding: 8px;
+  font: inherit;
+  font-weight: 700;
+}
+
+#jcnAIGenerate {
+  background: #e3ba6f;
+  color: #1d160d;
+}
+
+#jcnAIApply {
+  background: #282016;
+  color: #f7d99c;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart) button:disabled {
+  cursor: default;
+  opacity: .6;
+}
+
+:is(#jcnAIAssistantPanel, #jcnAIStart) :is(p, h4) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#jcnAIStatus:empty {
+  display: none;
+}
+
+#jcnAIStatus[data-error="true"] {
+  color: #ffc4a9;
+}
+
+.jcn-ai-preview {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px dashed #6e5736;
+  border-radius: 8px;
+  background: #211b14;
+}
+
+#jcnAIPreview {
+  width: 100%;
+  height: clamp(120px, 24vh, 240px);
+  border-radius: 5px;
+  background: var(--jcn-ai-garment, #353431);
+  object-fit: contain;
+}
+
+@media (max-width: 840px) {
+  body.jcn-premium-studio[data-jcn-focus-step="design"] #designStage .jcn-design-rail.jcn-ai-enabled {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  :is(#jcnAIAssistantPanel, #jcnAIStart) :is(textarea, select) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

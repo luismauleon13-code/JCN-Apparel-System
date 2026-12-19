@@ -391,7 +391,7 @@ async function updateProfile(event) {
     if (data.user.region !== updatedUser.region) {
 
       throw new Error(
-        "Region was not saved correctly. Please check the profile backend."
+        "We couldn’t confirm your region. Refresh your profile and check your address before checkout."
       );
 
     }

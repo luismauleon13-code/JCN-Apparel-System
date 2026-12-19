@@ -102,6 +102,17 @@ test("active catalog uses exact stock snapshot",async()=>{
     assert.equal(output[0].variant_stock[0].quantity,3);
 });
 
+test("variant stock preserves product measurements without copying legacy quantities",async()=>{
+    const stock = fixture();
+    const [product] = await enrichCatalog([{
+        id:productId,
+        sizes:[{size:"S",qty:20,width:19},{size:"M",qty:99,length:28,width:21,sleeve:9}]
+    }],mock([stock]),staging);
+    assert.deepEqual(product.sizes,[{size:"M",qty:5,length:28,width:21,sleeve:9}]);
+    assert.equal(product.quantity,5);
+    assert.deepEqual(stock.snapshot.sizes,[{size:"M",qty:5}]);
+});
+
 test("inconsistent variant stock rejected",async()=>{
 
     const row = fixture();

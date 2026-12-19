@@ -2802,3 +2802,53 @@ a {
   }
 
 }
+
+/* Keep product specifications separate from quantity and shipping weight. */
+.jcn-spec-editor {
+  min-width: 0;
+  border: 1px solid var(--border, #675738);
+  padding: 14px;
+  border-radius: 12px;
+  text-align: left;
+}
+.jcn-spec-editor summary {
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 700;
+}
+.jcn-spec-editor p { font-size: 13px; margin: 10px 0; }
+.jcn-spec-editor h4 { margin: 16px 0 6px; font-size: 16px; }
+.jcn-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  margin: 10px 0;
+}
+.jcn-spec-grid label { font-size: 13px; display: grid; gap: 4px; }
+.jcn-spec-grid label:last-child { grid-column: 1 / -1; }
+.jcn-measurements > div:not([hidden]) {
+  display: grid;
+  grid-template-columns: 42px repeat(3, minmax(0,1fr));
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.jcn-spec-editor .jcn-measurements input { min-width: 0; padding: 8px 4px; text-align: center; }
+.jcn-spec-editor button, .jcn-use-reference {
+  margin: 8px 0;
+  background: #ecc45f;
+  color: #231909;
+  border: none;
+  border-radius: 8px;
+  padding: 10px;
+  font-weight: 600;
+}
+.jcn-spec-editor [hidden], .jcn-use-reference[hidden] { display: none !important; }
+@media(max-width: 540px) {
+  .jcn-spec-grid { grid-template-columns: 1fr; }
+  .jcn-spec-editor { padding: 8px; }
+  .jcn-measurements > div:not([hidden]) { gap: 4px; font-size: 12px; }
+}

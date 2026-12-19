@@ -207,7 +207,13 @@ function navigation(key) {
 
     ).join('\n') +
 
-    '\n</nav>'
+    `
+  <div id="jcnSupportPortalLinks" hidden>
+    <div class="jcn-admin-nav-heading">Customer support</div>
+    <a id="jcnStaffSupportLink" href="/shared/jcn-smart-support-staff.html?jcnSmartSupport=1&amp;portal=admin"><i class="fa-solid fa-headset" aria-hidden="true"></i><span>Smart Support</span></a>
+    <a href="/shared/jcn-smart-support-settings.html?jcnSmartSupport=1"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Support Settings</span></a>
+  </div>
+</nav>`
 
   );
 
@@ -266,6 +272,14 @@ function render(folder, name, key, title) {
 
   );
 
+
+  // The admin sidebar owns support navigation and its local visibility gate.
+  // Drop staff-only bootstraps and include shared assets once, in admin order.
+  html = html
+    .replace(/^[ \t]*<!-- JCN SUPPORT PORTAL INTEGRATION -->[ \t]*\n/gm, '')
+    .replace(/^[ \t]*<script\b[^>]*src="[^"]*\/(?:jcn-staff-workspace|jcn-smart-support-portal|jcn-management-dialogs)\.js(?:\?[^"]*)?"[^>]*><\/script>[ \t]*\n/gm, '')
+    .replace(/^[ \t]*<link\b[^>]*href="[^"]*\/(?:jcn-unified-sidebar|jcn-management-polish)\.css(?:\?[^"]*)?"[^>]*>[ \t]*\n/gm, '')
+    .replace(/^[ \t]+$/gm, '');
 
   /* ENABLE ADMIN SESSION GATE */
 

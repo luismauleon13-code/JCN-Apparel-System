@@ -29,11 +29,14 @@ function fixture() {
         payment_method: "PayPal",
         payment_status: "Unpaid",
         status: "Pending Payment",
-        stock_reserved_at: "fixture",
+        stock_reserved_at: new Date().toISOString(),
         checkout_request_id: REVIEW,
         subtotal: 300,
         delivery_fee: 85,
         total_amount: 385,
+        paypal_pricing_policy: "studio-v2-paypal-one-peso-v1",
+        paypal_discount_minor: 38400,
+        paypal_payable_minor: 100,
 
         inventory_items: [{
             source: "studio-v2",
@@ -60,7 +63,7 @@ function fixture() {
 
             amount: {
                 currency_code: "PHP",
-                value: "385.00"
+                value: "1.00"
             }
         }],
 
@@ -75,8 +78,12 @@ function fixture() {
         SUPABASE_URL: MAIN,
         JCN_STUDIO_V2_DB_CONFIG_ENABLED: "true",
         JCN_STUDIO_V2_PAYPAL_ENABLED: "true",
+        JCN_STUDIO_V2_PAYPAL_ONE_PESO_ENABLED: "true",
+        JCN_STUDIO_V2_PAYPAL_ONE_PESO_OWNER_APPROVED: "true",
         JCN_PAYPAL_CHECKOUT_MODE: "verified",
         JCN_PAYPAL_ENVIRONMENT: "live",
+        PAYPAL_CLIENT_ID: "offline-fixture",
+        PAYPAL_CLIENT_SECRET: "offline-fixture",
         JCN_PAYPAL_CAPSTONE_TEST_MODE: "false",
         JCN_STUDIO_V2_PAYPAL_TEST_CUSTOMER_ID: CUSTOMER,
         JCN_STUDIO_V2_PAYPAL_MERCHANT_ID: "FIXTURE-MERCHANT",
@@ -133,7 +140,8 @@ function fixture() {
                 if (args.p_action === "prepare") {
 
                     order.paypal_environment = "live";
-                    order.paypal_amount_minor = 38500;
+                    order.paypal_amount_minor = 100;
+                    order.paypal_started_at ||= new Date().toISOString();
 
                 } else if (args.p_action === "bind") {
 
@@ -167,7 +175,7 @@ function fixture() {
 
                 assert.equal(
                     options.body.purchase_units[0].amount.value,
-                    "385.00"
+                    "1.00"
                 );
 
                 return {
@@ -267,7 +275,9 @@ test("resume creates payment for existing reserved order", async () => {
 
     assert.equal(result.code, 200);
     assert.equal(result.body.order_id, ORDER);
-    assert.equal(result.body.actual_amount, "385.00");
+    assert.equal(result.body.actual_amount, "1.00");
+    assert.equal(f.order.total_amount, 385);
+    assert.equal(f.order.paypal_discount_minor + f.order.paypal_amount_minor, 38500);
     assert.equal(f.creates().length, 1);
 });
 
@@ -364,6 +374,7 @@ test("incorrect merchant blocks resumed payment", async () => {
 
     assert.equal(result.code, 409);
     assert.equal(result.body.success, false);
+    assert.equal(f.providerCalls().length, 1);
     assert.equal(f.creates().length, 0);
 });
 
@@ -373,9 +384,10 @@ test("incorrect amount blocks resumed payment", async () => {
 
     f.order.paypal_order_id = f.details.id;
 
-    f.details.purchase_units[0].amount.value = "1.00";
+    f.details.purchase_units[0].amount.value = "385.00";
 
     assert.equal((await f.run()).code, 409);
+    assert.equal(f.providerCalls().length, 1);
     assert.equal(f.creates().length, 0);
 });
 

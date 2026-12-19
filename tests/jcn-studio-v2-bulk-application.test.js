@@ -10,7 +10,7 @@ function harness(options={}){const routes={},calls=[];const app={get:(p,...h)=>r
  return {calls,async request(method,p,over={}){let i=0;const out={status:200},req={headers:{host:'127.0.0.1:5000',authorization:'Bearer valid',...over.headers},socket:{remoteAddress:'127.0.0.1',localAddress:'127.0.0.1',...over.socket},params:{orderId:O,...over.params},body:over.body||{}};const res={set(){},status(n){out.status=n;return this;},json(v){out.body=v;return this;}};const next=()=>routes[method+' '+p][i++]?.(req,res,next);await next();return out;}};
 }
 const base='/api/customer/studio-v2', order=base+'/bulk-orders/:orderId';
-test('existing application mount uses real customer middleware and both original mounts remain',()=>{const s=fs.readFileSync('server.js','utf8');assert.match(s,/mountBulkApplicationRoutes\(\{\s*app, supabase, authenticate: verifyCustomerToken/);assert.match(s,/mountStudioBulkRoutes/);assert.match(s,/mountStudioPayPalRoutes/);});
+test('existing application mount uses real customer middleware and both original mounts remain',()=>{const s=fs.readFileSync('server.js','utf8');assert.match(s,/mountBulkApplicationRoutes\(\{\s*app,\s*supabase,\s*authenticate:\s*verifyCustomerToken/);assert.match(s,/mountStudioBulkRoutes/);assert.match(s,/mountStudioPayPalRoutes/);});
 test('capability reports review only even if arbitrary activation flags are set',async()=>{const h=harness({env:{JCN_BULK_PAYMENT_SANDBOX_ENABLED:'true',JCN_BULK_CHECKOUT_ENABLED:'true'}});const r=await h.request('GET',base+'/bulk-capabilities');assert.equal(r.status,200);assert.equal(r.body.checkout_review,true);for(const k of ['checkout_enabled','payment_enabled','refund_enabled','actual_payments_enabled'])assert.equal(r.body[k],false);assert.deepEqual(h.calls,[]);});
 test('hosted, forwarded, nonlocal, live, unauthenticated or inactive actors cannot use review',async()=>{for(const [opts,over,code] of [[{env:{VERCEL:'1'}},{},404],[{env:{JCN_PAYPAL_ENVIRONMENT:'live'}},{},404],[{env:{JCN_BULK_LEDGER_READ_ENABLED:'false'}},{},404],[{},{headers:{'x-forwarded-for':'127.0.0.1'}},404],[{},{socket:{localAddress:'192.0.2.1'}},404],[{},{headers:{origin:'https://example.invalid'}},404],[{},{headers:{authorization:'invalid'}},401],[{actor:{status:'restricted'}},{},403],[{actor:{role:'admin'}},{},403]]){const h=harness(opts);assert.equal((await h.request('GET',base+'/bulk-capabilities',over)).status,code);assert.deepEqual(h.calls,[]);}});
 test('checkout and refund writes are unconditionally locked and injected amount fields rejected',async()=>{const h=harness();for(const p of [base+'/bulk-checkout',order+'/refund'])assert.equal((await h.request('POST',p)).status,503);assert.equal((await h.request('POST',base+'/bulk-checkout/prepare',{body:{amount:1}})).status,400);assert.deepEqual(h.calls,[]);});
@@ -23,7 +23,7 @@ function prepFixture(quantity=10,patch={}){
  const row={id:R,user_id:C,revision:1,design_data:{source:'studio-v2',production:{sha256:'a'.repeat(64)}},...patch.row};
  const customer={id:C,status:'active',full_name:'Fixture',email:'fixture@example.invalid',house_street:'1 Fixture',barangay:'B',city:'C',province:'Cavite',region:'Luzon'};
  const calls=[];const supabase={from(t){calls.push(t);return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:t==='graphic_design_requests'?row:customer};}};},rpc(){calls.push('MUTATION');throw Error('write forbidden');}};
- const source=fs.readFileSync('backend/services/jcn-studio-v2-cod-order.js','utf8');const mod={exports:{}};const policy=require('../backend/services/unified-order-policy');const context={module:mod,URL,console,require:n=>({ './jcn-studio-v2-approval':{verifyApproval:()=>patch.approved!==false},'./jcn-studio-v2-approved-items':{buildApprovedItems:async()=>[item]},'./shipping-service':{createShippingQuote:async()=>({address:'Fixture Address',delivery_fee:180,total_weight_grams:quantity*150,region:'Luzon'})},'./unified-order-policy':policy}[n])};vm.createContext(context);vm.runInContext(source,context);
+ const source=fs.readFileSync('backend/services/jcn-studio-v2-cod-order.js','utf8');const mod={exports:{}};const policy=require('../backend/services/unified-order-policy');const context={module:mod,URL,console,require:n=>({ 'node:crypto':require('node:crypto'),'./jcn-studio-v2-approval':{verifyApproval:()=>patch.approved!==false},'./jcn-studio-v2-approved-items':{buildApprovedItems:async()=>[item]},'./shipping-service':{createShippingQuote:async()=>({address:'Fixture Address',delivery_fee:180,total_weight_grams:quantity*150,region:'Luzon'})},'./unified-order-policy':policy}[n])};vm.createContext(context);vm.runInContext(source,context);
  const body={payment_method:'PayPal',items:[item],customer_phone:'09123456789',shipping_address:'Fixture Address',total_amount:quantity*300+180,...patch.body};
  return {calls,run:()=>mod.exports.prepareStudioBulkOrder({supabase,customerId:C,body,env,localRequest:true})};
 }
@@ -33,8 +33,23 @@ test('new review capability requires explicit opt-in; existing checkout and paym
 test('customer bulk review button only requests authenticated preparation and never submits payment',async()=>{
  const source=fs.readFileSync('customer/js/customer-checkout.js','utf8');const start=source.indexOf('async function confirmOrder(event)'),end=source.indexOf('async function createCODOrder()',start);assert.ok(start>=0&&end>start);
  const plan={quantity:10,total_minor:318000,initial_due_minor:168000,balance_due_minor:150000,subtotal_minor:300000,shipping_minor:18000,downpayment_minor:150000};const calls=[],alerts=[];
- const c={isBulkCheckoutCandidate:()=>true,checkoutBulkPreview:plan,bulkReviewAvailable:true,checkoutSubmitting:false,checkoutNavigating:false,cart:[{quantity:10}],setCheckoutLoading(){},updateTotals(){},localStorage:{getItem:()=> 'fixture-token'},document:{getElementById:id=>({value:id==='phone'?'09123456789':'Fixture Address'})},showAlert:async(...a)=>alerts.push(a),fetch:async(url,init)=>{calls.push({url,init});return {ok:true,json:async()=>({success:true,review:{...plan,payment_enabled:false,actual_payments_enabled:false}})};}};
- vm.createContext(c);vm.runInContext(source.slice(start,end),c);await c.confirmOrder({preventDefault(){}});assert.equal(calls.length,1);assert.equal(calls[0].url,'/api/customer/studio-v2/bulk-checkout/prepare');assert.equal(calls[0].init.headers.Authorization,'Bearer fixture-token');assert.match(alerts[0][2],/No order was placed and no payment was made/);assert.equal(c.checkoutSubmitting,false);
+ const cart=[{quantity:10}];
+ const c={
+   API_URL:'', isBulkCheckoutCandidate:()=>true,checkoutBulkPreview:plan,bulkOrderNeedsReview:false,
+   bulkPaymentMode:'deposit',bulkOrderAvailable:false,bulkReviewAvailable:true,bulkAvailabilityToken:'fixture-token',
+   checkoutShippingQuote:{address:'Fixture Address'},checkoutShippingLoading:false,
+   checkoutSubmitting:false,checkoutNavigating:false,cart,getCheckoutItems:()=>cart,getCheckoutCustomer:()=>({id:C}),
+   setCheckoutLoading(){},updateTotals(){},localStorage:{getItem:()=> 'fixture-token'},
+   document:{getElementById:id=>({value:{phone:'09123456789',paymentMethod:'PayPal',address:'Fixture Address'}[id]})},
+   showAlert:async(...a)=>alerts.push(a),
+   fetch:async(url,init)=>{
+     calls.push({url,init});
+     return {ok:true,json:async()=>({success:true,preview:{
+       ...plan,read_only:true,checkout_enabled:false,payment_enabled:false,actual_payments_enabled:false
+     }})};
+   }
+ };
+ vm.createContext(c);vm.runInContext(source.slice(start,end),c);await c.confirmOrder({preventDefault(){}});assert.equal(calls.length,1);assert.equal(calls[0].url,'/api/customer/studio-v2/bulk-integration/checkout-preview');assert.equal(calls[0].init.method,'POST');assert.equal(JSON.parse(calls[0].init.body).total_amount,3180);assert.equal(calls[0].init.headers.Authorization,'Bearer fixture-token');assert.match(alerts[0][2],/No order was placed and no payment was made/);assert.equal(c.checkoutSubmitting,false);
  c.bulkReviewAvailable=false;await c.confirmOrder({preventDefault(){}});assert.equal(calls.length,1);
 });
 test('SQL review draft contains local identity gate, seven proposed promotions, mutation revocation and rollback',()=>{const s=fs.readFileSync('sql/jcn_studio_v2_bulk_atomic_route_guard_REVIEW_ONLY.sql','utf8');assert.match(s,/current_database\(\) <> 'jcn_main_schema_fixture'/);assert.match(s,/inet_server_addr\(\) IS DISTINCT FROM '127\.0\.0\.1'::inet/);assert.match(s,/DO \$promote_review\$/);assert.match(s,/REVOKE EXECUTE ON FUNCTION public\.jcn_studio_v2_commit_bulk_v1/);assert.match(s,/ROLLBACK;\s*$/);assert.doesNotMatch(s,/^\s*COMMIT\s*;/mi);});

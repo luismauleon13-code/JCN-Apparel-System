@@ -3824,11 +3824,11 @@ const jcnPersistentDemoOrders = (() => {
         if (["awaiting_approval","capturing"].includes(row.payment_state) && row.checkout_origin===location.origin && REF.test(row.paypal_order_id||"")) {
           button(card,"Verify existing ₱1 payment",()=>void capture(row.id,row.paypal_order_id));
         } else if(row.payment_state==="creating") {
-          text(card,"p","Creation pending or needs reconciliation. Do not create another payment blindly.");
+          text(card,"p","This payment needs review. Do not start another payment until its status is confirmed.");
         }
       }
     } catch {
-      if(generation===historyGeneration && unchanged(s)) {startPanel(panel);text(panel,"p","Demo history unavailable. Refresh to try again; do not pay again blindly.");}
+      if(generation===historyGeneration && unchanged(s)) {startPanel(panel);text(panel,"p","Demo history is unavailable. Refresh to check your payment status before trying again.");}
       else if(generation===historyGeneration)panel.remove();
     }
   }

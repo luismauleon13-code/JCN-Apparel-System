@@ -1,0 +1,44 @@
+.jcn-garment-details {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px 12px;
+  margin: 12px 0;
+  color: var(--jcn-text);
+  line-height: 1.45;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.jcn-garment-details dt { color: var(--jcn-text-secondary); }
+.jcn-garment-details dd { margin: 0; font-weight: 600; }
+#jcnProductDetails details {
+  border-top: 1px solid var(--jcn-border);
+  color: var(--jcn-text);
+}
+#jcnProductDetails summary {
+  padding: 12px 0;
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--jcn-gold-text);
+}
+:is(#jcnV2Chart, #jcnProductDetails) .jcn-garment-guide {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  font-size: 13px;
+  color: var(--jcn-text);
+  margin: 4px 0 8px;
+}
+.jcn-garment-guide caption { text-align: left; padding: 6px 0; color: var(--jcn-text-secondary); }
+:is(#jcnV2Chart, #jcnProductDetails) .jcn-garment-guide :is(td, th) {
+  padding: 8px 3px;
+  color: inherit;
+  font-size: inherit;
+  text-align: center;
+  border-bottom: 1px solid var(--jcn-border);
+  background: transparent;
+  white-space: normal;
+}
+.jcn-garment-guide thead { background-color: var(--jcn-gold-soft); }
+:is(#jcnV2Chart, #jcnProductDetails) small { color: var(--jcn-text-secondary); line-height: 1.5; }
+#jcnV2Chart { overflow-x: auto; }

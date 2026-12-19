@@ -43,6 +43,19 @@ test('disabled controls explain themselves on focus and tap, remain disabled, an
   let prevented=false;wrapper.events.click({preventDefault(){prevented=true;}});
   assert.equal(prevented,true);assert.equal(button.disabled,true);
 });
+test('a refreshed disabled reason stays visible on the focused action',()=>{
+  const {nodes,observers}=setup(),button=nodes.get('reviewButton'),wrapper=button.parent,tip=nodes.get('jcnStudioActionTip');
+  wrapper.events.focus();
+  button.dataset.disabledReason='Confirm the selected garment.';
+  observers.get(button)();
+  assert.equal(tip.hidden,false);
+  assert.equal(tip.textContent,button.dataset.disabledReason);
+  nodes.get('saveDraftButton').parent.events.pointerleave();
+  assert.equal(tip.hidden,false);
+  wrapper.events.blur();
+  assert.equal(tip.hidden,true);
+});
+
 test('resolved business reasons remove the focus stop and tooltip without intercepting enabled clicks',()=>{
   const {nodes,observers}=setup(),button=nodes.get('reviewButton'),wrapper=button.parent,tip=nodes.get('jcnStudioActionTip');
   wrapper.events.focus();button.disabled=false;observers.get(button)();

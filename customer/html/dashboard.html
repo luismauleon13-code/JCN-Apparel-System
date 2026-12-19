@@ -39,6 +39,8 @@
 <!-- Shared JCN Customer Portal UI -->
 <link rel="stylesheet" href="../css/jcn-customer-unified-ui.css">
 <script defer src="../js/jcn-customer-unified-ui.js"></script>
+<link rel="stylesheet" href="../css/jcn-garment-details.css">
+<script defer src="../js/jcn-garment-details.js"></script>
 </head>
 
 <body>
@@ -325,7 +327,7 @@
 
             <i class="fa-solid fa-palette"></i>
 
-            Legacy Customization
+            Customize Apparel
 
           </a>
 
@@ -376,38 +378,6 @@
       >
 
         <div class="media-slides" id="shopMediaSlides">
-
-          <div class="media-slide" data-media-type="video" hidden>
-
-  <video
-    class="showcase-video"
-    muted
-    loop
-    playsinline
-    preload="metadata"
-  >
-    <source
-      src="../../assets/dashboard/printing-process.mp4"
-      type="video/mp4"
-    >
-  </video>
-
-  <div class="media-gradient"></div>
-
-  <div class="media-caption">
-
-    <span class="media-tag">
-      BEHIND THE SCENES
-    </span>
-
-    <h3>Our Printing Process</h3>
-
-    <p>Discover how your apparel comes to life.</p>
-
-  </div>
-
-</div>
-
 
           <!-- DEFAULT CLIENT IMAGE -->
 
@@ -934,12 +904,8 @@
 
             <h4>Product Description</h4>
 
-            <p id="buyModalDescription">
-
-              Product description will appear here.
-
-            </p>
-
+            <p id="buyModalDescription"></p>
+            <div id="jcnProductDetails"></div>
           </div>
 
 

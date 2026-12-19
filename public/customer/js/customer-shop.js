@@ -857,7 +857,7 @@ function displayProducts(products) {
 
             <i class="fa-solid fa-cart-plus"></i>
 
-            Add Cart
+            Add to Cart
 
           </button>
 
@@ -1279,6 +1279,7 @@ function openBuyModal(
 
   $("buyModalDescription").textContent =
     product.description || "No description available.";
+  window.JCNGarmentDetails?.quickView(product);
 
   window.JCNPublicProductReviews?.open(
     product,API_URL
@@ -1534,7 +1535,7 @@ function updateBuyStockLimit(
   if (stockText) {
 
     stockText.textContent = available
-      ? `Available stock: ${stock} piece(s)`
+      ? `Available stock: ${stock} ${stock === 1 ? "piece" : "pieces"}`
       : "This size and color are currently unavailable.";
 
     stockText.style.color = available
@@ -1779,7 +1780,7 @@ function confirmBuyNow(mode = null) {
   ) {
 
     showToast(
-      `Only ${maxStock} piece(s) available.`,
+      `Only ${maxStock} ${maxStock === 1 ? "piece" : "pieces"} available.`,
       "error"
     );
 
@@ -1889,8 +1890,8 @@ function confirmBuyNow(mode = null) {
 
         showToast(
           remaining > 0
-            ? `Only ${remaining} more piece(s) can be added for size ${size}.`
-            : `You already reached the available stock for size ${size}.`,
+            ? `You can add ${remaining} more for size ${size}.`
+            : `Your cart already contains all available stock for size ${size}.`,
           "error"
         );
 

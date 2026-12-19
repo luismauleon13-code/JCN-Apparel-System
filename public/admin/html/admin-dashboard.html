@@ -810,6 +810,20 @@
 
     const API_URL = "/api/admin";
 
+    // Ignore responses from a previous session after a sign-out or account switch.
+    const overviewToken = localStorage.getItem("adminToken");
+    function canShowOverview(response) {
+      if (overviewToken !== localStorage.getItem("adminToken")) {
+        window.location.reload();
+        return false;
+      }
+      if (!overviewToken || response?.status === 401 || response?.status === 403) {
+        window.location.replace("admin-login.html");
+        return false;
+      }
+      return true;
+    }
+
     /* =========================================
        FORMAT PHILIPPINE PESO
     ========================================== */
@@ -817,7 +831,7 @@
     function peso(value) {
 
       return "₱" +
-        Number(value || 0).toLocaleString("en-PH");
+        Number(value || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     }
 
@@ -1139,6 +1153,7 @@
   }
 });
 
+        if (!canShowOverview(res)) return;
         if (!res.ok) {
 
           throw new Error(
@@ -1231,7 +1246,7 @@
             </p>
 
             <small class="text-secondary-light">
-              Make sure the JCN backend server is running.
+              Refresh the page to try again. If the problem continues, contact support.
             </small>
 
           </div>
@@ -1257,6 +1272,7 @@
   }
 });
 
+        if (!canShowOverview(res)) return;
         if (!res.ok) {
 
           throw new Error(
@@ -1368,6 +1384,7 @@
 
       if (view === "overview") {
 
+        if (!canShowOverview()) return;
         loadOverview();
 
         loadSalesSummary();

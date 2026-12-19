@@ -33,16 +33,8 @@ const defaultColors = [
   "Mint", "Red", "Brown", "Rose"
 ];
 
-const defaultSizes = [
-  { size: "XS", length: "27", width: "21", sleeve: "9" },
-  { size: "S", length: "28", width: "22", sleeve: "9.25" },
-  { size: "M", length: "29", width: "23", sleeve: "9.5" },
-  { size: "L", length: "30", width: "24", sleeve: "10.25" },
-  { size: "XL", length: "31", width: "25", sleeve: "10.5" },
-  { size: "2XL", length: "32", width: "26", sleeve: "11" },
-  { size: "3XL", length: "33", width: "27", sleeve: "11.5" }
-];
-
+const defaultSizes = ["XS", "S", "M", "L", "XL", "2XL", "3XL"]
+  .map(size => ({ size, length: "", width: "", sleeve: "" }));
 
 // 03. GLOBAL VARIABLES
 // ======================================================
@@ -515,9 +507,9 @@ function currentApparelSizes() {
 
     return activeApparelTemplate.sizeChart.map(item => ({
         size: item.size,
-        length: String(item.length),
-        width: String(item.width),
-        sleeve: String(item.sleeve)
+        length: "",
+        width: "",
+        sleeve: ""
     }));
 }
 
@@ -531,6 +523,95 @@ function currentApparelColors() {
         .map(color => color.name);
 }
 
+const specFields = [
+  ["brand", "Brand", 80], ["sku", "Product code / SKU", 80],
+  ["fabric", "Fabric type", 140], ["composition", "Material composition", 180],
+  ["gsm", "Fabric weight (GSM)", 4], ["fit", "Garment fit", 80],
+  ["care", "Verified care instructions", 600]
+];
+
+// This editor never sends stock counts. Missing measurements remain blank.
+function garmentEditor(product, sizes) {
+  const panel = document.createElement("details");
+  panel.className = "jcn-spec-editor edit-field full-width col-12";
+  const fields = product?.garment_specs || {};
+  const editable = !product || Object.hasOwn(product, "garment_specs");
+  panel.innerHTML = `
+    <summary>Product specifications &amp; size guide</summary>
+    <p>Use verified garment information only. Leave unknown values blank.</p>
+    ${editable ? "" : "<p>Additional specifications require the catalog update. Size measurements can still be edited.</p>"}
+    <fieldset class="jcn-spec-grid" ${editable ? "" : "disabled"}>
+      ${specFields.map(([key, label, limit]) => `<label>${label}
+        <input class="form-control custom-input" data-spec="${key}" maxlength="${limit}"
+          ${key === "gsm" ? 'inputmode="numeric"' : ''}
+          value="${escapeHTML(fields[key])}">
+      </label>`).join("")}
+    </fieldset>
+    <h4>Size guide (inches)</h4>
+    <p>Measure the garment laid flat. Width is from underarm to underarm.</p>
+    <div class="jcn-measurements">
+      <div><b>Size</b><b>Length</b><b>Width</b><b>Sleeve</b></div>
+      ${sizes.map(row => `<div data-measure-size="${escapeHTML(row.size)}">
+        <strong>${escapeHTML(row.size)}</strong>
+        ${["length", "width", "sleeve"].map(key => `<input type="text" inputmode="decimal"
+          class="form-control custom-input" aria-label="${escapeHTML(row.size)} ${key} in inches"
+          data-measure="${key}" value="${escapeHTML(row[key])}" maxlength="6">`).join("")}
+      </div>`).join("")}
+    </div>
+    <p class="jcn-guide-empty">Select sizes to enter their measurements.</p>`;
+  return panel;
+}
+
+function updateGuideRows(panel, sizes) {
+  for (const row of panel.querySelectorAll("[data-measure-size]")) {
+    row.hidden = !sizes.includes(row.dataset.measureSize);
+  }
+  panel.querySelector(".jcn-guide-empty").hidden = sizes.length > 0;
+}
+
+function readGarmentEditor(panel) {
+  const specs = {};
+  let changed = false;
+  function reject(input, reason) {
+    panel.open = true;
+    input.focus();
+    throw new Error(reason);
+  }
+  for (const input of panel.querySelectorAll("[data-spec]")) {
+    const value = input.value.trim();
+    if (input.defaultValue.trim() !== value) changed = true;
+    if (value) specs[input.dataset.spec] = value;
+  }
+  if (specs.gsm && !/^[1-9]\d{0,3}$/.test(specs.gsm))
+    reject(panel.querySelector('[data-spec="gsm"]'), "Enter a positive whole number for GSM.");
+  if (specs.gsm && /^(?:KIGEN[ -]*)?9900$/i.test(specs.sku || "") &&
+      (!specs.brand || /^KIGEN$/i.test(specs.brand)))
+    reject(panel.querySelector('[data-spec="gsm"]'), "Leave KIGEN 9900 fabric weight blank until the supplier confirms it.");
+  const measurements = [];
+  for (const row of panel.querySelectorAll("[data-measure-size]:not([hidden])")) {
+    const entry = { size: row.dataset.measureSize };
+    for (const input of row.querySelectorAll("[data-measure]")) {
+      const value = input.value.trim();
+      if (input.defaultValue === value) continue;
+      if (value && (!/^\d{1,3}(?:\.\d{1,2})?$/.test(value) || Number(value) <= 0))
+        reject(input, "Enter positive measurements in inches with up to two decimal places, or leave them blank.");
+      entry[input.dataset.measure] = value;
+    }
+    if (Object.keys(entry).length > 1) measurements.push(entry);
+  }
+  return { specs: changed ? specs : null, measurements };
+}
+
+function useVerifiedReference(panel, ref) {
+  const composition = Object.entries(ref.blend).filter(([, percent]) => percent)
+    .map(([fiber, percent]) => percent + "% " + fiber).join(" / ");
+  const values = { brand: "KIGEN", sku: ref.code, fabric: ref.fabric, composition, fit: ref.fit, gsm: ref.gsm };
+  for (const input of panel.querySelectorAll("[data-spec]")) {
+    if (Object.hasOwn(values, input.dataset.spec)) input.value = values[input.dataset.spec] ?? "";
+  }
+  panel.open = true;
+}
+
 function describeApparel(product) {
     if (!product) {
         return "Manual product configuration. Enter actual inventory.";
@@ -538,7 +619,7 @@ function describeApparel(product) {
 
     return [
         product.fabric,
-        product.gsm + " GSM",
+        product.gsm ? product.gsm + " GSM" : "GSM pending supplier confirmation",
         product.fit,
         product.blend.cotton + "% cotton",
         product.blend.polyester + "% polyester"
@@ -758,7 +839,23 @@ function setupEditApparelReference(product) {
             "\n\nReference only. No stock changes applied.";
     });
 
-    panel.append(label, select, details);
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "jcn-use-reference";
+    apply.hidden = true;
+    const guide = fields.querySelector(".jcn-spec-editor");
+    select.addEventListener("change", () => {
+      apply.hidden = !select.value || guide.querySelector("fieldset").disabled;
+      apply.textContent = "I verified this garment · Use KIGEN " + select.value;
+    });
+    apply.addEventListener("click", () => {
+      const ref = masterApparelCatalog.find(entry => entry.code === select.value);
+      if (ref) {
+        useVerifiedReference(guide, ref);
+        guide.scrollIntoView({ block: "nearest" });
+      }
+    });
+    panel.append(label, select, details, apply);
     fields.prepend(panel);
 }
 
@@ -870,6 +967,19 @@ function renderAvailabilityOptions() {
 
   // SIZE OPTIONS
 
+  const form = document.getElementById("addProductForm");
+  form.querySelector(".jcn-spec-editor")?.remove();
+  const guide = garmentEditor(null, currentApparelSizes());
+  document.getElementById("productDescription").parentElement.after(guide);
+  updateGuideRows(guide, []);
+  if (activeApparelTemplate) {
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.textContent = "I verified this garment · Use KIGEN " + activeApparelTemplate.code;
+    apply.addEventListener("click", () => useVerifiedReference(guide, activeApparelTemplate));
+    guide.querySelector("fieldset").before(apply);
+  }
+
   sizesContainer.innerHTML = currentApparelSizes().map(item => `
     <div class="size-qty-box">
 
@@ -884,7 +994,7 @@ function renderAvailabilityOptions() {
           value="${item.size}"
         >
 
-        <span>${item.size}</span><small style="display:block;font-size:10px;">${escapeHTML(item.length)}" L / ${escapeHTML(item.width)}" W / ${escapeHTML(item.sleeve)}" Sleeve</small>
+        <span>${item.size}</span>
       </label>
 
       <input
@@ -937,6 +1047,7 @@ function renderAvailabilityOptions() {
 
         qtyInput.disabled = true;
         box?.classList.toggle("selected",check.checked);
+      updateGuideRows(guide, jcnNewStockSelection().sizes);
         jcnRenderNewStock();
       });
     });
@@ -2311,6 +2422,17 @@ async function saveProduct(event) {
   // FORM DATA
 
   const formData = new FormData();
+  try {
+    const { specs, measurements } = readGarmentEditor(document.querySelector("#addProductForm .jcn-spec-editor"));
+    if (specs) formData.append("garment_specs", JSON.stringify(specs));
+    for (const row of selectedSizes) {
+      const changed = measurements.find(entry => entry.size === row.size);
+      if (changed) Object.assign(row, changed);
+    }
+  } catch (error) {
+    await showWarning("Check garment details", error.message);
+    return;
+  }
 
   formData.append("title", title);
   formData.append("price", String(price));
@@ -2505,6 +2627,9 @@ async function editInventoryProduct(id) {
     title: "Edit Product",
 
     didOpen: () => {
+      const guide = garmentEditor(product, Array.isArray(product.sizes) ? product.sizes : []);
+      Swal.getPopup().querySelector("#jcnEditDescription").parentElement.after(guide);
+      updateGuideRows(guide, inventorySizes(product).map(row => row.size));
       setupEditApparelReference(product);
     },
 
@@ -2734,6 +2859,15 @@ async function editInventoryProduct(id) {
 
       const body = new FormData();
 
+      let details;
+      try {
+        details = readGarmentEditor(popup.querySelector(".jcn-spec-editor"));
+      } catch (error) {
+        return Swal.showValidationMessage(escapeHTML(error.message));
+      }
+      if (details.specs) body.append("garment_specs", JSON.stringify(details.specs));
+      if (details.measurements.length) body.append("measurements", JSON.stringify(details.measurements));
+
       const fields = {
         title,
         price,
@@ -2743,13 +2877,16 @@ async function editInventoryProduct(id) {
         colors: JSON.stringify(selected)
       };
 
+      const previous = { ...product, description: product.description || "", colors: JSON.stringify(colors) };
       for (const [key, value] of Object.entries(fields)) {
-        body.append(key, String(value));
+        if (key === "colors" && selected.length === colors.length && selected.every(color => colors.includes(color))) continue;
+        if (String(previous[key]) !== String(value)) body.append(key, String(value));
       }
 
       if (image) {
         body.append("product_image", image);
       }
+      if (!Array.from(body.keys()).length) return { success: true };
 
       // UPDATE PRODUCT
 

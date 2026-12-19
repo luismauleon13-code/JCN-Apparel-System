@@ -36,6 +36,9 @@ function fixture() {
         status: "Pending Payment",
         stock_reserved_at: "fixture",
         total_amount: 385,
+        paypal_pricing_policy: "studio-v2-paypal-one-peso-v1",
+        paypal_discount_minor: 38400,
+        paypal_payable_minor: 100,
         inventory_items: [{
             source: "studio-v2",
             is_customized: true
@@ -46,7 +49,7 @@ function fixture() {
         success: true,
         order_id: order.id,
         paypal_order_id: "FIXTURE-PAYPAL",
-        actual_amount: "385.00",
+        actual_amount: "1.00",
         approve_url:
             "https://www.paypal.com/checkoutnow"
     };
@@ -59,29 +62,13 @@ function fixture() {
         paymentBusy: false,
 
         window: {
-            location: {
-                protocol: "http:",
-                hostname: "127.0.0.1",
-                port: "5000",
-                assign(value) {
-                    destinations.push(value);
-                }
-            }
+            location: Object.assign(new URL("http://localhost:5500"), {
+                assign(value) { destinations.push(value); }
+            })
         },
-
-        isStudioPayPalOrder: o =>
-            o.inventory_items?.some(
-                i => i.source === "studio-v2"
-            ),
 
         isWaitingPayment: o =>
             o.payment_status === "Unpaid",
-
-        requireStudioPaymentLocalOrigin() {
-            if (!context.isLocalStudioPaymentPage()) {
-                throw Error("Local only");
-            }
-        },
 
         getCurrentCustomer: () => ({
             id: "fixture-customer"
@@ -135,6 +122,17 @@ function fixture() {
             };
         }
     });
+
+    context.location = context.window.location;
+    for (const [from, to] of [
+        ["function isBulkStudioPaymentOrder(order)", "function bulkOrderPaymentSummary(order)"],
+        ["function isStudioPayPalOrder(order)", "function displayedPromoPricing(order)"]
+    ]) {
+        const a = source.indexOf(from);
+        const b = source.indexOf(to, a);
+        assert.ok(a >= 0 && b > a);
+        vm.runInContext(source.slice(a, b), context);
+    }
 
     vm.runInContext(
         source.slice(start, end),
@@ -218,6 +216,16 @@ test("resume submits the existing system order", async () => {
     assert.equal(f.destinations.length, 1);
 });
 
+test("full-price or inconsistent stored promotion requires reconciliation without a new charge", async () => {
+    for (const change of [{ paypal_pricing_policy: null }, { paypal_discount_minor: 1 }]) {
+        const f = fixture();
+        Object.assign(f.order, change);
+        await assert.rejects(f.context.resumeStudioPayment(f.order), /reconciliation/);
+        assert.equal(f.calls.length, 0);
+        assert.equal(f.destinations.length, 0);
+    }
+});
+
 test("uncertain capture blocks resume", async () => {
 
     const f = fixture();
@@ -250,7 +258,7 @@ test("incorrect amount blocks resume redirect", async () => {
 
     const f = fixture();
 
-    f.response.actual_amount = "1.00";
+    f.response.actual_amount = "385.00";
 
     await assert.rejects(
         f.context.resumeStudioPayment(f.order),
@@ -274,7 +282,7 @@ test("hosted origin blocks customized payment actions", async () => {
 
     await assert.rejects(
         f.context.resumeStudioPayment(f.order),
-        /Local only/
+        /verification is not available in this environment/
     );
 
     assert.equal(f.calls.length, 0);

@@ -1,0 +1,305 @@
+/* Studio follows customer-theme.js. Style the workspace around the preview.
+   Canvas pixels, garment materials, artwork, swatches and camera feeds keep their own colors. */
+body.jcn-premium-studio {
+  --studio-ink: var(--jcn-bg);
+  --studio-panel: var(--jcn-card);
+  --studio-line: var(--jcn-border);
+  --studio-text: var(--jcn-text);
+  --studio-muted: var(--jcn-text-secondary);
+  --studio-well: var(--jcn-input);
+  --studio-accent-ink: var(--jcn-gold-text);
+  --studio-disabled-bg: #292b32;
+  --studio-disabled-ink: #cccdd4;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+#shirtPanel #jcnNewVariant[hidden] { display: none; }
+#shirtPanel .jcn-v2-row small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--selection-muted);
+  line-height: 1.35;
+}
+#shirtPanel :is(.jcn-v2-chart,.jcn-v2-fabric) summary {
+  cursor: pointer;
+  padding-block: 12px;
+  font-size: 14px;
+}
+#shirtPanel #jcnV2Info { line-height: 1.5; overflow-wrap: anywhere; }
+body.jcn-premium-studio :is(button, input, textarea, select):focus-visible {
+  outline: 2px solid var(--jcn-gold-text);
+  outline-offset: 2px;
+}
+body.jcn-premium-studio .jcn-action-tip {
+  max-width: min(320px, calc(100vw - 20px));
+  font: 500 13px/1.45 "Segoe UI", Arial, sans-serif;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--jcn-border-gold);
+  box-shadow: var(--jcn-shadow);
+}
+html[data-theme="light"] body.jcn-premium-studio {
+  --studio-accent-ink: #78500b;
+  --studio-disabled-bg: #edf0f4;
+  --studio-disabled-ink: #556070;
+  --studio-gold: #815908;
+  --studio-gold-ink: #21190f;
+  --studio-tint: #fff5da;
+  --studio-action: #ecc45f;
+  background: var(--jcn-bg);
+  color: var(--jcn-text);
+}
+html[data-theme="light"] #shirtPanel {
+  --selection-ink: var(--jcn-text);
+  --selection-muted: var(--jcn-text-secondary);
+  --selection-gold: var(--studio-accent-ink);
+  --selection-surface: var(--jcn-card);
+  --selection-line: var(--jcn-border);
+}
+
+/* These panels have fixed dark surfaces in the original editor styles. */
+html[data-theme="light"] .jcn-premium-studio :is(
+  .site-header, #appNav, #jcnV3Flow, .jcn-focus-content, #jcnFocusSummary,
+  #shirtPanel, #jcnFocusProductHero, #jcnAIStart, #jcnAIAssistantPanel,
+  .jcn-v2-selection, #reviewPanel, .jcn-action-tip, dialog,
+  .jcn-design-controls, #jcnV3Toolbar, #jcnDtfPanel, .jcn-editor-header,
+  .jcn-design-footer, .jcn-design-rail, #designPanel, .design-dock, .dock-header, .dock-footer
+) {
+  color: var(--jcn-text) !important;
+  background: var(--jcn-card) !important;
+  border-color: var(--jcn-border) !important;
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  .header-identity, #jcnFocusSummary, #shirtPanel, #jcnDtfPanel, .design-dock,
+  .jcn-design-footer, .jcn-editor-header, #reviewPanel, dialog
+) :is(h2,h3,h4,b,strong,label,summary,dt,dd,legend) {
+  color: var(--jcn-text);
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  .header-identity, #shirtPanel, #jcnDtfPanel, .design-dock, #jcnFocusSummary,
+  .jcn-design-footer, .jcn-editor-header, #reviewPanel, dialog
+) :is(p,small,.muted, .jcn-v2-stock-basis, .jcn-v2-status, #jcnAIEmpty) {
+  color: var(--jcn-text-secondary);
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  .jcn-v2-variants > p, .jcn-quantity, .jcn-bodyfit-entry, .jcn-v2-row,
+  .jcn-draft-dialog article, .jcn-v2-browse-head, #jcnPreviewMode, .view-tabs, .view-tools,
+  #bodyFitScanModes label, #bodyFitResults, .jcn-bodyfit-measurements
+) {
+  color: var(--jcn-text);
+  background: var(--jcn-bg-secondary) !important;
+  border-color: var(--jcn-border) !important;
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  #shirtPanel, #jcnAIForm, dialog, #reviewPanel, #designStage, #jcnFocusSummary
+) :is(input:not([type="color"], [type="range"], [type="radio"], [type="checkbox"]),select,textarea,option) {
+  background: var(--jcn-input) !important;
+  border-color: var(--jcn-border) !important;
+  color: var(--jcn-text) !important;
+  color-scheme: light;
+}
+html[data-theme="light"] .jcn-premium-studio :is(textarea,input)::placeholder {
+  color: var(--jcn-muted) !important;
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  .header-actions, #jcnV3Flow, #shirtPanel, #jcnAIForm, .jcn-design-controls, .jcn-design-rail,
+  #jcnDtfPanel, #jcnV3Toolbar, #jcnPreviewMode, .view-tabs, .view-tools, .design-dock,
+  .jcn-design-footer, #jcnFocusSummary, dialog, #reviewPanel
+) button:not([data-color],[data-palette-color],.color-swatch,.swatch,.jcn-ai-color) {
+  color: var(--jcn-text) !important;
+  border-color: var(--jcn-border) !important;
+  background-color: var(--jcn-btn-bg) !important;
+  background-image: none !important;
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  .header-actions, #jcnV3Flow, #shirtPanel, #jcnAIForm, .jcn-design-controls, .jcn-design-rail,
+  #jcnDtfPanel, #jcnV3Toolbar, #jcnPreviewMode, .view-tabs, .view-tools, .design-dock,
+  .jcn-design-footer, dialog, #reviewPanel
+) button:not([data-palette-color],[data-color],.swatch,.color-swatch):is(:hover:enabled,.is-active,.active,[aria-current="step"],[aria-pressed="true"],[aria-expanded="true"],#openBodyFit,#jcnAIJump) {
+  color: var(--studio-accent-ink) !important;
+  background-color: var(--studio-tint) !important;
+  border-color: var(--jcn-border-gold) !important;
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  #shirtPanel, #jcnAIForm, #designStage, dialog, #reviewPanel
+) button:is(.primary-btn,.manual-save,#jcnV2Check,#jcnV2Add,#nextToDesign,#nextToReview,#jcnAIGenerate,#applyBodyFit,#bodyFitStart):enabled {
+  background: var(--studio-action) !important;
+  border-color: var(--jcn-border-gold) !important;
+  color: var(--jcn-on-gold) !important;
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  #jcnAIStartTitle, #jcnV2Sum, #jcnV2Count, #jcnAIStart h3, .jcn-v2-selection summary,
+  #jcnAIAssistantTool, #jcnFocusProductHero strong, .jcn-v2-browse strong, #jcnFocusEstimatedTotal,
+  #jcnFocusDtfSubtotal, .step-card .step-icon, .jcn-design-rail .jcn-ai-spark
+) { color: var(--studio-accent-ink) !important; }
+html[data-theme="light"] #shirtPanel .jcn-v2-row > button:enabled {
+  color: var(--jcn-danger) !important;
+  background: #fff2f1 !important;
+}
+html[data-theme="light"] .jcn-premium-studio #jcnV2Status[data-type="success"] { color: #146641; }
+html[data-theme="light"] .jcn-premium-studio #jcnV2Status[data-type="error"] { color: #a32029; }
+html[data-theme] .jcn-premium-studio :is(
+  #shirtPanel, #designStage, #reviewPanel, #jcnAIForm, .header-actions, dialog
+) button:disabled:not([data-color],[data-palette-color],.color-swatch,.swatch) {
+  opacity: 1 !important;
+  color: var(--studio-disabled-ink) !important;
+  background: var(--studio-disabled-bg) !important;
+  border-color: var(--jcn-border) !important;
+  cursor: not-allowed;
+}
+html[data-theme="light"] .jcn-premium-studio #jcnV3Flow .step-copy b,
+html[data-theme="light"] .jcn-premium-studio #jcnV3Flow .step-icon {
+  color: inherit !important;
+}
+html[data-theme="light"] #jcnV3Flow .step-card .step-icon {
+  background: var(--jcn-card);
+  border-color: var(--jcn-border);
+}
+html[data-theme="light"] #jcnV3Flow .step-card[aria-current="step"] .step-icon {
+  background: var(--studio-action);
+  color: #261d05 !important;
+}
+html[data-theme="light"] .jcn-premium-studio :is(#jcnV2Browse, #jcnFocusSummary, .jcn-draft-dialog) :is(.product-choice-copy, small, em, b, p, strong, summary) {
+  color: var(--jcn-text) !important;
+}
+html[data-theme="light"] #shirtPanel :is(.jcn-v2-chart, .jcn-v2-fabric, .jcn-v2-variants, .jcn-v2-totals) {
+  border-color: var(--jcn-border);
+}
+html[data-theme="light"] #shirtPanel .jcn-v2-row { padding-inline: 5px; }
+html[data-theme="light"] #shirtPanel .jcn-bodyfit-entry {
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+html[data-theme="light"] #shirtPanel #openBodyFit { background: transparent !important; }
+html[data-theme="light"] .jcn-premium-studio #appNav :is(.nav-menu a, .jcn-nav-icon, #studioLogout) {
+  color: var(--studio-accent-ink) !important;
+}
+html[data-theme="light"] #appNav .nav-menu a.active {
+  background: var(--studio-tint) !important;
+  border-color: var(--jcn-border-gold);
+}
+html[data-theme="light"] .jcn-premium-studio #jcnFocusProductHero > img {
+  background: var(--jcn-bg-secondary);
+}
+html[data-theme] #jcnFocusProductHero > img[hidden] { display: none !important; }
+html[data-theme="light"] .jcn-premium-studio #bodyfitPanel :is(.jcn-manual-label, .jcn-bodyfit-measurements, summary) {
+  color: var(--jcn-text);
+}
+html[data-theme="light"] #designStage .jcn-design-rail button svg,
+html[data-theme="light"] #designStage .jcn-design-controls button svg {
+  color: inherit;
+}
+
+
+html[data-theme="light"] body.jcn-premium-studio {
+  --jcn-v2-bg: var(--jcn-bg);
+  --jcn-v2-panel: var(--jcn-card);
+  --jcn-v2-panel-light: var(--jcn-bg-secondary);
+  --jcn-v2-text: var(--jcn-text);
+  --jcn-v2-text-soft: var(--jcn-text-secondary);
+  --jcn-v2-muted: var(--jcn-muted);
+  --jcn-v2-border: var(--jcn-border);
+  --jcn-v2-gold-light: var(--studio-accent-ink);
+  --jcn-v2-gold: var(--studio-accent-ink);
+}
+html[data-theme="light"] .jcn-premium-studio .mini-jcn { color: #f6d576; }
+html[data-theme="light"] .jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage #jcnModelStatus {
+  background: #29251f !important;
+  color: #fff5dc !important;
+}
+html[data-theme="light"] #jcnV2Browse :is(.select-tick, #categoryResultCount),
+html[data-theme="light"] #jcnAIAssistantPanel .jcn-ai-palette li,
+html[data-theme="light"] body:is([data-jcn-focus-step="design"],[data-jcn-focus-step="review"]) #designStage .jcn-design-footer #jcnModelStatus,
+html[data-theme="light"] #jcnFocusSummary .summary-product span,
+html[data-theme="light"] .jcn-premium-studio .jcn-review-sides button small,
+html[data-theme="light"] #jcnTutorialDrawer :is(.tutorial-close,h2,.tutorial-task span,.tutorial-tip strong,#jcnTutorialPrevious) {
+  color: var(--studio-accent-ink);
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  .jcn-ai-preview, .jcn-v2-review-details, #jcnTutorialDrawer, .tutorial-card,
+  .jcn-designer-review, #jcnPrintSpecification, #bodyFitRecommendation
+) {
+  background: var(--jcn-card);
+  border-color: var(--jcn-border);
+  color: var(--jcn-text);
+}
+html[data-theme="light"] .jcn-premium-studio :is(
+  .jcn-review-preview-title, #jcnReviewGarmentMeta, .jcn-review-status, #jcnFocusSummary .detail-price-row,
+  .jcn-v2-review-details li, #jcnTutorialDrawer p, #jcnTutorialSkip
+) { color: var(--jcn-text-secondary) !important; }
+html[data-theme="light"] #jcnTutorialDrawer button:disabled {
+  background: var(--studio-disabled-bg);
+  color: var(--studio-disabled-ink);
+  opacity: 1;
+}
+html[data-theme="light"] #jcnAIAssistantPanel .jcn-ai-preview :is(h4,p) { color: var(--jcn-text); }
+html[data-theme="light"] #jcnAIForm #jcnAIStatus[data-error="true"] { color: #a32029; }
+html[data-theme="light"] .jcn-premium-studio #bodyfitPanel :is(.jcn-bodyfit-measurements, #bodyFitScanModes label) {
+  padding: 8px;
+  border-radius: 8px;
+}
+
+/* Keep viewport actions independent of garment tint and artwork. */
+#designStage #jcnFocusSelection:not([hidden]) {
+  position: absolute;
+  inset: 10px 10px auto auto;
+  z-index: 4;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 11px;
+  border: 1px solid #a9874f;
+  border-radius: 9px;
+  background: #211e19;
+  color: #ffe199;
+  box-shadow: 0 2px 6px #0002;
+  font: 600 12px/1.25 var(--jcn-font, system-ui, sans-serif);
+}
+html[data-theme="light"] #designStage #jcnFocusSelection:not([hidden]) {
+  background: #fffaf0;
+  color: #624412;
+}
+#designStage :is(#jcnFocusSelection, #movePreview) svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#designStage #jcnFocusSelection:hover { box-shadow: 0 0 0 2px #b88929; }
+#designStage #jcnGLBViewer canvas.jcn-pan-mode { cursor: move; }
+body.jcn-premium-studio #designStage .view-tools {
+  align-items: center;
+  gap: 5px;
+}
+body.jcn-premium-studio #designStage .view-tools button {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 8px;
+}
+body.jcn-premium-studio #designStage .view-tools button small { font-size: 12px; }
+body.jcn-premium-studio #designStage .view-tools button span { font-size: 21px; }
+body.jcn-premium-studio #designStage .view-tools button[aria-pressed="true"] {
+  color: #ffdd8d;
+  background: #43331e;
+  border-color: #eec363;
+}
+#designStage #jcnZoomLevel {
+  display: inline-block;
+  min-width: 4ch;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--jcn-text,#fff);
+}
+@media (max-width: 620px) {
+  body.jcn-premium-studio #designStage .view-tools {
+    width: 100%;
+    justify-content: center;
+    gap: 4px;
+  }
+  body.jcn-premium-studio #designStage .view-tools button { padding: 5px; }
+}

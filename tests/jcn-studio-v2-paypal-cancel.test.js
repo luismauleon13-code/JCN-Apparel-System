@@ -57,6 +57,8 @@ function fixture() {
         JCN_STUDIO_V2_PAYPAL_ENABLED: "true",
         JCN_PAYPAL_CHECKOUT_MODE: "verified",
         JCN_PAYPAL_ENVIRONMENT: "live",
+        PAYPAL_CLIENT_ID: "offline-fixture",
+        PAYPAL_CLIENT_SECRET: "offline-fixture",
         JCN_PAYPAL_CAPSTONE_TEST_MODE: "false",
         JCN_STUDIO_V2_PAYPAL_TEST_CUSTOMER_ID: CUSTOMER,
         JCN_STUDIO_V2_PAYPAL_MERCHANT_ID: "FIXTURE-MERCHANT",

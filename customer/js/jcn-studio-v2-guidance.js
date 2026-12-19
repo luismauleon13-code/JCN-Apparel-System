@@ -32,12 +32,17 @@
         explanation.textContent=button.dataset.disabledReason || 'Unavailable';
         wrapper.setAttribute('aria-describedby',explanation.id);
       }else for(const attribute of ['role','aria-disabled','aria-label','aria-describedby','aria-description'])wrapper.removeAttribute(attribute);
-      if(current===wrapper)hide();
+      if(current===wrapper){
+        if(button.disabled && !button.hidden && button.dataset.disabledReason)show(wrapper,button);
+        else hide();
+      }
     }
     wrapper.addEventListener('pointerenter',()=>show(wrapper,button));
-    wrapper.addEventListener('pointerleave',hide);
+    wrapper.addEventListener('pointerleave',()=>{
+      if(current===wrapper && document.activeElement!==wrapper)hide();
+    });
     wrapper.addEventListener('focus',()=>show(wrapper,button));
-    wrapper.addEventListener('blur',hide);
+    wrapper.addEventListener('blur',()=>{if(current===wrapper)hide();});
     wrapper.addEventListener('click',event=>{if(button.disabled){event.preventDefault();show(wrapper,button);}});
     wrapper.addEventListener('keydown',event=>{
       if(button.disabled && ['Enter',' '].includes(event.key)){event.preventDefault();show(wrapper,button);}
@@ -52,7 +57,18 @@
   }
   window.addEventListener('jcn:studio3d-selection',syncSave);syncSave();
   document.addEventListener('keydown',event=>{if(event.key==='Escape')hide();});
-  document.addEventListener('scroll',hide,true);
+  document.addEventListener('scroll',()=>{
+    // Keyboard focus can scroll a disabled action into view after its focus event.
+    if(current && document.activeElement===current){
+      const rect=current.getBoundingClientRect();
+      const button=current.querySelector('button:disabled');
+      if(button && rect.bottom>0 && rect.top<innerHeight){
+        show(current,button);
+        return;
+      }
+    }
+    hide();
+  },true);
   window.addEventListener('resize',hide);
   document.addEventListener('pointerdown',event=>{if(current && !current.contains(event.target))hide();});
 })();
@@ -77,9 +93,9 @@
         "Select your garment",
         "Choose size and color",
         "Set quantity",
-        "Validate your selection"
+        "Confirm your selection"
       ],
-      tip: "Use BodyFit if you need help choosing your size."
+      tip: "Use Find My Size for a size recommendation."
     },
     {
       icon: "02",

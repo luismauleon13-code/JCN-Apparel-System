@@ -11,19 +11,6 @@ const source = fs.readFileSync(
     "utf8"
 );
 
-const start = source.indexOf(
-    "function studioPayPalTestEnabled()"
-);
-
-const end = source.indexOf(
-    "async function createPayPalOrder()",
-    start
-);
-
-assert.ok(start >= 0 && end > start);
-
-const helper = source.slice(start, end);
-
 const CUSTOMER =
     "11111111-1111-4111-8111-111111111111";
 
@@ -36,9 +23,10 @@ const PRODUCT =
 const ORDER =
     "44444444-4444-4444-8444-444444444444";
 
-function fixture({confirm = true, onConfirm = () => {}} = {}) {
+function fixture({enabled = true, onDigest = () => {}} = {}) {
 
     const calls = [];
+    const checks = [];
     const destinations = [];
     const storage = new Map();
 
@@ -60,10 +48,12 @@ function fixture({confirm = true, onConfirm = () => {}} = {}) {
         cartKey: "fixture-design",
         size: "M",
         color: "Black",
-        quantity: 1
+        quantity: 1,
+        price: 300
     }];
 
     const session = {
+        customer_id: CUSTOMER,
         source: "cart",
         items: cart
     };
@@ -72,58 +62,40 @@ function fixture({confirm = true, onConfirm = () => {}} = {}) {
         success: true,
         order_id: ORDER,
         paypal_order_id: "FIXTURE-PAYPAL",
-        actual_amount: "385.00",
+        actual_amount: "1.00",
         approve_url:
             "https://www.paypal.com/checkoutnow?token=FIXTURE-PAYPAL"
     };
 
+    const location = {
+        origin: "http://localhost:5500", hostname: "localhost", port: "5500",
+        search: "", assign(value) { destinations.push(value); }
+    };
     const context = vm.createContext({
-
-        Swal: {fire: async () => { onConfirm(); return {isConfirmed: confirm}; }},
-        cart,
-        URL,
-        URLSearchParams,
-        TextEncoder,
-        crypto: webcrypto,
-
-        API_URL: "",
-        checkoutNavigating: false,
-
-        checkoutShippingQuote: {
-            address: user.address,
-            delivery_fee: 85
-        },
-
-        location: {
-            protocol: "http:",
-            hostname: "127.0.0.1",
-            port: "5000",
-            search: "?studio_paypal_test=1",
-
-            assign(value) {
-                destinations.push(value);
-            }
-        },
-
-        document: {
-            getElementById() {
-                return null;
-            }
-        },
-
+        window: { location, addEventListener() {} },
+        location, URL, URLSearchParams, TextEncoder,
+        crypto: { subtle: { async digest(...args) {
+            const hash = await webcrypto.subtle.digest(...args);
+            onDigest();
+            return hash;
+        } } },
+        document: { addEventListener() {}, getElementById() { return null; } },
         localStorage: {
-            getItem: key => storage.get(key) ?? null,
-            setItem: (key, value) =>
-                storage.set(key, value)
+            getItem: key => key === "customerUser" ? JSON.stringify(user) : storage.get(key) ?? null,
+            setItem: (key, value) => storage.set(key, value)
         },
-
-        getCheckoutSession: () => session,
-        getCheckoutCustomer: () => user,
-        calculateSubtotal: () => 300,
-        setCheckoutLoading() {},
-
+        sessionStorage: {
+            getItem: key => key === "checkoutSession_" + CUSTOMER ? JSON.stringify(session) : null
+        },
         async fetch(url, options) {
-
+            if (url === "/api/paypal/studio-v2/capabilities") {
+                checks.push(options);
+                return { ok: true, json: async () => ({
+                    success: true, enabled, currency: "PHP", actual_amount: "1.00",
+                    pricing_policy: "studio-v2-paypal-one-peso-v1",
+                    min_quantity: 1, max_quantity: 9, bulk_enabled: false
+                }) };
+            }
             calls.push({
                 url,
                 payload: JSON.parse(options.body)
@@ -137,14 +109,15 @@ function fixture({confirm = true, onConfirm = () => {}} = {}) {
 
     });
 
-    vm.runInContext(helper, context);
+    vm.runInContext(source, context);
+    vm.runInContext('checkoutShippingQuote = { address: getCheckoutCustomer().address, delivery_fee: 85 }; updateTotals = () => {}; setCheckoutLoading = () => {};', context);
 
     return {
-        calls,
+        calls, checks,
         destinations,
         storage,
         user,
-        cart,
+        cart: vm.runInContext("cart", context),
         response,
         context,
 
@@ -165,10 +138,14 @@ test("approved design uses dedicated checkout endpoint", async () => {
 
     assert.equal(
         f.calls[0].url,
-        "/api/paypal/studio-v2/checkout"
+        "http://localhost:5500/api/paypal/studio-v2/checkout"
     );
 
+    assert.equal(f.checks.length, 1);
+    assert.equal(f.checks[0].headers.Authorization, "Bearer fixture-token");
+    assert.equal(f.checks[0].cache, "no-store");
     assert.equal(f.calls[0].payload.total_amount, 385);
+    assert.equal(f.destinations[0], f.response.approve_url);
     assert.equal(f.calls[0].payload.request_id, REVIEW);
     assert.equal(f.destinations.length, 1);
 
@@ -179,28 +156,27 @@ test("approved design uses dedicated checkout endpoint", async () => {
     );
 });
 
-test("hosted environment blocks customized payment", async () => {
+test("unapproved origin blocks customized payment before capability lookup", async () => {
 
     const f = fixture();
 
-    f.context.location.hostname =
-        "jcn.example.invalid";
-
-    await assert.rejects(f.run(), /not yet available/);
-
+    f.context.location.origin = "https://jcn.example.invalid";
+    await assert.rejects(f.run(), /Customized PayPal is unavailable/);
+    assert.equal(f.checks.length, 0);
     assert.equal(f.calls.length, 0);
 });
 
-test("local checkout requires explicit confirmation, without a URL test parameter", async () => {
-    const f = fixture({confirm:false});
-    f.context.location.search = "";
-    await f.run();
+test("server denial blocks local checkout even with a legacy URL opt-in", async () => {
+    const f = fixture({enabled:false});
+    f.context.location.search = "?studio_paypal_test=1";
+    await assert.rejects(f.run(), /Customized PayPal is unavailable/);
+    assert.equal(f.checks.length, 1);
     assert.equal(f.calls.length, 0);
     assert.equal(f.destinations.length, 0);
     assert.equal(f.storage.size, 1);
 });
 
-test("local checkout without URL opt-in can proceed after consent", async () => {
+test("authorized checkout without URL opt-in proceeds to PayPal for approval", async () => {
     const f = fixture();
     f.context.location.search = "";
     await f.run();
@@ -208,8 +184,8 @@ test("local checkout without URL opt-in can proceed after consent", async () => 
     assert.equal(f.destinations.length, 1);
 });
 
-test("changed quote during confirmation blocks checkout", async () => {
-    const f = fixture({onConfirm:()=>{f.context.checkoutShippingQuote.delivery_fee=99;}});
+test("changed quote during fingerprint calculation blocks checkout", async () => {
+    const f = fixture({onDigest: () => vm.runInContext("checkoutShippingQuote.delivery_fee = 99", f.context)});
     await assert.rejects(f.run(), /session changed/);
     assert.equal(f.calls.length, 0);
 });
@@ -220,7 +196,7 @@ test("bulk order cannot enter full-payment checkout", async () => {
 
     f.cart[0].quantity = 10;
 
-    await assert.rejects(f.run(), /downpayment/);
+    await assert.rejects(f.run(), /Review your approved design and shipping quote/);
 
     assert.equal(f.calls.length, 0);
 });
@@ -231,10 +207,11 @@ test("mixed checkout rejected", async () => {
 
     f.cart.push({
         source: "regular",
-        quantity: 1
+        quantity: 1,
+        price: 300
     });
 
-    await assert.rejects(f.run(), /Mixed customized/);
+    await assert.rejects(f.run(), /Review your approved design and shipping quote/);
 
     assert.equal(f.calls.length, 0);
 });
@@ -272,7 +249,7 @@ test("incorrect payment amount blocks redirect", async () => {
 
     const f = fixture();
 
-    f.response.actual_amount = "1.00";
+    f.response.actual_amount = "385.00";
 
     await assert.rejects(
         f.run(),

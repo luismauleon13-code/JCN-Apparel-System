@@ -354,6 +354,14 @@ function jcnDisplayGroups(items) {
   return groups;
 }
 
+// Keep displayed totals consistent with the verified bulk breakdown.
+function checkoutAmount(value) {
+    return Number(value).toLocaleString("en-PH", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+}
+
 function loadOrderSummary() {
     const orderItems = document.getElementById("orderItems");
 
@@ -382,9 +390,9 @@ function loadOrderSummary() {
             const total = group.indexes.reduce((n, i) => n + getItemPrice(cart[i]) * Number(cart[i].quantity || 1), 0);
             orderItems.innerHTML += `<div class="order-item jcn-summary-group">
                 <div class="order-item-info"><strong>${escapeHtml(item.title || "Customized Garment")}</strong>
-                <p>Approved design · ${quantity} pieces · Ref: ${escapeHtml(String(item.approved_design_id).slice(0, 8).toUpperCase())}</p>
-                ${group.indexes.map(i => { const v = cart[i], q = Number(v.quantity || 1); return `<div class="jcn-summary-variant"><span>${escapeHtml(v.color || "N/A")} · ${escapeHtml(v.size || "N/A")} × ${q}</span><strong>₱${(getItemPrice(v)*q).toFixed(2)}</strong></div>`; }).join("")}
-                <div class="jcn-summary-variant jcn-summary-total"><span>Garment subtotal</span><strong>₱${total.toFixed(2)}</strong></div></div></div>`;
+                <p>Approved design · ${quantity} ${quantity === 1 ? "piece" : "pieces"} · Ref: ${escapeHtml(String(item.approved_design_id).slice(0, 8).toUpperCase())}</p>
+                ${group.indexes.map(i => { const v = cart[i], q = Number(v.quantity || 1); return `<div class="jcn-summary-variant"><span>${escapeHtml(v.color || "N/A")} · ${escapeHtml(v.size || "N/A")} × ${q}</span><strong>₱${checkoutAmount(getItemPrice(v) * q)}</strong></div>`; }).join("")}
+                <div class="jcn-summary-variant jcn-summary-total"><span>Garment subtotal</span><strong>₱${checkoutAmount(total)}</strong></div></div></div>`;
             return;
         }
         const quantity = Number(item.quantity || 1);
@@ -402,12 +410,12 @@ function loadOrderSummary() {
                         &nbsp; | &nbsp;
                         Color: ${escapeHtml(item.color || "N/A")}
                         &nbsp; | &nbsp;
-                        Qty: ${quantity}
+                        Quantity: ${quantity}
                     </p>
                 </div>
 
                 <div class="order-item-price">
-                    ₱${(price * quantity).toFixed(2)}
+                    ₱${checkoutAmount(price * quantity)}
                 </div>
             </div>
         `;
@@ -458,7 +466,7 @@ function bulkCheckoutNotice(plan) {
         "Shipping payable now: " + money(plan.shipping_minor),
         "Initial payment: " + money(plan.initial_due_minor),
         "Remaining balance: " + money(plan.balance_due_minor),
-        "Payment unavailable during development."
+        "Online payment is currently unavailable. Check My Orders before trying again."
     ].join("\n");
 }
 function jcnRenderBulkBreakdown(note, plan) {
@@ -495,7 +503,7 @@ function jcnRenderBulkBreakdown(note, plan) {
             ? 'Full Payment preview only. This option is not yet available for submission.'
         : bulkOrderAvailable
             ? "Order value is shown above. If the server authorizes payment, the PayPal charge is ₱1.00; the difference is not a cash receipt. Otherwise check My Orders for the order status."
-            : "Payment unavailable during development.";
+            : "Online payment is currently unavailable. Check My Orders before trying again.";
     note.append(message);
 }
 
@@ -691,7 +699,7 @@ function updateTotals() {
         }
     };
 
-    setText("subtotal", `₱${subtotal.toFixed(2)}`);
+    setText("subtotal", `₱${checkoutAmount(subtotal)}`);
 
     setText("shippingRegion", quote?.region || "—");
 
@@ -707,14 +715,14 @@ function updateTotals() {
         checkoutShippingLoading
             ? "Calculating..."
             : deliveryFee !== null
-                ? `₱${deliveryFee.toFixed(2)}`
+                ? `₱${checkoutAmount(deliveryFee)}`
                 : "—"
     );
 
     setText(
         "grandTotal",
         grandTotal !== null
-            ? `₱${grandTotal.toFixed(2)}`
+            ? `₱${checkoutAmount(grandTotal)}`
             : "—"
     );
 

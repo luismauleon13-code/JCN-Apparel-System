@@ -54,7 +54,7 @@
     const side=design.side(), printing=design.printing(), id=printing[side];
     const type=dtf.find(id), frame=guide(side), area=areaFor(side), safe=safeGuide(side);
     const calibrated=printing.version===dtf.version && Boolean(dtf.calibratedPlacement(area,bridge.selection(),type,side));
-    resize.textContent=calibrated?'Fit selected artwork to print format':'Fit selected artwork to draft guide';
+    resize.textContent=calibrated?'Fit artwork to print size':'Fit artwork to preview';
     resize.disabled=!type || !design.selection().length;
     resize.dataset.disabledReason=!type?'Choose a DTF format first.':'Select artwork first.';
     resize.dataset.physical=String(calibrated);
@@ -71,7 +71,7 @@
         const refused=availability.find(row=>row.availableTypeIds && !row.availableTypeIds.includes(item.id));
         const fit=!intrinsic?'Unavailable here':tooLarge?`Too large for ${tooLarge.size}`:refused?`Unavailable for ${refused.size}`:
           availability.length===ordered.length && availability.length && availability.every(row=>row.availableTypeIds)
-            ? 'Verified':'Calibration Pending';
+            ? 'Verified':'Estimated fit';
         const label=`${item.name} · ${item.widthIn}″ × ${item.heightIn}″ · ${money.format(item.unitCents/100)} · ${fit}`;
         const option=new Option(label,item.id);
         option.disabled=!intrinsic || Boolean(refused);
@@ -106,15 +106,15 @@
       const heightIn=(safe.bottom-safe.top)/100*area.measurement.heightCm/2.54;
       fitNotes.push(`Calibrated for ${area.size} / ${area.color} · Safe area ${length.format(widthIn)}″ W × ${length.format(heightIn)}″ H.`);
       if(frame?.verified)fitNotes.push(area.placements[type.id].location+'.');
-      else if(type)fitNotes.push('This format has no approved placement for the previewed variant.');
+      else if(type)fitNotes.push('JCN needs to check this print size for the selected item.');
       if(boxes.length){
         const extent=(max,min,ratio)=>(Math.max(...boxes.map(box=>box[max]))-Math.min(...boxes.map(box=>box[min])))*ratio;
         const width=extent('right','left',widthIn/(safe.right-safe.left));
         const height=extent('bottom','top',heightIn/(safe.bottom-safe.top));
         fitNotes.push(`All visible artwork bounds: ${length.format(width)}″ W × ${length.format(height)}″ H.`);
       }
-    }else fitNotes.push(type?type.location+' · Calibration Pending. Draft guide.':'Calibration Pending · Verify the garment chart with JCN staff.');
-    fitNotes.push('Prices are reference amounts, pending final server quotation. Dimensions describe the format boundary, not a stretched image.');
+    }else fitNotes.push('Print placement is approximate. JCN will check the final size.');
+    if(type)fitNotes.push('Prices are estimates. Dimensions show the print area.');
     if(area?.calibrationStatus==='preview_only')fitNotes.push('Local garment preview only.');
     const blocked=type && availability.find(row=>row.availableTypeIds && !row.availableTypeIds.includes(type.id));
     setText(get('jcnDtfFit'),fitNotes.join(' '));

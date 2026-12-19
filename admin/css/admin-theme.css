@@ -3240,3 +3240,19 @@ html[data-account-theme] body :is(
   outline: 2px solid #c49a35;
   outline-offset: 3px;
 }
+
+/* Native operation views include legacy dark surfaces inside the light theme. */
+html[data-account-theme="light"] [data-jcn-admin-dashboard] .badge.rounded-pill,
+html[data-account-theme="light"][data-jcn-admin-operations] .panel td .badge:not(.paid) {
+  color: #795400 !important;
+}
+html[data-account-theme="light"][data-jcn-admin-operations] :is(
+  .order-summary-card, .panel tr, .panel td.empty, .pager button, #refreshBtn
+) {
+  background: var(--jcn-admin-card) !important;
+  border-color: var(--jcn-admin-border) !important;
+  color: var(--jcn-admin-text) !important;
+}
+html[data-account-theme="light"][data-jcn-admin-operations] .order-summary-card :is(strong, span) {
+  color: var(--jcn-admin-text) !important;
+}

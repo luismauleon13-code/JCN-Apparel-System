@@ -644,7 +644,7 @@ function displayProducts(products) {
             ${available ? "" : "disabled"}
           >
             <i class="fa-solid fa-cart-plus"></i>
-            Add Cart
+            Add to Cart
           </button>
 
           <button
@@ -946,6 +946,7 @@ function openBuyModal(product, mode = "view") {
 
   $("buyModalDescription").textContent =
     product.description || "No description available.";
+  window.JCNGarmentDetails?.quickView(product);
 
   $("buyModalPrice").textContent =
     formatPeso(getFinalPrice(product));
@@ -1113,7 +1114,7 @@ function updateBuyStockLimit(resetQuantity = false) {
 
   if (stockText) {
     stockText.textContent = canPurchase
-      ? `Available stock: ${stock} piece(s)`
+      ? `Available stock: ${stock} ${stock === 1 ? "piece" : "pieces"}`
       : "This product is currently unavailable.";
 
     stockText.style.color = canPurchase
@@ -1298,7 +1299,7 @@ function confirmBuyNow(mode = null) {
     quantity > maxStock
   ) {
     showToast(
-      `Only ${maxStock} piece(s) available.`,
+      `Only ${maxStock} ${maxStock === 1 ? "piece" : "pieces"} available.`,
       "error"
     );
 
@@ -1390,7 +1391,9 @@ function confirmBuyNow(mode = null) {
         );
 
         showToast(
-          `Only ${remaining} more piece(s) can be added for size ${size}.`,
+          remaining > 0
+            ? `You can add ${remaining} more for size ${size}.`
+            : `Your cart already contains all available stock for size ${size}.`,
           "error"
         );
 

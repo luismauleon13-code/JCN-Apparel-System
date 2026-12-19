@@ -610,8 +610,12 @@
 
     refresh.id = "jcnSSRefresh";
 
+    const requestStaff = button("Request staff", "jcn-ss-secondary");
+    requestStaff.id = "jcnSSRequestStaff";
+    requestStaff.title = "A staff member will join after accepting your request.";
+    requestStaff.disabled = true;
 
-    toolbar.append(older, refresh);
+    toolbar.append(requestStaff, older, refresh);
 
     const messages = el(
       "div",
@@ -739,7 +743,6 @@
       iconize(send, "paper-plane");
       notice.className = "jcn-chat-status";
       // Use the original shortcut topics; all messages use the shared client.
-      toolbar.append(older, refresh);
       for (const [label, question] of [
         ["Design Ideas", "Suggest a minimalist design for a school event."],
         ["Budget Picks", "What T-shirt prices are below 500 pesos?"],
@@ -1053,6 +1056,7 @@
           : "Type your message...";
 
       send.disabled = !allowed.canSend;
+      requestStaff.disabled = !allowed.canSend || state.tone !== "ai" || connectionIssue;
       for (const shortcut of classicQuick) shortcut.disabled = !allowed.canSend;
 
       // Background history polling must not disable or blur the composer.
@@ -1446,6 +1450,12 @@
       )
     );
 
+
+    requestStaff.addEventListener("click", () => {
+      if (destroyed || requestStaff.disabled) return;
+      jumpToLatest = true;
+      return run(() => client.send("I would like to speak to staff."));
+    });
 
     startNew.addEventListener(
 

@@ -133,3 +133,105 @@ body .jcn-management-dialog button.jcn-dialog-cancel:hover {
 
     background: rgba(128,128,128,.12) !important;
 }
+
+/* Staff portals follow the device theme. Admin views keep their account preference. */
+@media (prefers-color-scheme: light) {
+  body.jcn-staff-workspace {
+    color-scheme: light;
+    --background: #f6f7f9;
+    --bg: var(--background);
+    --sidebar: #fff;
+    --sidebar-bg: #fff;
+    --panel: #fff;
+    --panel-light: #f2f4f7;
+    --black: var(--background);
+    --dark: var(--background);
+    --dark-card: #fff;
+    --dark-light: var(--panel-light);
+    --text: #20242b;
+    --muted: #515d70;
+    --border: #d5dae2;
+    --panel-border: var(--border);
+    --success: #126842;
+    --danger: #a62330;
+    --green: var(--success);
+    --red: var(--danger);
+    --jcn-admin-navbar: #fff;
+    --jcn-admin-active: #fff3d6;
+    --jcn-admin-text: var(--text);
+    --jcn-admin-muted: var(--muted);
+    --jcn-admin-gold-text: #855b08;
+    --jcn-admin-border: var(--border);
+    --jcn-admin-surface-hover: #fff4d9;
+    --jcn-dialog-bg: #fff;
+    --jcn-dialog-text: var(--text);
+    --jcn-dialog-muted: var(--muted);
+    --jcn-dialog-border: var(--border);
+    --jcn-dialog-gold: #b78314;
+    color: var(--text);
+    background: var(--background);
+  }
+  .jcn-staff-workspace :is(.page-header, .inventory-role, .product-card, .product-info, .dashboard-card) {
+    background: #fff;
+    color: var(--text);
+    border-color: var(--border);
+  }
+  .jcn-staff-workspace :is(.page-header h1, .page-header h2, .product-info h5, #inventoryStaffName, .account strong) {
+    color: var(--text);
+  }
+  .jcn-staff-workspace :is(.page-header-info > p:last-child, .inventory-staff-details small, .product-info small, .product-info > p) {
+    color: var(--muted);
+  }
+  .jcn-staff-workspace :is(.page-label, .new-price, .eyebrow, .product-info .price) {
+    color: #825800;
+  }
+  .jcn-staff-workspace :is(input:not([type=checkbox],[type=radio]), select, textarea, option) {
+    background: #fff;
+    color: var(--text);
+    border-color: var(--border);
+  }
+  .jcn-staff-workspace :is(input, textarea)::placeholder { color: #616c7d; }
+  .jcn-staff-workspace .product-img { background: #f2f4f7; }
+  /* Several staff modules also use fixed colors for headers and data tables. */
+  .jcn-staff-workspace :is(.panel, .order-summary-card, .table-wrap, .table-wrapper, table, tbody tr, td, dialog) {
+    background: #fff;
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .jcn-staff-workspace :is(.panel h2, .panel h3, .dashboard-card .text-light, .order-summary-card strong, .inventory-role .staff, .inventory-role .staff-badge) {
+    color: var(--text) !important;
+  }
+  .jcn-staff-workspace :is(.order-summary-card span, .page-header .text-secondary, td.empty, .product-info small) {
+    color: var(--muted) !important;
+  }
+  body.jcn-staff-workspace :is(.page-header .page-label, .page-header .inventory-role span, .product-info .text-gold, .stats strong, .stat strong, .ghost, .badge) {
+    color: #805700 !important;
+  }
+  .jcn-staff-workspace :is(th, thead, .pager button, #refreshBtn, .ghost) {
+    background: #f1f3f6;
+    color: var(--text);
+    border-color: var(--border);
+  }
+  .jcn-staff-workspace :is(.badge.paid, .size-stock.stock-ok, .product-info .text-success) { color: #126842 !important; }
+  .jcn-staff-workspace .size-stock.stock-low { color: #825800; }
+  .jcn-staff-workspace :is(.size-stock.stock-empty, .btn-delete-product, .product-info .text-danger) { color: #a62330 !important; }
+  .jcn-staff-workspace .btn-delete-product { background: #fff3f3; }
+  .jcn-staff-workspace .btn-inventory-edit { color: #825800; border-color: #a4761c; }
+  .jcn-staff-workspace .page-header #inventoryStaffName {
+    color: #604300 !important;
+  }
+}
+@media (max-width: 900px) {
+  body.jcn-staff-workspace .jcn-staff-sidebar {
+    max-height: none !important;
+    padding-block: 14px !important;
+  }
+  body.jcn-staff-workspace .jcn-unified-nav {
+    display: grid !important;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 4px;
+  }
+  .jcn-staff-sidebar .jcn-admin-nav-heading { grid-column: 1 / -1; }
+  .jcn-staff-sidebar .jcn-unified-nav :is(a,button) { white-space: normal; }
+  .jcn-staff-sidebar .jcn-unified-logout { margin-top: 12px !important; }
+}

@@ -288,6 +288,7 @@ module.exports = function registerJCNStudioCatalog({
 
       category,
 
+      ...(row.garment_specs && { garment_specs: row.garment_specs }),
       studio_model_id: model?.id ?? null,
 
       image: row.product_image || "",
@@ -444,6 +445,15 @@ module.exports = function registerJCNStudioCatalog({
      12. CUSTOMER STUDIO CATALOG API
   ===================================================== */
 
+  async function readCatalog() {
+    const result = databaseConfigEnabled()
+      ? await getDatabaseCatalog()
+      : await getLegacyCatalog();
+    const { enrichCatalog } = require("../services/jcn-variant-inventory");
+    result.products = await enrichCatalog(result.products, supabase, env);
+    return result;
+  }
+
   app.get(
     "/api/customer/studio/catalog",
     async (req, res) => {
@@ -457,21 +467,7 @@ module.exports = function registerJCNStudioCatalog({
 
         res.set("Cache-Control", "no-store");
 
-        const result = databaseConfigEnabled()
-          ? await getDatabaseCatalog()
-          : await getLegacyCatalog();
-
-        const {enrichCatalog} = require(
-          "../services/jcn-variant-inventory"
-        );
-
-        result.products = await enrichCatalog(
-          result.products,
-          supabase,
-          env
-        );
-
-        return res.json(result);
+        return res.json(await readCatalog());
 
       } catch (error) {
 
@@ -493,4 +489,5 @@ module.exports = function registerJCNStudioCatalog({
       }
     }
   );
+  return readCatalog;
 };

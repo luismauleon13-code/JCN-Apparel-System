@@ -76,6 +76,17 @@ function recordServer(overrides = {}, activeStatus = "active") {
   // =======================================================
 
   const imports = {
+    "./backend/services/jcn-capstone-demo-routes": require("../backend/services/jcn-capstone-demo-routes"),
+    "./backend/services/jcn-capstone-demo-history": require("../backend/services/jcn-capstone-demo-history"),
+    "./backend/services/jcn-bulk-workflow-candidate.cjs": require("../backend/services/jcn-bulk-workflow-candidate.cjs"),
+    "./backend/services/jcn-studio-v2-cod-order": require("../backend/services/jcn-studio-v2-cod-order"),
+    "./backend/services/jcn-bulk-wiring-preview": require("../backend/services/jcn-bulk-wiring-preview"),
+    "./backend/services/jcn-bulk-payment-entrypoints": require("../backend/services/jcn-bulk-payment-entrypoints"),
+    "./backend/services/jcn-bulk-execution-mount": require("../backend/services/jcn-bulk-execution-mount"),
+    "./backend/services/jcn-bulk-cashier-ledger": require("../backend/services/jcn-bulk-cashier-ledger"),
+    "./backend/routes/jcn-studio-v2-ai-design": require("../backend/routes/jcn-studio-v2-ai-design"),
+    "./backend/services/jcn-studio-v2-ai-openai": require("../backend/services/jcn-studio-v2-ai-openai"),
+    "./backend/services/jcn-studio-v2-ai-quota": require("../backend/services/jcn-studio-v2-ai-quota"),
     "./backend/services/jcn-support-admin-presence": require("../backend/services/jcn-support-admin-presence"),
     "./backend/services/jcn-support-main-local-startup": require("../backend/services/jcn-support-main-local-startup"),
     "./backend/services/jcn-report-money": require("../backend/services/jcn-report-money"),
@@ -93,6 +104,8 @@ function recordServer(overrides = {}, activeStatus = "active") {
     "./backend/services/jcn-chatbot-recommendations": require("../backend/services/jcn-chatbot-recommendations"),
     "./backend/services/jcn-chatbot-generative": require("../backend/services/jcn-chatbot-generative"),
 
+    "./backend/services/jcn-garment-specifications":
+      require("../backend/services/jcn-garment-specifications"),
     "./backend/services/email-policy":
       require("../backend/services/email-policy"),
 
@@ -226,6 +239,7 @@ function recordServer(overrides = {}, activeStatus = "active") {
     read("server.js"),
     {
       __dirname: root,
+    module: { exports: {} },
 
       URL,
 

@@ -29,12 +29,13 @@ test('wrong amount, merchant and cancelled order cannot be captured',async()=>{
 test('server release boundary blocks mislabeled partially paid order before cashier RPC',async()=>{
   let calls=0;
   const c={releaseBalanceSatisfied,cashierValidId:()=>true,console,
+  cashierBulkLedger:require('../backend/services/jcn-bulk-cashier-ledger'),readCashierBulkOrders:async()=>new Map(),
     supabase:{from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{payment_status:'Paid',total_amount:100,amount_paid:50,outstanding_balance:50}})})})}),
       rpc:async()=>{calls++;return {};}}};
   vm.createContext(c);vm.runInContext(extract('function cashierActionHandler(action)', 'app.post(\n  "/api/cashier/orders/:id/verify-order"'),c);
   const res={status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
   await c.cashierActionHandler('release')({params:{id:'fixture'},body:{revision:1},get:()=> 'valid-idempotency-key',staff:{id:'staff'}},res);
-  assert.equal(res.code,409);assert.equal(calls,0);
+  assert.equal(res.code,409);assert.match(res.body.message,/zero outstanding balance/);assert.equal(calls,0);
 });
 
 

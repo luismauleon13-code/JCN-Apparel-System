@@ -774,26 +774,11 @@ test("19 - All four actual management pages have one navigation hook", () => {
 });
 
 test("20 - Both support pages use shared presence bootstrap", () => {
-
   for (const view of ["staff", "settings"]) {
-
-    const source = fs.readFileSync(
-
-      "shared/jcn-smart-support-" +
-        view + ".html",
-
-      "utf8"
-    );
-
-    assert.ok(
-
-      source.includes(
-
-        'src="js/jcn-smart-support-page-presence.js" data-jcn-view="' +
-
-        view + '"'
-      )
-    );
+    const source = fs.readFileSync("shared/jcn-smart-support-" + view + ".html", "utf8");
+    const scripts = [...source.matchAll(/<script\b[^>]*\bsrc="js\/jcn-smart-support-page-presence\.js(?:\?v=[a-z0-9_-]+)?"[^>]*>/gi)];
+    assert.equal(scripts.length, 1);
+    assert.ok(scripts[0][0].includes('data-jcn-view="' + view + '"'));
 
     assert.equal(
 

@@ -130,6 +130,15 @@ function initializeViewer() {
   const printSurfaces=new Map();
   const raycaster=new THREE.Raycaster();
   const rayPoint=new THREE.Vector2();
+  // Keep the camera outside the bounding sphere even when orbiting a sleeve
+  // or a print near the edge. Magnification changes the lens, never the mesh.
+  const frameCenter=new THREE.Vector3();
+  const minZoom=.5, maxZoom=16;
+  const focusButton=$('jcnFocusSelection');
+  const panButton=$('movePreview');
+  const spinButton=$('rotatePreview');
+  let panMode=false;
+
   const handles=$('jcnTransformHandles');
   const gripButtons=handles ? [...handles.querySelectorAll('[data-artwork-handle]')] : [];
   const handleToggle=$('jcnHandleVisibility');
@@ -768,18 +777,35 @@ function initializeViewer() {
     return true;
   }
 
+  function surfaceHit(x,y) {
+    camera.updateMatrixWorld();
+    rayPoint.set(x,y);
+    raycaster.setFromCamera(rayPoint,camera);
+    return raycaster.intersectObject(presentsGarment()?shirtPreview:garmentRoot,true).find(visibleIntersection);
+  }
+
   function printPoint(event) {
     const bounds=viewport.getBoundingClientRect();
     if(!bounds.width || !bounds.height || !garmentRoot)return null;
     const x=(event.clientX-bounds.left)/bounds.width;
     const y=(event.clientY-bounds.top)/bounds.height;
     if(x<0 || x>1 || y<0 || y>1)return null;
-    camera.updateMatrixWorld();
-    rayPoint.set(x*2-1,1-y*2);
-    raycaster.setFromCamera(rayPoint,camera);
-    const hit=raycaster.intersectObject(presentsGarment()?shirtPreview:garmentRoot,true).find(visibleIntersection);
-    const side=printSurfaces.get(hit?.object);
-    const uv=hit?.uv1;
+    const nx=x*2-1,ny=1-y*2;
+    const hit=surfaceHit(nx,ny);
+    let side=printSurfaces.get(hit?.object);
+    let uv=hit?.uv1;
+    if(hit && !side){
+      // At a shared triangle edge the center ray can miss the fabric and hit
+      // the lining. Only bridge a subpixel gap on the same visible UV chart.
+      const dx=.1/bounds.width; // 0.05 CSS pixels in normalized device coordinates
+      const left=surfaceHit(nx-dx,ny);
+      side=printSurfaces.get(left?.object);
+      if(!side || !left.uv1 || left.distance>=hit.distance)return null;
+      const right=surfaceHit(nx+dx,ny);
+      if(right?.object!==left.object || !right.uv1 || right.distance>=hit.distance ||
+        left.uv1.distanceTo(right.uv1)>.005)return null;
+      uv=left.uv1.clone().lerp(right.uv1,.5);
+    }
     if(!side || !uv || uv.x<0 || uv.x>1 || uv.y<0 || uv.y>1)return null;
     // Authored textures upload with flipY disabled. The UV chart already runs top to bottom.
     return {side,x:uv.x*100,y:uv.y*100};
@@ -808,15 +834,21 @@ function initializeViewer() {
     return null;
   }
 
-  function projectSelectedArtwork() {
+  function selectedPrint() {
     const selected=window.JCNStudioDesign?.selected();
     const item=selected && paintedLayers[selected.side]?.find(({layer})=>layer.id===selected.id);
-    if(!item || item.layer.locked)return null;
+    if(!item)return null;
     const {side}=selected;
     const box=bridge.artwork.footprint(renderTextures[side].canvas.getContext('2d'),item.layer,item.image);
     if(!box)return null;
     const mesh=[...printSurfaces].find(([,name])=>name===side)?.[0];
-    if(!mesh)return null;
+    return mesh ? {selected,side,mesh,box,locked:item.layer.locked} : null;
+  }
+
+  function projectSelectedArtwork() {
+    const print=selectedPrint();
+    if(!print || print.locked)return null;
+    const {selected,side,mesh,box}=print;
     const bounds=viewport.getBoundingClientRect();
     const project=(x,y)=>{
       const local=chartLocalPoint(mesh,x,y);
@@ -849,9 +881,13 @@ function initializeViewer() {
   }
 
   function updateHandles() {
+    if(focusButton){
+      const selected=isSurfaceEditing() && window.JCNStudioDesign?.selected();
+      focusButton.hidden=!selected || !paintedLayers[selected.side]?.some(({layer})=>layer.id===selected.id);
+    }
     if(!handles || artworkGesture?.kind)return;
     const enabled=handleToggle?.getAttribute('aria-pressed')!=='false';
-    handleFrame=isSurfaceEditing() && enabled ? projectSelectedArtwork() : null;
+    handleFrame=!panMode && isSurfaceEditing() && enabled ? projectSelectedArtwork() : null;
     handles.hidden=!handleFrame;
     if(!handleFrame)return;
     const {box,height}=handleFrame;
@@ -888,8 +924,7 @@ function initializeViewer() {
     viewport.setPointerCapture(event.pointerId);
     artworkGesture={id:event.pointerId,drag,x:event.clientX,y:event.clientY,moved:false,...detail};
     orbit.enabled=false;
-    autoRotate=false;
-    orbit.autoRotate=false;
+    setSpin(false);
     viewport.classList.toggle('jcn-artwork-dragging',drag.movable);
   }
 
@@ -928,7 +963,82 @@ function initializeViewer() {
     if(point?.side===gesture.point.side)gesture.drag.move(point.x-gesture.point.x,point.y-gesture.point.y);
   }
 
+  function bindCameraGestures() {
+    // OrbitControls still owns one-finger rotation. Zoom and pan share one
+    // optical scale across wheel, buttons and pinch, including over artwork.
+    orbit.enableZoom=false;
+    const touches=new Map();
+    let pinching=false, panPointer=null;
+    const position=e=>({x:e.clientX,y:e.clientY});
+    const pinch=()=>{
+      const [a,b]=touches.values();
+      return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y)};
+    };
+    const stop=e=>{e.preventDefault();e.stopImmediatePropagation();};
+    viewport.addEventListener('wheel',e=>{
+      if(!visibleHalfSize || artworkGesture)return;
+      e.preventDefault();
+      setSpin(false);
+      const unit=e.deltaMode===1 ? 16 : e.deltaMode===2 ? viewport.clientHeight : 1;
+      const delta=THREE.MathUtils.clamp(e.deltaY*unit,-240,240);
+      setMagnification(camera.zoom*Math.exp(-delta*.0025));
+    },{passive:false});
+    host.addEventListener('pointerdown',e=>{
+      if(!visibleHalfSize || !viewport.contains(e.target) && !handles?.contains(e.target))return;
+      if(e.pointerType==='touch'){
+        touches.set(e.pointerId,position(e));
+        if(touches.size>1){
+          stop(e);
+          const first=artworkGesture?.id;
+          finishArtworkGesture(false);
+          emptyPointer=panPointer=null;
+          setSpin(false);
+          pinching=true;
+          if(first!=null)viewport.setPointerCapture(first);
+          viewport.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      if(artworkGesture)return;
+      if(panMode || e.button===2 || e.button===0 && e.shiftKey){
+        stop(e);
+        setSpin(false);
+        panPointer={id:e.pointerId,...position(e)};
+        viewport.setPointerCapture(e.pointerId);
+      }
+    },true);
+    window.addEventListener('pointermove',e=>{
+      if(touches.has(e.pointerId)){
+        const previous=touches.size===2 ? pinch() : null;
+        touches.set(e.pointerId,position(e));
+        if(pinching){
+          stop(e);
+          if(previous){
+            const next=pinch();
+            if(previous.span>4 && next.span>4)setMagnification(camera.zoom*next.span/previous.span);
+            panBy(next.x-previous.x,next.y-previous.y);
+          }
+          return;
+        }
+      }
+      if(panPointer?.id===e.pointerId){
+        stop(e);
+        panBy(e.clientX-panPointer.x,e.clientY-panPointer.y);
+        Object.assign(panPointer,position(e));
+      }
+    },true);
+    const release=e=>{
+      touches.delete(e.pointerId);
+      if(!touches.size)pinching=false;
+      if(panPointer?.id===e.pointerId)panPointer=null;
+    };
+    for(const event of ['pointerup','pointercancel'])window.addEventListener(event,release,true);
+    window.addEventListener('blur',()=>{touches.clear();pinching=false;panPointer=null;});
+    focusButton?.addEventListener('click',focusSelection);
+  }
+
   if(surfaceArtwork){
+    bindCameraGestures();
     handleToggle?.addEventListener('click',()=>{
       const enabled=handleToggle.getAttribute('aria-pressed')!=='true';
       handleToggle.setAttribute('aria-pressed',String(enabled));
@@ -1066,15 +1176,97 @@ function initializeViewer() {
   function showModelStatus() {
     const label=presentsGarment()?(authoredGarment?'3D '+product()?.name:'3D T-shirt'):isShirtFrame()?'Avatar shirt detail':'Full avatar';
     const detail=surfaceArtwork
-      ? (artworkSupported?'Front/back surface preview':'Surface artwork unavailable for this model')
+      ? (artworkSupported?'Front and back preview':'Surface artwork unavailable for this model')
       : 'Approximate print placement';
     const selected=product();
     const color=mappedShirtColor ? selected.color
-      : (selected?.color||'Color')+' unmapped; showing '+(surfaceArtwork?'neutral':'original')+' fabric';
-    const finish=mattePrint && artworkSupported?' Matte ink visualization.':'';
+      : (selected?.color||'Color')+' unavailable in 3D. Showing '+(surfaceArtwork?'neutral':'original')+' fabric';
+    if (isShirtFrame() && presentsGarment() && mappedShirtColor && surfaceArtwork && artworkSupported) {
+      setStatus(label+' · '+selected.size+' / '+color);
+      return;
+    }
+    const finish=mattePrint && artworkSupported?' Matte finish.':'';
     setStatus(label+' · '+(selected?.size||'')+' / '+color+' · '+detail+'.'+finish);
   }
 
+
+  function setMagnification(value) {
+    if(!Number.isFinite(value))return;
+    camera.zoom=THREE.MathUtils.clamp(value,minZoom,maxZoom);
+    camera.updateProjectionMatrix();
+    const level=$('jcnZoomLevel');
+    if(level)level.textContent=Number(camera.zoom.toFixed(1))+'×';
+    $('zoomPlus').disabled=camera.zoom>=maxZoom;
+    $('zoomMinus').disabled=camera.zoom<=minZoom;
+    // Smaller angular steps keep fine work controllable at high magnification.
+    orbit.rotateSpeed=1/Math.sqrt(camera.zoom);
+    requestRender();
+  }
+
+  function setPanMode(active) {
+    panMode=active;
+    panButton?.setAttribute('aria-pressed',String(active));
+    viewport.classList.toggle('jcn-pan-mode',active);
+    requestRender();
+  }
+
+  function setSpin(active) {
+    autoRotate=orbit.autoRotate=active;
+    orbit.autoRotateSpeed=1.5;
+    spinButton?.setAttribute('aria-pressed',String(active));
+    requestRender();
+  }
+
+  function setPivot(point,direction) {
+    orbit.target.copy(point);
+    const radius=visibleHalfSize.length();
+    orbit.minDistance=radius*1.05+frameCenter.distanceTo(point);
+    orbit.maxDistance=Math.max(fitDistance*2.6,orbit.minDistance);
+    const distance=Math.max(fitDistance,orbit.minDistance);
+    camera.position.copy(point).addScaledVector(direction,distance);
+    camera.near=radius*.01;
+    camera.far=orbit.maxDistance+3*radius;
+    camera.updateProjectionMatrix();
+    orbit.update();
+    camera.updateMatrixWorld();
+  }
+
+  function panBy(dx,dy) {
+    if(!visibleHalfSize || (!dx && !dy))return;
+    // Only accept pivots on visible geometry, so a drag cannot lose the model.
+    const point=surfaceHit(-2*dx/viewport.clientWidth,2*dy/viewport.clientHeight)?.point;
+    if(point)setPivot(point,camera.position.clone().sub(orbit.target).normalize());
+  }
+
+  function focusSelection() {
+    if(!isSurfaceEditing() || !visibleHalfSize || artworkGesture)return;
+    const selection=selectedPrint();
+    if(!selection)return;
+    const {side,mesh,box}=selection;
+    const point=chartLocalPoint(mesh,box.x,box.y)?.applyMatrix4(mesh.matrixWorld);
+    if(!point){
+      setStatus('Move the artwork inside the print area to focus on it.');
+      return;
+    }
+    setPanMode(false);
+    view(side);
+    setPivot(point,camera.position.clone().sub(orbit.target).normalize());
+    // Sample rotated edges on the authored UV chart. Project at 1× so both
+    // axes, the real depth of the fabric and the viewport aspect count.
+    camera.zoom=1;
+    camera.updateProjectionMatrix();
+    let extent=0;
+    for(const x of [-.5,0,.5]){
+      for(const y of [-.5,0,.5]){
+        const u=box.x+x*box.width*box.cos-y*box.height*box.sin;
+        const v=box.y+x*box.width*box.sin+y*box.height*box.cos;
+        const p=chartLocalPoint(mesh,u,v)?.applyMatrix4(mesh.matrixWorld).project(camera);
+        if(p)extent=Math.max(extent,Math.abs(p.x),Math.abs(p.y));
+      }
+    }
+    setMagnification(extent>0 ? .68/extent : 1);
+    showModelStatus();
+  }
 
   let cameraFill = .9;
   let framedStep;
@@ -1082,7 +1274,7 @@ function initializeViewer() {
   function fittedDistance(direction, fill) {
     const right = new THREE.Vector3().crossVectors(camera.up,direction).normalize();
     const up = new THREE.Vector3().crossVectors(direction,right);
-    const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov)/2) / camera.zoom;
+    const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov)/2);
     const horizontal = right.multiplyScalar(1/(tangent*camera.aspect*fill));
     const vertical = up.multiplyScalar(1/(tangent*fill));
     const extent = axis => Math.abs(axis.x)*visibleHalfSize.x
@@ -1097,13 +1289,9 @@ function initializeViewer() {
     );
   }
 
-  function applyStudioFrame(direction, zoom) {
+  function applyStudioFrame(direction, pivot=frameCenter) {
     fitDistance=fittedDistance(direction,cameraFill);
-    orbit.minDistance=fittedDistance(direction,.98);
-    orbit.maxDistance=Math.max(12,fitDistance*2.6);
-    const distance=THREE.MathUtils.clamp(fitDistance*zoom,orbit.minDistance,orbit.maxDistance);
-    camera.position.copy(orbit.target).addScaledVector(direction,distance);
-    orbit.update();
+    setPivot(pivot,direction);
   }
 
   function frame(keepZoom=false) {
@@ -1127,17 +1315,24 @@ function initializeViewer() {
     const center=bounds.getCenter(new THREE.Vector3());
     camera.aspect=(host.clientWidth||600)/(host.clientHeight||700);
     camera.updateProjectionMatrix();
-    orbit.target.copy(center);
     if(surfaceArtwork){
+      const retain=keepZoom && visibleHalfSize && framedStep===bridge.step();
+      const pivot=retain ? orbit.target.clone().sub(frameCenter).multiplyScalar(size.length()/(2*visibleHalfSize.length())).add(center) : center;
+      frameCenter.copy(center);
       visibleHalfSize=size.multiplyScalar(.5);
+      if(!retain){
+        setMagnification(1);
+        setPanMode(false);
+      }
       framedStep=bridge.step();
       cameraFill=bridge.step()==='review' ? .92 : shirt && bridge.step()==='design' ? .94 : shirt ? .88 : .87;
       orbit.minPolarAngle=Math.PI*.26;
       orbit.maxPolarAngle=Math.PI*.74;
-      applyStudioFrame(direction,zoom);
+      applyStudioFrame(direction,pivot);
       return;
     }
 
+    orbit.target.copy(center);
     const vertical=THREE.MathUtils.degToRad(camera.fov)/2;
     const horizontal=Math.atan(Math.tan(vertical)*camera.aspect);
     const shirtDistance=size.length()/2/Math.sin(Math.min(vertical,horizontal))*1.05;
@@ -1155,18 +1350,17 @@ function initializeViewer() {
     if (!garmentRoot)return;
     const theta=angles[angle];
     if (theta===undefined) {
-      if(angle==='360') {autoRotate=true;orbit.autoRotate=true;orbit.autoRotateSpeed=1.5;requestRender();}
+      if(angle==='360')setSpin(true);
       return;
     }
-    autoRotate=false;orbit.autoRotate=false;
+    setSpin(false);
     const dist=camera.position.distanceTo(orbit.target);
     if(surfaceArtwork && visibleHalfSize){
-      const zoom=fitDistance ? dist/fitDistance : 1;
       const damping=orbit.enableDamping;
       // Flush any unfinished drag before applying a level cardinal view.
       orbit.enableDamping=false;
       orbit.update();
-      applyStudioFrame(new THREE.Vector3(Math.sin(theta),0,Math.cos(theta)),zoom);
+      applyStudioFrame(new THREE.Vector3(Math.sin(theta),0,Math.cos(theta)));
       orbit.enableDamping=damping;
       requestRender();
       return;
@@ -1291,8 +1485,8 @@ function initializeViewer() {
       disposeCurrent();
       if(selected)setArtworkSupport('unavailable');
       showPhoto(selected,selected
-        ? 'No verified 3D model is assigned to this product.'
-        : 'Choose a customizable apparel in 01 Shirt to begin.');
+        ? '3D preview unavailable for this product.'
+        : 'Choose a product to begin.');
       return;
     }
     setShirtTint(selected.color);
@@ -1319,7 +1513,7 @@ function initializeViewer() {
     finishArtworkGesture(false);
     if(next==='placement' && !surfaceArtwork) {
       if(!product() || product().category!=='T-Shirt') {
-        setStatus('This apparel needs its own garment GLB before accurate print placement is possible.');
+        setStatus('Use the 2D editor to position artwork on this item.');
         return;
       }
       mode='placement';
@@ -1349,23 +1543,27 @@ function initializeViewer() {
     if(artworkGesture)return;
     if(mode==='placement')setMode('3d');
     if(!garmentRoot || modelState==='photo') {
-      setStatus('3D controls require an installed matching garment GLB.');
+      setStatus('3D controls are unavailable for this product.');
       return;
     }
-    const dist=camera.position.clone().sub(orbit.target);
     if(action==='zoomIn'||action==='zoomOut') {
-      const scale=action==='zoomIn'?.82:1.22;
-      camera.position.copy(orbit.target).add(dist.multiplyScalar(scale));
-      orbit.update();
+      if(surfaceArtwork){
+        setSpin(false);
+        setMagnification(camera.zoom*(action==='zoomIn' ? Math.SQRT2 : Math.SQRT1_2));
+      } else {
+        const dist=camera.position.clone().sub(orbit.target);
+        camera.position.copy(orbit.target).add(dist.multiplyScalar(action==='zoomIn' ? .82 : 1.22));
+        orbit.update();
+      }
     } else if(action==='autoRotate') {
-      autoRotate=!autoRotate;orbit.autoRotate=autoRotate;orbit.autoRotateSpeed=1.5;
-      requestRender();
+      setSpin(!autoRotate);
     } else if(action==='reset') {
-      autoRotate=false;orbit.autoRotate=false;
+      setSpin(false);
       frame();
       view(fullAvatarButton && bridge.step()==='review' && bridge.view()==='back' ? 'back' : 'front');
     } else if(action==='move') {
-      setStatus('Drag on the model to rotate. Scroll or use +/− for zoom.');
+      if(surfaceArtwork)setPanMode(!panMode);
+      else setStatus('Drag on the model to rotate. Scroll or use +/− for zoom.');
     } else if(action==='addView') {
       setStatus('Use Front, Back, Left, Right or 360° to inspect the garment.');
     }
@@ -1402,11 +1600,6 @@ function initializeViewer() {
       if(fullAvatarButton && garmentRoot)frame(!surfaceArtwork || framedStep===bridge.step());
     }
     if(surfaceArtwork && framedStep!==bridge.step())frame();
-    if(surfaceArtwork && visibleHalfSize){
-      const direction=camera.position.clone().sub(orbit.target).normalize();
-      fitDistance=fittedDistance(direction,cameraFill);
-      orbit.minDistance=fittedDistance(direction,.98);
-    }
     return true;
   }
 

@@ -297,6 +297,19 @@ test(
 
       );
 
+      assert.equal(html, read(`public/admin/html/admin-operations-${key}.html`));
+      for (const asset of [
+        '/admin/css/admin-theme.css', '/admin/js/admin-theme.js',
+        '/admin/css/jcn-unified-sidebar.css', '/admin/js/jcn-unified-sidebar.js',
+        '/shared/jcn-management-polish.css', '/shared/js/jcn-management-dialogs.js'
+      ]) {
+        assert.equal(html.split(asset).length, 2, `Expected one copy of ${asset} on ${key}`);
+      }
+      assert.doesNotMatch(html, /jcn-staff-workspace\.js|jcn-smart-support-portal\.js|portal=staff/);
+      assert.match(html, /id="jcnSupportPortalLinks" hidden/);
+      assert.match(html, /id="jcnStaffSupportLink" href="\/shared\/jcn-smart-support-staff\.html\?jcnSmartSupport=1&amp;portal=admin"/);
+      if (key === 'cashier') assert.match(html, /<option value="Partially Paid">Partially Paid<\/option>/);
+
       const original = read(
         `${folder}/html/${name}.html`
       );

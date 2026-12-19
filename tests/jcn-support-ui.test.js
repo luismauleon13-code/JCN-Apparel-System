@@ -559,8 +559,11 @@ test('Request staff uses the persisted message flow and prevents duplicate reque
   assert.deepEqual(f.calls.at(-1), ['send', 'I would like to speak to staff.']);
   f.change({conversation:{state:'waiting'}});
   assert.equal(f.get('jcnSSRequestStaff').disabled,true);
+  await f.get('jcnSSRequestStaff').fire('click');
   f.change({conversation:{state:'human'}});
   assert.equal(f.get('jcnSSRequestStaff').disabled,true);
+  await f.get('jcnSSRequestStaff').fire('click');
+  assert.equal(f.calls.filter(call => call[0] === 'send').length, 1);
   f.change({conversation:{state:'ai'}});
   assert.equal(f.get('jcnSSRequestStaff').disabled,false);
   f.ui.destroy();

@@ -229,3 +229,80 @@ test('restored draft quantities keep their product and require validation again'
   await $('jcnV2Check').fire('click');
   assert.equal(selection.canContinue(),true);
 });
+
+test('a selected size and color has one editor, with availability for additional combinations', async () => {
+  const app=setup(), get=app.get;
+  await app.loaded();
+  assert.equal(get('jcnNewVariant').hidden,false);
+  get('jcnV2AddQty').value='2';
+  await get('jcnV2Add').fire('click');
+  assert.equal(get('jcnNewVariant').hidden,true);
+  assert.match(get('jcnV2Variants').children[0].children[0].children[0].textContent,/1 more available/);
+  get('shirtColor').value='White';
+  app.win.emit('jcn:studio3d-selection');
+  assert.equal(get('jcnNewVariant').hidden,false);
+  assert.equal(get('jcnV2AddQty').max,'1');
+  await get('jcnV2Add').fire('click');
+  assert.equal(get('jcnNewVariant').hidden,true);
+  assert.equal(get('jcnV2Variants').children.length,2);
+  assert.equal(get('jcnV2Count').textContent,'3 pcs');
+  await get('jcnV2Variants').children[1].children[2].fire('click');
+  assert.equal(get('jcnNewVariant').hidden,false);
+  assert.equal(get('jcnV2Count').textContent,'2 pcs');
+});
+
+test('Quantity controls merge, enforce shared stock, invalidate confirmed totals and remove rows', async () => {
+  const app=setup();
+  const get=app.get;
+  await app.loaded();
+  const input=get('jcnV2AddQty');
+  for(const invalid of ['0','1.5','4','']){
+    input.value=invalid;
+    await input.fire('input');
+    assert.equal(get('jcnV2Add').disabled,true);
+  }
+  input.value='1';
+  await get('jcnQtyMore').fire('click');
+  assert.equal(input.value,'2');
+  await get('jcnV2Add').fire('click');
+  await get('jcnV2Add').fire('click');
+  const rows=get('jcnV2Variants');
+  assert.equal(rows.children.length,1);
+  assert.equal(get('jcnV2Add').disabled,true);
+  await get('jcnV2Check').fire('click');
+  assert.equal(get('nextToDesign').disabled,false);
+  await rows.children[0].children[1].children[0].fire('click');
+  assert.equal(get('nextToDesign').disabled,true);
+  assert.equal(get('jcnV2Count').textContent,'2 pcs');
+  get('shirtColor').value='White';
+  app.win.emit('jcn:studio3d-selection');
+  await get('jcnV2Add').fire('click');
+  assert.equal(rows.children.length,2);
+  assert.equal(get('jcnV2Add').disabled,true);
+  const first=rows.children[0].children[1].children[1];
+  first.value='3';
+  await first.fire('change');
+  assert.equal(get('jcnV2Count').textContent,'3 pcs');
+  await rows.children[0].children[2].fire('click');
+  assert.equal(get('jcnV2Count').textContent,'1 pc');
+  assert.match(get('jcnV2Sum').textContent,/299/);
+  await rows.children[0].children[2].fire('click');
+  assert.equal(rows.children[0].textContent,'No items selected yet.');
+  assert.equal(get('jcnV2Check').disabled,true);
+});
+
+test('A stale selection confirmation cannot authorize later edits or stale prices', async () => {
+  let complete;
+  const app=setup(undefined,()=>new Promise(resolve=>{complete=resolve;}));
+  await app.loaded();
+  app.get('jcnV2AddQty').value='1';
+  await app.get('jcnV2Add').fire('click');
+  const pending=app.win.JCNStudioPhase1State.validateSelection();
+  assert.equal(app.previews.length,1);
+  assert.equal(app.get('jcnV2Check').disabled,true);
+  await app.get('jcnV2Add').fire('click');
+  complete({ok:true,json:async()=>({valid:true,garment_subtotal:1,total_quantity:1})});
+  assert.equal(await pending,false);
+  assert.equal(app.get('nextToDesign').disabled,true);
+  assert.match(app.get('jcnV2Sum').textContent,/598/);
+});

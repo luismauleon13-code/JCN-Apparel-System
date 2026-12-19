@@ -9,6 +9,10 @@
 
   <link rel="icon" href="../../logo.png">
   <meta name="theme-color" content="#080a0e">
+  <script src="../js/customer-theme.js"></script>
+  <link rel="stylesheet" href="../css/customer-theme.css">
+  <link rel="stylesheet" href="../css/jcn-garment-details.css">
+<script defer src="../js/jcn-garment-details.js"></script>
 
   <title>JCN Apparel | Personal Fit Studio 3.0</title>
 
@@ -21,6 +25,7 @@
   <link rel="stylesheet" href="../css/jcn-studio-v2-focus-layout.css">
   <link rel="stylesheet" href="../css/jcn-studio-v3-experience.css">
   <link rel="stylesheet" href="../css/jcn-studio-v2-tools.css">
+  <link rel="stylesheet" href="../css/jcn-studio-v2-ai-design.css?v=2">
   <link rel="stylesheet" href="../css/jcn-bodyfit-camera.css">
   <link rel="stylesheet" href="../css/jcn-studio-header-fix.css">
   <!--
@@ -50,19 +55,20 @@
   <script defer src="../js/jcn-studio-v2-sizing.js"></script>
   <script defer src="../js/jcn-bodyfit-measurements.js"></script>
   <script defer src="../js/jcn-studio-v2-draft-store.js"></script>
-  <script defer src="../js/jcn-studio-v2-phase1-base.js?v=bodyfit-result-20261210"></script>
-  <script defer src="../js/jcn-studio-v2-phase1.js"></script>
+  <script defer src="../js/jcn-studio-v2-phase1-base.js?v=ai-design-batch2"></script>
+  <script defer src="../js/jcn-studio-v2-phase1.js?v=ai-design-batch2"></script>
 
   <!-- =====================================================
        04. DESIGN EDITOR AND LAYOUT
   ===================================================== -->
 
-  <script defer src="../js/jcn-studio-v2-focus-layout.js"></script>
+  <script defer src="../js/jcn-studio-v2-focus-layout.js?v=2"></script>
   <script defer src="../js/jcn-studio-v2-editor.js"></script>
   <script defer src="../js/jcn-studio-v3-experience.js"></script>
   <script defer src="../js/jcn-studio-v2-drafts.js"></script>
-  <script defer src="../js/jcn-studio-v2-guidance.js"></script>
+  <script defer src="../js/jcn-studio-v2-guidance.js?v=2"></script>
   <script defer src="../js/jcn-studio-v2-tools.js"></script>
+  <script defer src="../js/jcn-studio-v2-ai-design.js?v=2"></script>
   <script defer src="../js/jcn-studio-v2-dtf-editor.js"></script>
 
   <!-- =====================================================
@@ -98,7 +104,9 @@
 
 <!-- Shared JCN Customer Portal UI -->
 <link rel="stylesheet" href="../css/jcn-customer-unified-ui.css">
+<link rel="stylesheet" href="../css/jcn-studio-v2-selection.css">
 <script defer src="../js/jcn-customer-unified-ui.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
   <link rel="stylesheet" href="../css/chatbot.css">
   <script src="../js/jcn-chat-design.js"></script>
   <script defer src="../js/chatbot.js"></script>
@@ -108,6 +116,7 @@
   defer
   src="/shared/js/jcn-customer-presence.js"
 ></script>
+<link rel="stylesheet" href="../css/jcn-studio-theme.css">
 </head>
 
 <body class="nav-collapsed">
@@ -481,6 +490,13 @@
             aria-label="Clothing categories"
           ></div>
 
+          <button id="jcnAIJump" type="button" aria-controls="jcnAIStart" hidden>✦ Create with AI</button>
+          <section id="jcnAIStart" aria-labelledby="jcnAIStartTitle" hidden>
+            <h3 id="jcnAIStartTitle"><span aria-hidden="true">✦</span> Create with AI</h3>
+            <div id="jcnAIStartForm"></div>
+            <p id="jcnAIStartHint" role="status"></p>
+          </section>
+
           <!-- PRODUCT SEARCH -->
 
           <div class="catalog-filter-row">
@@ -580,7 +596,7 @@
             id="nextToDesign"
             class="step-next-btn"
           >
-            Continue to Design
+            Continue to Customize
 
             <svg aria-hidden="true">
               <use href="#i-chevron"/>
@@ -599,13 +615,13 @@
               aria-haspopup="dialog"
               disabled
             >
-              Try BodyFit
+              Find My Size
             </button>
 
           </p>
 
           <p class="catalog-help">
-            ✦ Products are read from the JCN backend.
+            Choose a product to start customizing.
             Only approved blank apparel appears.
             Stock is shared across colors until
             per-color inventory exists.
@@ -756,7 +772,7 @@
                 class="jcn-v3-shirt-mode"
                 aria-pressed="false"
               >
-                On avatar
+                Virtual Try-On
               </button>
 
               <button
@@ -765,7 +781,7 @@
                 class="jcn-v3-shirt-mode"
                 aria-pressed="true"
               >
-                Photo
+                Product Photo
               </button>
 
               <button
@@ -812,10 +828,10 @@
                 aria-pressed="false"
               >
                 <span class="jcn-view-desktop">
-                  On avatar
+                  Virtual Try-On
                 </span>
                 <span class="jcn-view-mobile">
-                  Avatar preview
+                  Virtual Try-On
                 </span>
               </button>
 
@@ -961,7 +977,7 @@
                 class="secondary-btn"
                 disabled
               >
-                Fit selected artwork to draft guide
+                Fit artwork to preview
               </button>
 
               <p
@@ -1033,6 +1049,18 @@
                   <use href="#i-layers"/>
                 </svg>
                 <span>Layers</span>
+              </button>
+
+              <button
+                type="button"
+                id="jcnAIAssistantTool"
+                data-dock-section="jcnAIAssistantPanel"
+                aria-controls="jcnAIAssistantPanel"
+                aria-expanded="false"
+                hidden
+              >
+                <span class="jcn-ai-spark" aria-hidden="true">✦</span>
+                <span>AI Assistant</span>
               </button>
 
             </div>
@@ -1160,6 +1188,15 @@
                     aria-label="Interactive 3D apparel preview"
                     hidden
                   >
+
+                    <button type="button" id="jcnFocusSelection" hidden
+                      title="Frame the selected artwork without resizing it">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/>
+                        <circle cx="12" cy="12" r="3"/>
+                      </svg>
+                      Focus on selection
+                    </button>
 
                     <div
                       id="jcnTransformHandles"
@@ -1497,6 +1534,59 @@
 
                   </section>
 
+                  <section class="design-accordion" id="jcnAIAssistantPanel" aria-labelledby="jcnAIHeading" hidden>
+                    <h3 id="jcnAIHeading">AI Design Assistant</h3>
+                    <div id="jcnAIDockForm">
+                    <form id="jcnAIForm">
+                      <label for="jcnAIPrompt">Describe your design</label>
+                      <textarea id="jcnAIPrompt" rows="4" maxlength="600" required
+                        aria-describedby="jcnAIPromptHint"
+                        placeholder="Halimbawa: Ilustrasyon ng alon at araw para sa surf club"></textarea>
+                      <small id="jcnAIPromptHint">Use Filipino, Taglish or English.</small>
+                      <div class="jcn-ai-examples" aria-label="Example prompts">
+                        <button type="button" data-ai-style="minimal" data-ai-prompt="Gintong araw at alon, simpleng guhit">Sun &amp; waves</button>
+                        <button type="button" data-ai-style="streetwear" data-ai-prompt="Manila skyline na may bold red accents">Manila skyline</button>
+                      </div>
+
+                      <div class="jcn-ai-options">
+                        <label for="jcnAIStyle">Style
+                          <select id="jcnAIStyle">
+                            <option value="illustration">Illustration</option>
+                            <option value="minimal">Minimal</option>
+                            <option value="streetwear">Streetwear</option>
+                            <option value="vintage">Vintage</option>
+                            <option value="typographic">Typography</option>
+                          </select>
+                        </label>
+                        <label for="jcnAIPlacement">Print side
+                          <select id="jcnAIPlacement">
+                            <option value="front">Front</option>
+                            <option value="back">Back</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <div class="jcn-ai-palette">
+                        <p id="jcnAIPaletteLabel">Suggested ink colors</p>
+                        <ul id="jcnAIPalette" aria-labelledby="jcnAIPaletteLabel"></ul>
+                      </div>
+
+                      <button type="submit" id="jcnAIGenerate" class="jcn-ai-primary" disabled>Generate Design</button>
+                    </form>
+
+                    </div>
+                    <p id="jcnAIStatus" role="status" aria-live="polite"></p>
+                    <section class="jcn-ai-preview" aria-labelledby="jcnAIPreviewTitle">
+                      <h4 id="jcnAIPreviewTitle">Design preview</h4>
+                      <p id="jcnAIEmpty">Your artwork will appear here.</p>
+                      <label id="jcnAIVariationLabel" for="jcnAIVariation" hidden>Variation
+                        <select id="jcnAIVariation"></select>
+                      </label>
+                      <img id="jcnAIPreview" alt="" hidden>
+                    </section>
+                    <button type="button" id="jcnAIApply" class="jcn-ai-secondary" disabled>Apply to Design</button>
+                  </section>
+
                 </div>
 
                 <!-- ===========================================
@@ -1636,12 +1726,12 @@
                 role="status"
                 aria-live="polite"
               >
-                Select an apparel to load its model.
+                Select a product to see its preview.
               </div>
 
               <p id="jcnSurfaceEditingHint" hidden>
-                Drag artwork to move it.
-                Click or tap again to cycle overlapping layers.
+                Drag artwork to move it. Tap again to cycle layers.
+                Pinch to zoom or drag with two fingers to pan.
               </p>
 
               <p id="jcnPrintZoneNote" hidden></p>
@@ -1670,7 +1760,7 @@
                 hidden
               >
                 Preview shows one ordered size and color.
-                See the variants for your full selection.
+                View all selected sizes and colors in your summary.
               </p>
 
             </div>
@@ -1716,29 +1806,30 @@
               aria-label="Preview tools"
             >
 
-              <button id="zoomPlus" title="Zoom in">
-                <span>＋</span>
-                <small>Zoom +</small>
+              <button type="button" id="zoomMinus" title="Zoom out" aria-label="Zoom out">
+                <span aria-hidden="true">−</span>
+              </button>
+              <span id="jcnZoomLevel" aria-label="Preview magnification">1×</span>
+              <button type="button" id="zoomPlus" title="Zoom in" aria-label="Zoom in">
+                <span aria-hidden="true">+</span>
               </button>
 
-              <button id="zoomMinus" title="Zoom out">
-                <span>−</span>
-                <small>Zoom −</small>
-              </button>
-
-              <button id="rotatePreview" title="Rotate">
+              <button type="button" id="rotatePreview" title="Toggle automatic rotation" aria-pressed="false">
                 <svg aria-hidden="true">
                   <use href="#i-rotate"/>
                 </svg>
                 <small>Rotate</small>
               </button>
 
-              <button id="movePreview" title="Move">
-                <span>✥</span>
-                <small>Move</small>
+              <button type="button" id="movePreview" aria-pressed="false"
+                title="Drag to pan the view. Turn off to edit artwork or rotate.">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/>
+                </svg>
+                <small>Pan</small>
               </button>
 
-              <button id="resetPreview" title="Reset view">
+              <button type="button" id="resetPreview" title="Restore the default framing">
                 <svg aria-hidden="true">
                   <use href="#i-rotate"/>
                 </svg>
@@ -1880,7 +1971,7 @@
 
           <details>
             <summary>
-              Print zones and artwork by variant
+              Print areas by size and color
             </summary>
 
             <div id="jcnPrintSpecVariants"></div>
@@ -1904,7 +1995,7 @@
 
         <div class="summary-section order-details-section">
 
-          <h3>Variants &amp; Quantities</h3>
+          <h3>Your Selection</h3>
 
           <div
             id="jcnV2RightVariants"
@@ -1914,7 +2005,7 @@
 
           <div class="qty-row">
 
-            <span>Total pieces</span>
+            <span>Total Quantity</span>
 
             <strong id="jcnV2SummaryPieces">
               0
@@ -1953,7 +2044,7 @@
           </div>
 
           <div class="detail-price-row">
-            <span>Garment-only unit base</span>
+            <span>Price per item</span>
             <strong id="itemPrice">₱299.00</strong>
           </div>
 
@@ -2704,7 +2795,7 @@
             hidden
           >
             Applies to the size picker and preview.
-            Add variants in the Garment step.
+            Add your size and color in the Apparel step.
           </p>
 
           <p
@@ -2747,15 +2838,15 @@
   <dialog id="demoDialog">
 
     <div class="dialog-eyebrow">
-      JCN PERSONAL FIT STUDIO · PHASE 1.3 REFINED
+      JCN APPAREL
     </div>
 
     <h2 id="dialogTitle">
-      UI Shell Preview
+      Studio
     </h2>
 
     <p id="dialogText">
-      This action will be connected in a later phase.
+      Choose a product to continue.
     </p>
 
     <form method="dialog">

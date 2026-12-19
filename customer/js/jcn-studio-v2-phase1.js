@@ -7,17 +7,21 @@
   const ui = document.createElement('section');
   ui.className = 'jcn-v2-selection';
   ui.innerHTML = '<div class="jcn-v2-head"><strong>Size &amp; Color</strong></div>'+
-    '<div class="jcn-v2-chips-block"><div class="jcn-v2-pick-head"><strong>Choose Size</strong></div><div class="jcn-v2-chips" id="jcnV2SizeChoices" role="group" aria-label="Select shirt size"></div></div>'+
-    '<div class="jcn-v2-chips-block"><div class="jcn-v2-pick-head"><strong>Choose Color</strong></div><div class="jcn-v2-colors" id="jcnV2ColorChoices" role="group" aria-label="Select shirt color"></div></div>'+
-    '<div class="jcn-v2-add"><label>Pieces <input id="jcnV2AddQty" type="number" min="1" max="30" step="1" value="1"></label>'+
-    '<button type="button" id="jcnV2Add">+ Add Variant</button></div>'+
+    '<div class="jcn-v2-chips-block"><div class="jcn-v2-pick-head"><strong>Select Size</strong></div><div class="jcn-v2-chips" id="jcnV2SizeChoices" role="group" aria-label="Select shirt size"></div></div>'+
+    '<div class="jcn-v2-chips-block"><div class="jcn-v2-pick-head"><strong>Select Color</strong></div><div class="jcn-v2-colors" id="jcnV2ColorChoices" role="group" aria-label="Select shirt color"></div></div>'+
+    '<div id="jcnNewVariant"><label for="jcnV2AddQty" class="jcn-quantity-label">Quantity</label>'+
+    '<div class="jcn-v2-add"><div class="jcn-quantity">'+
+    '<button type="button" id="jcnQtyLess" aria-label="Decrease quantity">−</button>'+
+    '<input id="jcnV2AddQty" type="number" inputmode="numeric" min="1" max="30" step="1" value="1" aria-describedby="jcnQtyHint">'+
+    '<button type="button" id="jcnQtyMore" aria-label="Increase quantity">+</button></div>'+
+    '<button type="button" id="jcnV2Add">Add to Selection</button></div></div><small id="jcnQtyHint" role="status"></small><h4>Your Selection</h4>'+
     '<div id="jcnV2Variants" class="jcn-v2-variants" aria-live="polite"></div>'+
-    '<div class="jcn-v2-totals"><span>Total <b id="jcnV2Count">0 pcs</b></span><span><span id="jcnV2PriceLabel">Garment estimate</span> <b id="jcnV2Sum">₱0.00</b></span></div>'+
-    '<button type="button" id="jcnV2Check" class="jcn-v2-check">Validate Garment Selection</button>'+
+    '<div class="jcn-v2-totals"><span>Total Quantity <b id="jcnV2Count">0 pcs</b></span><span><span id="jcnV2PriceLabel">Estimated Subtotal</span> <b id="jcnV2Sum">₱0.00</b></span></div>'+
+    '<button type="button" id="jcnV2Check" class="jcn-v2-check">Confirm Selection</button>'+
     '<p id="jcnV2Status" class="jcn-v2-status" role="status">No order is created or stock reserved.</p>'+
-    '<details class="jcn-v2-chart"><summary>Size chart &amp; availability <span class="jcn-v2-expand-hint">View measurements</span></summary><div id="jcnV2Chart"></div></details>'+
-    '<details class="jcn-v2-fabric"><summary>Fabric &amp; garment details</summary><p id="jcnV2Info">Select a product to see its description.</p></details>'+
-    '<p class="jcn-v2-stock-basis">Each size shares stock across all colors.</p>';
+    '<details class="jcn-v2-chart"><summary>Size Guide &amp; Availability <span class="jcn-v2-expand-hint">View measurements</span></summary><div id="jcnV2Chart"></div></details>'+
+    '<details class="jcn-v2-fabric"><summary>Product Details</summary><p id="jcnV2Info">Select a product to see its description.</p><div id="jcnGarmentSpecs"></div></details>'+
+    '<p class="jcn-v2-stock-basis">Final stock and pricing are confirmed at checkout.</p>';
   $('jcnStockHint').after(ui);
   const fitEntry=$('openBodyFit')?.parentElement;
   if(fitEntry) $('jcnV2SizeChoices').after(fitEntry);
@@ -66,6 +70,7 @@
   // Read-only navigation gate for the focused shell. No order or payment state.
   window.JCNStudioPhase1State={
     canContinue:()=>Boolean(state.validated && state.items.length && selectedProduct()),
+    swatch:color=>SWATCHES[String(color).trim().toLowerCase()],
     snapshot:()=>({product_id:state.productId,variants:state.items.map(x=>({...x})),validated:state.validated}),
     sizeChart:()=>{
       const product=selectedProduct();
@@ -104,7 +109,7 @@
     availability.stock(p,size,color);
   const remainingFor = (p,size,color,skip=-1) =>
     availability.remaining(p,size,color,state.items,skip);
-  const used = (size,skip=-1) => state.items.reduce((n,x,i)=>n+(i!==skip&&x.size===size?x.quantity:0),0);
+  const quantityText = count => count+(count===1?' pc':' pcs');
   const all = () => state.items.reduce((n,x)=>n+x.quantity,0);
   function say(message,type='neutral'){$('jcnV2Status').textContent=message;$('jcnV2Status').dataset.type=type;}
   function dirty(){
@@ -115,7 +120,8 @@
   }
   function selectionEdited(){
     dirty();
-    say(state.items.length?'Validate your selection to confirm stock and price.':'Choose a size and color, then add pieces.');
+    say(state.items.length?'Confirm your selection to check stock and price.':'Select a size, color and quantity to continue.');
+    renderQuickOptions(selectedProduct());
     refresh();
     window.dispatchEvent?.(new Event('jcn:studio-draft-change'));
   }
@@ -134,30 +140,34 @@
     $('orderQty').value=String(count);
     $('garmentSubtotal').textContent=subtotalText(p);
     const label=$('garmentSubtotal').previousElementSibling;
-    if(label)label.textContent=state.validated?'Garment-only subtotal':'Garment estimate';
+    if(label)label.textContent=state.validated?'Garment Subtotal':'Estimated Subtotal';
     $('itemPrice').textContent=p&&price(p)!==null?money(price(p)):'—';
     $('increaseQty').disabled=true;
     $('decreaseQty').disabled=true;
     $('orderQty').readOnly=true;
-    $('orderQty').setAttribute('aria-label','Total pieces from Shirt size and color variants');
+    $('orderQty').setAttribute('aria-label','Total quantity');
     $('totalPrice').textContent='Pending';
   }
   function refresh(){
     const holder=$('jcnV2Variants'),p=selectedProduct();holder.replaceChildren();
-    if(!state.items.length){const empty=document.createElement('p');empty.textContent='No sizes/colors added yet.';holder.append(empty);}
+    if(!state.items.length){const empty=document.createElement('p');empty.textContent='No items selected yet.';holder.append(empty);}
     state.items.forEach((v,i)=>{
       const row=document.createElement('div');row.className='jcn-v2-row';
       const desc=document.createElement('span');
-      const available=stockFor(p,v.size,v.color)>0;
-      desc.textContent=v.size+' · '+v.color+
-        (available
-            ? ' ('+
-                (availability.exact(p)
-                    ? 'variant stock '
-                    : 'size stock ')+
-                stockFor(p,v.size,v.color)+')'
-            : ' - Out of Stock');
-      const qty=document.createElement('input');qty.type='number';qty.min='1';qty.max='30';qty.step='1';qty.value=v.quantity;
+      const limit=Math.min(remainingFor(p,v.size,v.color,i),30-all()+v.quantity);
+      desc.textContent=v.size+' · '+v.color;
+      const hint=document.createElement('small');
+      hint.textContent=limit<v.quantity ? 'Check stock' : limit===v.quantity
+        ? (all()>=30?'Design limit reached':'All available stock selected')
+        : (limit-v.quantity)+' more available';
+      desc.append(hint);
+      const qty=document.createElement('input');
+      qty.type='number';
+      qty.min='1';
+      qty.max=String(limit);
+      qty.step='1';
+      qty.value=v.quantity;
+      qty.inputMode='numeric';
       qty.setAttribute('aria-label','Quantity '+v.size+' '+v.color);
       qty.addEventListener('change',()=>{
         const n=Number(qty.value);
@@ -166,41 +176,85 @@
         const max=Math.min(maxForSize,maxTotal);
         if(!Number.isInteger(n)||n<1||n>max){
           qty.value=v.quantity;
-          say('Enter 1–'+max+' pieces for '+v.size+' / '+v.color+'.','error');
+          say(max ? 'Enter a quantity from 1 to '+max+' for '+v.size+' / '+v.color+'.' : 'Remove this unavailable item to continue.','error');
           return;
         }
         if(n===v.quantity)return;
         const wasFocused=document.activeElement===qty;
         v.quantity=n;selectionEdited();
-        if(wasFocused)holder.children[i]?.children[1]?.focus();
+        if(wasFocused)holder.children[i]?.children[1]?.children[1]?.focus();
       });
       const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove '+v.size+' '+v.color);
       remove.addEventListener('click',()=>{state.items.splice(i,1);selectionEdited();
         (holder.children[i]?.children[2] || holder.children[i-1]?.children[2] || $('jcnV2Add')).focus();});
-      row.append(desc,qty,remove);holder.append(row);
+      const controls=document.createElement('div');
+      controls.className='jcn-quantity';
+      function adjust(delta){
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=delta<0?'−':'+';
+        button.setAttribute('aria-label',(delta<0?'Decrease ':'Increase ')+v.size+' '+v.color+' quantity');
+        button.disabled=delta<0?v.quantity<=1:v.quantity>=limit;
+        button.addEventListener('click',()=>{
+          const value=v.quantity+delta;
+          if(value<1 || value>limit || state.items[i]!==v)return;
+          v.quantity=value;
+          selectionEdited();
+          const target=holder.children[i].children[1].children[delta<0?0:2];
+          (target.disabled?holder.children[i].children[1].children[1]:target).focus();
+        });
+        return button;
+      }
+      controls.append(adjust(-1),qty,adjust(1));
+      row.append(desc,controls,remove);
+      holder.append(row);
     });
-    $('jcnV2Count').textContent=all()+' pcs';
+    $('jcnV2Count').textContent=quantityText(all());
     $('jcnV2Sum').textContent=subtotalText(p);
-    $('jcnV2PriceLabel').textContent=state.validated?'Garment subtotal':'Garment estimate';
+    $('jcnV2PriceLabel').textContent=state.validated?'Garment Subtotal':'Estimated Subtotal';
     refreshAdd(p);
     $('jcnV2Check').disabled=!p||!state.items.length||state.checking;
-    $('jcnV2Check').dataset.disabledReason=state.checking?'Checking garment stock and price…':'You need to add a variant first.';
+    $('jcnV2Check').dataset.disabledReason=state.checking?'Checking garment stock and price…':'Select a size, color and quantity to continue.';
     $('nextToDesign').disabled=!p||!state.items.length||!state.validated;
-    $('nextToDesign').dataset.disabledReason='Validate your garment selection first.';
+    $('nextToDesign').dataset.disabledReason='Confirm your selection to continue.';
     document.body.dataset.jcnShirtValidated=String(Boolean(state.validated && state.items.length && p));
-    $('nextToDesign').title=state.validated?'Continue to Design':'Add variants and validate selection before continuing';
+    $('nextToDesign').title=state.validated?'Continue to Customize':'Add an item and confirm your selection.';
     refreshSummary();
     renderRightVariants();
+    window.dispatchEvent?.(new Event('jcn:studio-selection-updated'));
   }
   function refreshAdd(p){
     const size=$('shirtSize').value,color=$('shirtColor').value;
-    const reason=!p || !sizes(p).some(row=>row.size===size) || !colors(p).includes(color)
-      ? 'Choose your size and color first.'
-      : remainingFor(p,size,color)<=0
-        ? 'This size and color have no remaining stock.'
-        : '';
+    const field=$('jcnV2AddQty');
+    const valid=p && sizes(p).some(row=>row.size===size) && colors(p).includes(color);
+    const limit=valid?Math.min(30-all(),remainingFor(p,size,color)):0;
+    const amount=Number(field.value);
+    const duplicate=state.items.some(item=>item.size===size && item.color.toLowerCase()===color.toLowerCase());
+    let reason='';
+    if(!valid)reason='Select a size and color first.';
+    else if(all()>=30)reason='You have selected the maximum of 30 items.';
+    else if(!duplicate && state.items.length>=20)reason='You can select up to 20 size and color combinations.';
+    else if(!limit)reason='No more available in this selection. Choose another size or color.';
+    else if(!Number.isInteger(amount) || amount<1 || amount>limit)reason='Enter a quantity from 1 to '+limit+'.';
+    field.max=String(Math.max(1,limit));
+    $('jcnQtyLess').disabled=!limit || amount<=1;
+    $('jcnQtyMore').disabled=!limit || amount>=limit;
+    // The quantity editor moves to the selected row once a combination is added.
+    $('jcnNewVariant').hidden=duplicate;
+    $('jcnQtyHint').textContent=duplicate
+      ? 'Edit the quantity below or select another size or color.'
+      : reason || 'Up to '+limit+' available to add'+(availability.exact(p)?'.':' across colors in this size.');
     $('jcnV2Add').disabled=Boolean(reason);
     $('jcnV2Add').dataset.disabledReason=reason;
+  }
+  const quantityInput=$('jcnV2AddQty');
+  quantityInput.addEventListener('input',()=>refreshAdd(selectedProduct()));
+  for(const [id,delta] of [['jcnQtyLess',-1],['jcnQtyMore',1]]){
+    $(id).addEventListener('click',()=>{
+      const current=Math.floor(Number(quantityInput.value)) || 0;
+      quantityInput.value=String(Math.min(Number(quantityInput.max),Math.max(1,current+delta)));
+      refreshAdd(selectedProduct());
+    });
   }
   function renderRightVariants(){
     const summary=$('jcnV2RightVariants');
@@ -208,17 +262,17 @@
     summary.replaceChildren();
     if(!state.items.length){
       const hint=document.createElement('p');
-      hint.textContent='Choose sizes and colors in Step 01.';
+      hint.textContent='No items selected yet.';
       summary.append(hint);
       return;
     }
-    const label=document.createElement('strong');label.textContent='Selected size & color breakdown';
+    const label=document.createElement('strong');label.textContent='Size, color and quantity';
     summary.append(label);
     const list=document.createElement('ul');
     for(const item of state.items){
       const li=document.createElement('li');
       const name=document.createElement('span');name.textContent=item.size+' · '+item.color;
-      const count=document.createElement('b');count.textContent=item.quantity+' pcs';
+      const count=document.createElement('b');count.textContent=quantityText(item.quantity);
       li.append(name,count);list.append(li);
     }
     summary.append(list);
@@ -271,14 +325,14 @@
           p,selectedSize,color
       );
 
-      button.disabled=available<=0;
+      button.disabled=available<=0 && !state.items.some(item=>item.size===selectedSize && item.color===color);
 
       name.textContent=color+
           (button.disabled ? ' - Unavailable' : '');
 
       button.title=available>0
           ? available+' more pieces available'
-          : 'Unavailable for selected size';
+          : button.disabled?'Unavailable for selected size':'Already in your selection';
       button.append(swatch,name);
       button.setAttribute('aria-pressed',String(color===selectedColor));
       button.addEventListener('click',()=>changeVariantChoice('shirtColor',color));
@@ -287,21 +341,16 @@
   }
   function chart(p){
     const box=$('jcnV2Chart');box.replaceChildren();
-    if(!p){box.textContent='Select an apparel first.';return;}
-    const table=document.createElement('table'),tr=table.createTHead().insertRow();
-    for(const label of ['Size','Stock','Length','Flat width','Sleeve']){
-      const th=document.createElement('th');th.textContent=label;tr.append(th);
+    if(!p){box.textContent='Select a product first.';return;}
+    if(!window.JCNGarmentDetails){
+      box.textContent='The size guide could not load. Refresh the page to try again.';
+      return;
     }
-    const tbody=table.createTBody();
-    for(const s of sizes(p)){
-      const row=tbody.insertRow();
-      [s.size,s.qty,s.length,s.width,s.sleeve].forEach((val,i)=>{
-        const cell=row.insertCell();
-        cell.textContent=i>=2?(Number.isFinite(val)&&val>0?val+' in':'—'):String(val);
-      });
-    }
-    box.append(table);
-    const info=document.createElement('small');info.textContent='— means measurements have not been configured by JCN staff.';box.append(info);
+    const selectedColor=availability.exact(p)?$('shirtColor').value:undefined;
+    window.JCNGarmentDetails.sizeGuide(box,sizes(p),{
+      label:selectedColor?'Stock in '+selectedColor:'Stock',
+      read:size=>stockFor(p,size,selectedColor)
+    });
   }
   let renderedProduct=null;
   function sync(){
@@ -309,17 +358,18 @@
     if(id!==state.productId){
       const cleared=state.items.length>0;
       state.productId=id;state.items=[];dirty();
-      if(p)say(cleared?'Previous variants cleared. Choose sizes and colors for the new apparel.':'Choose a size and color, then add pieces.');
+      if(p)say(cleared?'Choose sizes and colors for the new product.':'Select a size, color and quantity to continue.');
     }
     renderQuickOptions(p);
     refreshAdd(p);
+    if(renderedProduct!==p || availability.exact(p))chart(p);
     if(renderedProduct===p){
       refreshSummary();
       return;
     }
     renderedProduct=p;
-    chart(p);
-    $('jcnV2Info').textContent=p?(p.description||'Fabric composition, GSM and fit have not been configured for this garment.'):'Select an apparel to view its description.';
+    window.JCNGarmentDetails?.specifications($('jcnGarmentSpecs'),p);
+    $('jcnV2Info').textContent=p?(p.description||'Product details are currently unavailable.'):'Select a product to view its description.';
     refresh();
   }
   async function load(){
@@ -327,13 +377,13 @@
     try{
       const products=await window.JCNStudio3DBridge.catalog();
       state.catalog=new Map(products.map(p=>[String(p.id),p]));
-      sync();say(selectedProduct()?'Choose a size and color, then add pieces.':'No customizable apparel is available.');
-    }catch(e){say('Could not load the apparel catalog. '+e.message,'error');}
+      sync();say(selectedProduct()?'Select a size, color and quantity to continue.':'No customizable apparel is available.');
+    }catch(e){say('Could not load products. Refresh the page to try again.','error');}
   }
   $('jcnV2Add').addEventListener('click',()=>{
     const p=selectedProduct(),size=$('shirtSize').value,color=$('shirtColor').value;
     const quantity=Number($('jcnV2AddQty').value);
-    if(!p||!colors(p).includes(color)||!Number.isInteger(quantity)||quantity<1){
+    if(!p||!sizes(p).some(item=>item.size===size)||!colors(p).includes(color)||!Number.isInteger(quantity)||quantity<1){
       say('Choose a size and color and enter a positive whole number of pieces.','error');return;
     }
     const remaining=remainingFor(p,size,color);
@@ -345,12 +395,18 @@
         'error'
       );return;
     }
-    if(all()+quantity>30){say('The preview supports up to 30 pieces.','error');return;}
+    if(all()+quantity>30){say('You can select up to 30 items per design.','error');return;}
     const exists=state.items.find(x=>x.size===size&&x.color.toLowerCase()===color.toLowerCase());
-    if(!exists&&state.items.length>=20){say('The preview supports up to 20 size and color combinations.','error');return;}
+    if(!exists&&state.items.length>=20){say('You can select up to 20 size and color combinations.','error');return;}
     if(exists)exists.quantity+=quantity;
     else state.items.push({size,color,quantity});
+    quantityInput.value='1';
+    const fromAdd=document.activeElement===$('jcnV2Add');
     selectionEdited();
+    if(fromAdd){
+      const index=state.items.findIndex(v=>v.size===size && v.color===color);
+      $('jcnV2Variants').children[index]?.children[1]?.children[1]?.focus({preventScroll:true});
+    }
   });
   async function requestSelectionPreview(productId,variants,signal){
     const response=await fetch(API+'/api/customer/studio/selection-preview',{
@@ -392,14 +448,17 @@
     const revision=state.revision;
     state.checking=true;
     refresh();
-    say('Validating live garment stock and base price…');
+    say('Checking stock and price…');
     try{
       const data=await requestSelectionPreview(p.id,state.items.map(x=>({...x})));
       if(revision!==state.revision)return false;
+      if(data.total_quantity!==all() || !Number.isFinite(data.garment_subtotal) || data.garment_subtotal<0){
+        throw Error('Price could not be confirmed. Please try again.');
+      }
       state.quote={subtotal:data.garment_subtotal,unit:data.garment_subtotal/data.total_quantity};
       state.validated=true;
-      say('Validated '+data.total_quantity+' garments. Garment-only subtotal: '+money(data.garment_subtotal)+'. Stock is not reserved.','success');
-    }catch(e){if(revision===state.revision){state.validated=false;say('Validation failed: '+e.message+'.','error');}}
+      say('Selection confirmed. Printing is priced separately.','success');
+    }catch(e){if(revision===state.revision){state.validated=false;say('Could not confirm your selection. '+e.message,'error');}}
     if(revision!==state.revision)return false;
     state.checking=false;refresh();
     return state.validated;
@@ -407,13 +466,13 @@
   $('jcnV2Check').addEventListener('click',checkSelection);
   $('reviewButton').disabled=true;
   $('reviewButton').textContent='Add to Cart — unavailable';
-  $('reviewButton').dataset.disabledReason='Final customization pricing and approval are not available yet.';
+  $('reviewButton').dataset.disabledReason='Send your design for approval before adding it to your cart.';
   $('reviewButton').title='Studio checkout requires an approved print quote and the exact approved proof.';
   window.addEventListener('jcn:studio3d-selection',sync);
   // Prevent the old one-size quantity control from overwriting a multi-variant summary.
   for(const id of ['increaseQty','decreaseQty','orderQty']){
     const old=$(id);
-    old.setAttribute('title','Edit quantities in Step 01 · Size & Color Matrix');
+    old.setAttribute('title','Edit quantities under Your Selection.');
   }
   refresh();
   load();

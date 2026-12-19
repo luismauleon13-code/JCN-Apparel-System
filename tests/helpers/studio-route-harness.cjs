@@ -497,54 +497,20 @@ function harness({
   // Exclude unrelated bulk payment route registration.
   // =======================================================
 
-  const staffStart = server.indexOf(
-    'async function verifyStaffToken('
-  );
-
-  const bulkStart = server.indexOf(
-    '// STEP 11H.6.3',
-    staffStart
-  );
-
-  const customerStart = server.indexOf(
-    'async function verifyCustomerToken(',
-    staffStart
-  );
-
-  const authEnd = server.indexOf(
-    '/* =========================================================\n   JCN UNIFIED MANAGEMENT LOGIN',
-    customerStart
-  );
-
-  if (!(
-
-    staffStart >= 0 &&
-
-    bulkStart > staffStart &&
-
-    customerStart > bulkStart &&
-
-    authEnd > customerStart
-
-  )) {
-
-    throw Error(
-      'Authentication extraction boundary changed'
-    );
-
-  }
-
-  const authenticationSource =
-
-    server.slice(
-      staffStart,
-      bulkStart
-    ) +
-
-    server.slice(
-      customerStart,
-      authEnd
-    );
+  // Only evaluate the named top-level declarations. Route registrations and
+  // section comments move independently of the authentication middleware.
+  const authenticationSource = [
+    'async function verifyStaffToken(',
+    'function allowRoles(',
+    'async function verifyCustomerToken('
+  ].map(signature => {
+    const start = server.indexOf(signature);
+    const end = server.indexOf('\n}\n', start);
+    if (start < 0 || server.lastIndexOf(signature) !== start || end < 0) {
+      throw Error('Missing or ambiguous authentication function: ' + signature);
+    }
+    return server.slice(start, end + 2);
+  }).join('\n');
 
   // Ensure unrelated payment mounts cannot execute.
 

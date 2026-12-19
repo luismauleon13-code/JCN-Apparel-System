@@ -138,8 +138,8 @@ test("checkout displays verified downpayment and remaining balance", () => {
         balance_due_minor: 350000
     });
 
-    assert.match(result, /3700\.00/);
-    assert.match(result, /3500\.00/);
+    assert.match(result, /Initial payment: ₱3,700\.00/);
+    assert.match(result, /Remaining balance: ₱3,500\.00/);
     assert.match(result, /unavailable/);
 });
 
@@ -172,7 +172,7 @@ test("missing ledger response displays unavailable status", () => {
         orders.bulkOrderPaymentSummary(order);
 
     assert.match(result, /not yet available/);
-    assert.doesNotMatch(result, /3500\.00/);
+    assert.doesNotMatch(result, /3,?500\.00/);
 });
 
 test("wrong order ledger cannot display a balance", () => {

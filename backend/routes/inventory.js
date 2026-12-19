@@ -131,14 +131,14 @@ module.exports = function createInventoryRouter({
     );
 
     let message =
-      "Inventory request failed. Check the server terminal.";
+      "Unable to load or update inventory. Refresh to check the latest status before retrying.";
 
     if (
       ["42501", "PGRST301"].includes(error.code)
     ) {
 
       message =
-        "Inventory database access denied. Check Supabase permissions.";
+        "Inventory access is unavailable. Contact your administrator.";
 
     } else if (
       [
@@ -152,7 +152,7 @@ module.exports = function createInventoryRouter({
     ) {
 
       message =
-        "Inventory database setup is missing or outdated.";
+        "Inventory is temporarily unavailable. Contact your administrator.";
 
     }
 
