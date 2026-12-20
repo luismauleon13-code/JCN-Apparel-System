@@ -17,17 +17,32 @@ function jcnValidateTheme(theme) {
     : JCN_DEFAULT_THEME;
 }
 
+function jcnThemeAccountKey() {
+  const account = JSON.parse(localStorage.getItem("customerUser") || "null");
+  return account?.id ? JCN_THEME_KEY + ":" + account.id : null;
+}
+
 function jcnGetSavedTheme() {
   try {
-    return jcnValidateTheme(localStorage.getItem(JCN_THEME_KEY));
-  } catch (error) {
-    console.warn("JCN theme preference unavailable:", error);
+    const accountKey = jcnThemeAccountKey();
+    const previous = localStorage.getItem(JCN_THEME_KEY);
+    if (!accountKey) return jcnValidateTheme(previous);
+    const scoped = localStorage.getItem(accountKey);
+    // Adopt the original preference once. New accounts start independently.
+    const theme = jcnValidateTheme(scoped ?? (localStorage.getItem(JCN_THEME_KEY + ":migrated") ? null : previous));
+    if (scoped !== theme) localStorage.setItem(accountKey, theme);
+    localStorage.setItem(JCN_THEME_KEY + ":migrated", "1");
+    if (previous !== theme) localStorage.setItem(JCN_THEME_KEY, theme);
+    return theme;
+  } catch {
     return JCN_DEFAULT_THEME;
   }
 }
 
 function jcnSaveTheme(theme) {
   try {
+    const accountKey = jcnThemeAccountKey();
+    if (accountKey) localStorage.setItem(accountKey, jcnValidateTheme(theme));
     localStorage.setItem(JCN_THEME_KEY, jcnValidateTheme(theme));
   } catch (error) {
     console.warn("Unable to save JCN theme preference:", error);
@@ -141,9 +156,12 @@ function jcnInitializeThemeButtons() {
 
 // Synchronize preferences across tabs on the same origin.
 window.addEventListener("storage", event => {
-  if (event.key === JCN_THEME_KEY) {
-    jcnSetTheme(jcnValidateTheme(event.newValue), false);
+  if (event.key === "customerUser" || event.key?.startsWith(JCN_THEME_KEY) || event.key === null) {
+    jcnSetTheme(jcnGetSavedTheme(), false);
   }
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) jcnSetTheme(jcnGetSavedTheme(), false);
 });
 
 if (document.readyState === "loading") {

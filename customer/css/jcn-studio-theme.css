@@ -303,3 +303,88 @@ body.jcn-premium-studio #designStage .view-tools button[aria-pressed="true"] {
   }
   body.jcn-premium-studio #designStage .view-tools button { padding: 5px; }
 }
+
+/* The legacy shirt grid inherited an absolute 100%-wide overlay on narrow screens.
+   Give it a dedicated strip below the canvas, outside the artwork hit area. */
+@media (max-width: 840px) {
+  body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-preview:has(#designStage.jcn-3d-mode:not([data-jcn-shirt-photo="true"])) {
+    padding-bottom: 56px;
+  }
+  body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-preview #designStage.jcn-3d-mode {
+    overflow: visible;
+  }
+  body.jcn-premium-studio[data-jcn-focus-step="shirt"] #designStage.jcn-3d-mode:not([data-jcn-shirt-photo="true"]) .view-tools {
+    position: absolute;
+    display: flex;
+    inset: 100% 0 auto 0 !important;
+    transform: none !important;
+    height: 56px;
+    border-radius: 0;
+    border-top: 1px solid var(--jcn-border,#54452c);
+    background: var(--jcn-card,#201d19);
+    box-shadow: none;
+    padding: 6px 0;
+  }
+  body.jcn-premium-studio #designStage .view-tools {
+    width: 100%;
+    max-width: 100%;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: center;
+    gap: clamp(2px, .7vw, 6px);
+    scroll-margin-block: 76px 136px;
+  }
+  body.jcn-premium-studio #designStage .view-tools button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    min-width: 44px;
+    min-height: 44px;
+    flex: 0 0 44px;
+    border: 1px solid var(--jcn-border,#716044);
+    color: var(--jcn-text,#fff7e3);
+  }
+  #designStage .view-tools button small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #designStage .view-tools button svg { width: 18px; height: 18px; }
+  #designStage #jcnZoomLevel { min-width: 34px; font-size: 12px; }
+  body.jcn-premium-studio #designStage :is(#jcnFocusSelection,.view-tools button):focus-visible {
+    outline: 2px solid #c0922c;
+    outline-offset: 1px;
+  }
+  #designStage #jcnFocusSelection:not([hidden]) { min-height: 44px; font-size: 12px; }
+}
+
+@media (max-width:840px) {
+  /* Separate the garment viewport from both tab rows. */
+  body.jcn-focused-studio[data-jcn-focus-step="shirt"] .jcn-focus-preview:has(#designStage.jcn-3d-mode) {
+    height:clamp(404px,58svh,540px);
+  }
+  body[data-jcn-focus-step="shirt"] #designStage.jcn-3d-mode #jcnGLBViewer {
+    inset:64px 0 62px;
+    height:auto;
+  }
+  body[data-jcn-focus-step="shirt"] #designStage.jcn-3d-mode .view-tabs {
+    inset:auto 8px 6px 8px !important;
+    justify-content:center;
+    transform:none;
+    width:auto;
+    max-width:none;
+  }
+  body[data-jcn-focus-step="shirt"] #designStage.jcn-3d-mode .view-tabs button {
+    flex:1; min-width:0; min-height:44px; padding:4px 2px; font-size:12px;
+  }
+  body[data-jcn-focus-step="shirt"] #designStage.jcn-3d-mode #jcnModelStatus {
+    clip-path:inset(50%);
+    pointer-events:none;
+  }
+  body.jcn-premium-studio #designStage .jcn-design-footer .view-tools { order:-1; }
+  body.jcn-premium-studio #designStage .jcn-preview-caption { padding-inline-end: 52px; }
+}

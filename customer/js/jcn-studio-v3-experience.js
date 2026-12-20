@@ -4,6 +4,45 @@
   const controls = stage?.querySelector('.jcn-design-controls');
   if (!stage || !controls || document.getElementById('jcnV3Focus')) return;
 
+  // A keyboard, a short phone or a scroll can place the floating support
+  // launcher over the last camera control. Move only while the two intersect.
+  if (window.matchMedia && document.querySelector) {
+    const compact = window.matchMedia('(max-width: 840px)');
+    const tools = document.querySelector('#designStage .view-tools');
+    const protectedAreas = [...stage.querySelectorAll('.view-tools, .view-tabs, #jcnPreviewMode, #jcnArtworkSelection, #jcnFocusSelection')];
+    let scheduled = false;
+    function arrangeSupport() {
+      if (scheduled || !tools) return;
+      scheduled = true;
+      window.requestAnimationFrame(() => {
+        scheduled = false;
+        const chat = document.querySelector('.jcn-chat-toggle');
+        if (!chat) return;
+        if (!compact.matches && !chat.dataset.previewOffset) return;
+        const launcher = chat.getBoundingClientRect();
+        const base = launcher.top + (Number(chat.dataset.previewOffset) || 0);
+        let top = base;
+        if (compact.matches) {
+          const boxes = protectedAreas.map(el => el.getBoundingClientRect())
+            .filter(rect => rect.width && rect.right > launcher.left && rect.left < launcher.right)
+            .sort((a, b) => b.bottom - a.bottom);
+          for (const box of boxes) {
+            if (box.bottom > top - 6 && box.top < top + launcher.height + 6) {
+              top = box.top - launcher.height - 8;
+            }
+          }
+        }
+        const offset = Math.ceil(base - top);
+        chat.dataset.previewOffset = String(offset);
+        chat.style.translate = offset ? '0 -' + offset + 'px' : '';
+      });
+    }
+    window.addEventListener('scroll', arrangeSupport, { passive: true });
+    window.addEventListener('resize', arrangeSupport);
+    if (tools && window.ResizeObserver) new ResizeObserver(arrangeSupport).observe(tools);
+    arrangeSupport();
+  }
+
   const flow = document.getElementById('jcnV3Flow');
   const steps = document.querySelector('#editorPanel .steps-list');
   if (flow && steps) {

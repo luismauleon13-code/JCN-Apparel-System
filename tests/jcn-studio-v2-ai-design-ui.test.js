@@ -44,6 +44,17 @@ async function panel(capabilities, reply) {
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
   };
+  const dialog = get('jcnAIConfirm');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  const form = get('jcnAIForm');
+  const fire = form.fire.bind(form);
+  form.fire = name => {
+    const response = fire(name);
+    if (name === 'submit' && dialog.open) return get('jcnAIProceed').fire('click');
+    return response;
+  };
+  if (capabilities.paid && !capabilities.credits) capabilities.credits = { limit:3, remaining:3 };
   get('jcnAIStyle').value = 'vintage';
   get('jcnAIPrompt').value = '';
   const classes = new Set();
@@ -75,6 +86,7 @@ async function panel(capabilities, reply) {
       assert.equal(options.headers.Authorization, 'Bearer customer-token');
       if (url.endsWith('/status')) return { ok: true, json: async () => capabilities };
       assert.ok(url.endsWith('/generate'));
+      assert.equal(options.headers['X-JCN-Confirm'], 'one-credit');
       requests.push({ body: JSON.parse(options.body), signal: options.signal });
       return reply();
     }

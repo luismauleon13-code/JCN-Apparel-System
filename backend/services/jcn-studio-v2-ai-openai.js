@@ -30,7 +30,8 @@ function providerFailure(error) {
 }
 
 function createImageProvider(env, transport = axios) {
-  const key = env.JCN_STUDIO_AI_OPENAI_API_KEY?.trim();
+  const key = env.JCN_STUDIO_AI_OPENAI_API_KEY?.trim() || env.OPENAI_API_KEY?.trim();
+  if (key?.includes('${')) return null;
   const model = env.JCN_STUDIO_AI_MODEL ?? 'gpt-image-2.6-flare';
   const quality = env.JCN_STUDIO_AI_QUALITY ?? 'low';
   const size = env.JCN_STUDIO_AI_SIZE ?? '1024x1024';
@@ -39,6 +40,8 @@ function createImageProvider(env, transport = axios) {
       !['1024x1024', '1536x1024', '1024x1536'].includes(size)) return null;
 
   return {
+    // Only this price profile is covered by the v2 reservation.
+    priced: model === 'gpt-image-2.6-flare' && quality === 'low' && size === '1024x1024',
     async generate(request, { signal }) {
       let response;
       try {
@@ -59,7 +62,14 @@ function createImageProvider(env, transport = axios) {
           !encoded || encoded.length > 4_000_000) throw new ImageGenerationError('invalid_image');
       const original = Buffer.from(encoded, 'base64');
       if (original.toString('base64') !== encoded) throw new ImageGenerationError('invalid_image');
-      return [original];
+      const result = [original];
+      const usage = response.data.usage;
+      // Micro-USD for a text-only brief and one PNG. Missing usage keeps the full hold.
+      if (Number.isSafeInteger(usage?.input_tokens) && usage.input_tokens > 0 &&
+          Number.isSafeInteger(usage.output_tokens) && usage.output_tokens > 0) {
+        result.estimatedMicros = usage.input_tokens * 5 + usage.output_tokens * 30;
+      }
+      return result;
     }
   };
 }

@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="../css/jcn-studio-v2-focus-layout.css">
   <link rel="stylesheet" href="../css/jcn-studio-v3-experience.css">
   <link rel="stylesheet" href="../css/jcn-studio-v2-tools.css">
-  <link rel="stylesheet" href="../css/jcn-studio-v2-ai-design.css?v=2">
+  <link rel="stylesheet" href="../css/jcn-studio-v2-ai-design.css?v=614a">
   <link rel="stylesheet" href="../css/jcn-bodyfit-camera.css">
   <link rel="stylesheet" href="../css/jcn-studio-header-fix.css">
   <!--
@@ -68,7 +68,7 @@
   <script defer src="../js/jcn-studio-v2-drafts.js"></script>
   <script defer src="../js/jcn-studio-v2-guidance.js?v=2"></script>
   <script defer src="../js/jcn-studio-v2-tools.js"></script>
-  <script defer src="../js/jcn-studio-v2-ai-design.js?v=2"></script>
+  <script defer src="../js/jcn-studio-v2-ai-design.js?v=614a"></script>
   <script defer src="../js/jcn-studio-v2-dtf-editor.js"></script>
 
   <!-- =====================================================
@@ -1538,11 +1538,17 @@
                     <h3 id="jcnAIHeading">AI Design Assistant</h3>
                     <div id="jcnAIDockForm">
                     <form id="jcnAIForm">
+                      <div class="jcn-ai-meter">
+                        <strong id="jcnAICount" aria-live="polite">Checking daily credits…</strong>
+                        <progress id="jcnAICredits" aria-label="Daily credits remaining"></progress>
+                        <small id="jcnAINotice"></small>
+                      </div>
                       <label for="jcnAIPrompt">Describe your design</label>
                       <textarea id="jcnAIPrompt" rows="4" maxlength="600" required
                         aria-describedby="jcnAIPromptHint"
                         placeholder="Halimbawa: Ilustrasyon ng alon at araw para sa surf club"></textarea>
-                      <small id="jcnAIPromptHint">Use Filipino, Taglish or English.</small>
+                      <small id="jcnAIPromptHint">Use Filipino, Taglish or English. Describe the subject, ink colors, style and details, including any exact lettering.</small>
+                      <button id="jcnAIEnhance" type="button" class="jcn-ai-secondary">Enhance Prompt · Free</button>
                       <div class="jcn-ai-examples" aria-label="Example prompts">
                         <button type="button" data-ai-style="minimal" data-ai-prompt="Gintong araw at alon, simpleng guhit">Sun &amp; waves</button>
                         <button type="button" data-ai-style="streetwear" data-ai-prompt="Manila skyline na may bold red accents">Manila skyline</button>
@@ -1572,6 +1578,7 @@
                       </div>
 
                       <button type="submit" id="jcnAIGenerate" class="jcn-ai-primary" disabled>Generate Design</button>
+                      <button type="button" id="jcnAIManual" class="jcn-ai-secondary">Continue Manual Customization</button>
                     </form>
 
                     </div>
@@ -1584,6 +1591,7 @@
                       </label>
                       <img id="jcnAIPreview" alt="" hidden>
                     </section>
+                    <a id="jcnAIDownload" download="JCN-artwork.png" hidden>Download PNG</a>
                     <button type="button" id="jcnAIApply" class="jcn-ai-secondary" disabled>Apply to Design</button>
                   </section>
 
@@ -1814,14 +1822,14 @@
                 <span aria-hidden="true">+</span>
               </button>
 
-              <button type="button" id="rotatePreview" title="Toggle automatic rotation" aria-pressed="false">
+              <button type="button" id="rotatePreview" aria-label="Rotate automatically" title="Toggle automatic rotation" aria-pressed="false">
                 <svg aria-hidden="true">
                   <use href="#i-rotate"/>
                 </svg>
                 <small>Rotate</small>
               </button>
 
-              <button type="button" id="movePreview" aria-pressed="false"
+              <button type="button" id="movePreview" aria-label="Pan" aria-pressed="false"
                 title="Drag to pan the view. Turn off to edit artwork or rotate.">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/>
@@ -1829,9 +1837,10 @@
                 <small>Pan</small>
               </button>
 
-              <button type="button" id="resetPreview" title="Restore the default framing">
-                <svg aria-hidden="true">
-                  <use href="#i-rotate"/>
+              <button type="button" id="resetPreview" aria-label="Reset view" title="Restore the default framing">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 3H3v6M15 3h6v6M3 15v6h6M21 15v6h-6"/>
+                  <circle cx="12" cy="12" r="3"/>
                 </svg>
                 <small>Reset view</small>
               </button>
@@ -2974,5 +2983,15 @@
 
   </dialog>
 
+  <dialog id="jcnAIConfirm" aria-labelledby="jcnAIConfirmTitle" aria-describedby="jcnAICharge">
+    <h2 id="jcnAIConfirmTitle">Generate AI Design?</h2>
+    <p id="jcnAICharge"></p>
+    <blockquote id="jcnAIReviewPrompt"></blockquote>
+    <strong id="jcnAIProjected"></strong>
+    <div>
+      <button id="jcnAIEdit" type="button" autofocus>Edit Prompt</button>
+      <button id="jcnAIProceed" type="button">Confirm Generation</button>
+    </div>
+  </dialog>
 </body>
 </html>

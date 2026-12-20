@@ -170,3 +170,30 @@
     font-size: 16px;
   }
 }
+
+.jcn-ai-meter {
+  display:grid; gap:6px;
+  padding:12px; border-radius:12px;
+  background:var(--jcn-bg-secondary,#221f1a);
+  border:1px solid var(--jcn-border,#635035);
+  color:var(--jcn-text,#fff4da);
+  font-size:13px; line-height:1.5;
+}
+#jcnAICredits { width:100%; height:7px; accent-color:#bc8e31; }
+#jcnAIForm :is(small,textarea) { line-height:1.5; font-size:13px; }
+#jcnAIForm button, #jcnAIConfirm button { min-height:44px; white-space:normal; line-height:1.35; }
+#jcnAIConfirm {
+  color:var(--jcn-text,#fff4da); background:var(--jcn-card,#201d18);
+  border:1px solid var(--jcn-border-gold,#ab8744); border-radius:18px;
+  max-width:min(450px,94vw); max-height:88dvh; margin:auto;
+  padding:clamp(16px,4vw,26px); overflow:auto; font:inherit;
+}
+#jcnAIConfirm::backdrop { background:#0009 }
+#jcnAIConfirm h2 { font-size:21px; margin:0 0 12px; color:inherit; }
+#jcnAIConfirm :is(p,blockquote) { margin:14px 0; line-height:1.55; font-size:14px; color:inherit; }
+#jcnAIConfirm blockquote { border-left:3px solid #c79c43; padding-left:12px; overflow-wrap:anywhere; white-space:pre-wrap; }
+#jcnAIConfirm strong { font-size:14px; }
+#jcnAIConfirm > div { display:flex; gap:8px; flex-wrap:wrap; margin-top:20px; }
+#jcnAIConfirm button { flex:auto; border:1px solid #ac8640; padding:9px 12px; border-radius:10px; background:transparent; color:inherit; font:inherit; font-weight:600; }
+html[data-theme] body.jcn-premium-studio #jcnAIConfirm #jcnAIProceed {background:#f3cb70 !important; color:#231908 !important}
+#jcnAIDownload { color:inherit; text-decoration:underline; text-underline-offset:3px; padding-block:10px; }

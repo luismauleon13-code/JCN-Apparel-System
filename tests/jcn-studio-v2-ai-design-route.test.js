@@ -44,9 +44,9 @@ async function setup(t, options = {}) {
   const base = `http://127.0.0.1:${server.address().port}/api/customer/studio-v2/ai-design`;
   return {
     status: token => fetch(base + '/status', { headers: token ? { Authorization: 'Bearer ' + token } : {} }),
-    generate: (payload, token = 'test-customer', requestId = crypto.randomUUID()) => fetch(base + '/generate', {
+    generate: (payload, token = 'test-customer', requestId = crypto.randomUUID(), confirmed = true) => fetch(base + '/generate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'Idempotency-Key': requestId },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'Idempotency-Key': requestId, 'X-JCN-Confirm': confirmed ? 'one-credit' : '' },
       body: JSON.stringify({ selection, ...payload })
     })
   };
@@ -55,7 +55,8 @@ async function setup(t, options = {}) {
 test('AI design is disabled by default even when a provider is supplied', async t => {
   let calls = 0;
   const api = await setup(t, { provider: { generate() { calls++; return [png]; } } });
-  const status = await api.status();
+  assert.equal((await api.status()).status, 401);
+  const status = await api.status('test-customer');
   assert.equal(status.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(await status.json(), { enabled: false, available: false, paid: false });
   assert.equal((await api.generate(body)).status, 404);
@@ -133,10 +134,10 @@ test('Provider output rejects invalid or oversized PNGs and preserves valid empt
 
 test('A timed-out provider receives an abort signal and cannot report success', async t => {
   let signal;
-  let finishes = 0;
+  const settlements = [];
   const api = await setup(t, {
     env: paid,
-    quota: { reserve: async () => 'reserved', finish: async () => { finishes++; } },
+    quota: { reserve: async () => 'reserved', finish: async (_id, _key, outcome) => { settlements.push(outcome); } },
     timeoutMs: 15,
     provider: { generate(_request, options) {
       signal = options.signal;
@@ -147,7 +148,7 @@ test('A timed-out provider receives an abort signal and cannot report success', 
   assert.equal(response.status, 504);
   assert.deepEqual(await response.json(), { code: 'timeout' });
   assert.equal(signal.aborted, true);
-  assert.equal(finishes, 0, 'an uncertain outcome holds the full reservation lease');
+  assert.deepEqual(settlements, ['uncertain'], 'timeout retains the conservative credit and spending holds');
 });
 
 test('Paid generation requires separate activation, valid credentials, catalog and quota', async t => {
@@ -306,8 +307,98 @@ test('The quota client uses bounded limits and rejects RPC errors', async () => 
     return { abortSignal: async () => ({ data: 'reserved', error: Error('unavailable') }) };
   } };
   const key = crypto.randomUUID();
-  await assert.rejects(createQuota(client, {}).reserve(customerId, key), /Usage verification/);
-  assert.deepEqual(calls, [{ name: 'jcn_ai_reserve_v1', args: {
+  assert.equal(await createQuota(client, {}).reserve(customerId, key), 'owner_restricted');
+  await assert.rejects(createQuota(client, { JCN_STUDIO_AI_ACCESS_MODE: 'public' }).reserve(customerId, key), /Usage verification/);
+  assert.deepEqual(calls, [{ name: 'jcn_ai_meter_v2', args: {
+    p_action: 'reserve', p_owner: null, p_trial_cap: 0, p_options: {},
     p_customer: customerId, p_request: key, p_customer_limit: 3, p_global_limit: 25
   } }]);
+});
+
+test('Unconfirmed requests cannot spend a credit and each accepted image is settled once', async t => {
+  const events = [];
+  const api = await setup(t, {
+    env: paid,
+    quota: {
+      reserve() { events.push('reserve'); return 'reserved'; },
+      finish(_id, _key, state, micros) {
+        events.push([state, micros]);
+        return { remaining: 2, limit: 3 };
+      }
+    },
+    provider: { generate() { events.push('provider'); return Object.assign([png], { estimatedMicros: 10250 }); } }
+  });
+  const missing = await api.generate(body, 'test-customer', crypto.randomUUID(), false);
+  assert.equal(missing.status, 400);
+  assert.deepEqual(events, []);
+  const response = await api.generate(body);
+  assert.equal((await response.json()).credits.remaining, 2);
+  assert.deepEqual(events, ['reserve','provider',['delivered',10250]]);
+});
+
+test('Explicit rejections release credit and ambiguous outcomes stay protected', async t => {
+  const { ImageGenerationError } = require('../backend/services/jcn-studio-v2-ai-design');
+  const outcomes = [];
+  for (const code of ['prompt_rejected','billing','provider_auth','rate_limit','timeout','invalid_image','generation_failed']) {
+    const api = await setup(t, {
+      env: paid,
+      quota: { reserve: () => 'reserved', finish: (_id, _key, outcome) => { outcomes.push(outcome); } },
+      provider: { generate() { throw new ImageGenerationError(code); } }
+    });
+    assert(!(await api.generate(body)).ok);
+  }
+  assert.deepEqual(outcomes,['rejected','rejected','rejected','rejected','uncertain','invalid','uncertain']);
+});
+
+test('Shared server key fallback stays server-only and Flare usage converts to micro-USD', async () => {
+  const provider = createImageProvider({ OPENAI_API_KEY: 'local-fixture' }, {
+    post(_url, _params, options) {
+      assert.equal(options.headers.Authorization, 'Bearer local-fixture');
+      return { data: { data: [{ b64_json: png.toString('base64') }], usage: { input_tokens:100, output_tokens:300 } } };
+    }
+  });
+  const result = await provider.generate(body, { signal: new AbortController().signal });
+  assert.equal(result.estimatedMicros, 9500);
+  assert(!JSON.stringify(result).includes('local-fixture'));
+  assert.equal(createImageProvider({ JCN_STUDIO_AI_OPENAI_API_KEY: '${OPENAI_API_KEY}' }), null);
+});
+
+test('Customer status fails closed if the meter is missing, without hiding manual preparation', async t => {
+  const api = await setup(t, { env:paid, provider:{generate(){}}, quota:{
+    customerLimit:4, reserve:()=> 'reserved', status:async()=>{throw Error('private');}
+  }});
+  const status = await (await api.status('test-customer')).json();
+  assert.deepEqual(status, {enabled:true,available:true,paid:false,credits:{limit:4,reason:'unavailable'}});
+});
+
+test('Administrative settings require admin role and reject client-selected spend or usage counters', async t => {
+  const app = express();
+  app.use(express.json());
+  const writes = [];
+  require('../backend/routes/jcn-studio-v2-ai-admin')({
+    app, verifyStaffToken(req,res,next) {
+      if (!req.get('Authorization')) return res.sendStatus(401);
+      req.staff = { id:customerId, role:req.get('Authorization') };
+      next();
+    },
+    allowRoles: role => (req,res,next) => req.staff.role === role ? next() : res.sendStatus(403),
+    quota: { async admin(id, options) { assert.equal(id,customerId); if (options) writes.push(options); return { enabled:true }; } },
+    paidEnabled: () => false
+  });
+  const server = app.listen(0,'127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/admin/studio-v2/ai-design';
+  const put = (role, payload) => fetch(url, {method:'PUT', headers:{ Authorization:role,'Content-Type':'application/json' }, body:JSON.stringify(payload)});
+  const settings={enabled:true,customerLimit:4,globalLimit:50,budgetCents:2500};
+  assert.equal((await fetch(url)).status,401);
+  for (const role of ['customer','inventory_staff','graphic_designer','cashier']) {
+    assert.equal((await put(role, settings)).status,403);
+    assert.equal((await fetch(url,{headers:{Authorization:role}})).status,403);
+  }
+  for (const patch of [{enabled:'true'},{globalLimit:1001},{customerLimit:0},{budgetCents:-1},{success:0}]) {
+    assert.equal((await put('admin',{...settings,...patch})).status,400);
+  }
+  assert.equal((await put('admin',settings)).status,200);
+  assert.deepEqual(writes,[settings]);
 });

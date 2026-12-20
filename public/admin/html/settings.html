@@ -29,6 +29,7 @@
 
 <link rel="stylesheet" href="/admin/css/jcn-unified-sidebar.css">
   <script defer src="/admin/js/jcn-unified-sidebar.js"></script>
+  <link rel="stylesheet" href="../css/ai-settings.css">
 </head>
 
 <body class="dashboard-body">
@@ -439,6 +440,11 @@
 
                 </button>
 
+                <button type="button" class="account-row" data-open="ai">
+                  <span class="account-icon"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></span>
+                  <span class="account-copy"><strong>AI Configuration</strong><small>Design credits, spending controls and usage.</small></span>
+                  <i class="fa-solid fa-chevron-right account-arrow"></i>
+                </button>
                 <!-- PREFERENCES -->
 
                 <button
@@ -1341,6 +1347,32 @@
                  PREFERENCES
             ====================================== -->
 
+            <section class="account-section" id="panel-ai" hidden aria-labelledby="aiSettingsTitle">
+              <button type="button" class="account-back" data-back><i class="fa-solid fa-arrow-left"></i> Back to settings</button>
+              <h2 id="aiSettingsTitle" tabindex="-1">AI Configuration</h2>
+              <p>Daily limits reset at midnight in Manila. The monthly budget resets on the first day of each month.</p>
+              <p id="aiAdminStatus" role="status">Loading configuration…</p>
+              <form id="aiAdminForm">
+                <fieldset disabled>
+                  <label class="ai-toggle"><input type="checkbox" name="enabled"> Enable AI image generation</label>
+                  <div class="ai-fields">
+                    <label>Credits per customer per day<input type="number" name="customerLimit" min="1" max="100" required></label>
+                    <label>Global daily limit<input type="number" name="globalLimit" min="1" max="1000" required></label>
+                    <label>Monthly budget (USD)<input type="number" name="budget" min="0" max="100000" step=".01" required></label>
+                  </div>
+                  <small>A zero budget pauses generation. The server safety switch and owner restrictions always apply.</small>
+                  <button type="submit">Save AI settings</button>
+                </fieldset>
+              </form>
+              <h3>This month</h3>
+              <p id="aiAdminTotals"></p>
+              <p>Expenses are estimates, not provider invoices. Pending and uncertain requests retain a conservative cost allowance.</p>
+              <h3>Recent requests</h3>
+              <div class="table-responsive"><table><caption>Latest 50 requests · Philippine time</caption>
+                <thead><tr><th>Time</th><th>Result</th><th>Access</th><th>Est. USD</th></tr></thead>
+                <tbody id="aiAdminHistory"></tbody></table></div>
+            </section>
+
             <section
               class="account-section"
               id="panel-preferences"
@@ -1583,6 +1615,7 @@
 
   <!-- SETTINGS JS -->
 
+  <script src="../js/ai-settings.js"></script>
   <script src="../js/settings.js"></script>
 
   <script src="../js/jcn-admin-support-presence.js?v=1"></script>

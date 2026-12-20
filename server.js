@@ -13891,7 +13891,8 @@ const readStudioCatalog = require("./backend/routes/jcn-studio-catalog.js")({
 });
 
 require('./backend/routes/jcn-studio-v2-ai-design')({
-  app, verifyCustomerToken, readCatalog: readStudioCatalog,
+  app, verifyCustomerToken, verifyStaffToken, allowRoles, readCatalog: readStudioCatalog,
+  env: { ...process.env, JCN_STUDIO_AI_DESIGN_ENABLED: process.env.JCN_STUDIO_AI_DESIGN_ENABLED ?? 'true' },
   provider: require('./backend/services/jcn-studio-v2-ai-openai').createImageProvider(process.env),
   quota: require('./backend/services/jcn-studio-v2-ai-quota').createQuota(supabase, process.env)
 });

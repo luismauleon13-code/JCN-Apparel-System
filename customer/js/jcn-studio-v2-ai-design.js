@@ -62,7 +62,95 @@
     status.dataset.error = String(error);
   }
 
+  const dialog = get('jcnAIConfirm');
+  const download = get('jcnAIDownload');
+  let credits, approval;
+  function renderCredits(next) {
+    credits = next;
+    const meter = get('jcnAICredits');
+    const verified = Number.isInteger(next?.remaining) && Number.isInteger(next.limit);
+    meter.hidden = !verified;
+    if (verified) {
+      meter.max = next.limit;
+      meter.value = next.remaining;
+    }
+    get('jcnAICount').textContent = verified ? next.remaining + ' of ' + next.limit + ' remaining' : 'Image generation paused';
+    get('jcnAINotice').textContent = verified ?
+      (next.remaining === 0 ? 'No credits available. ' : 'Make every prompt count. Up to ' + next.limit + ' daily. ') +
+      'Credits reset at midnight in Manila.' + (next.held ? ' ' + next.held + ' on hold for verification.' : '') :
+      'You can still prepare your prompt and customize manually.';
+  }
+
+  function updateCapability(state) {
+    providerReady = state.available === true;
+    available = providerReady && state.paid === true && !state.credits?.reason;
+    renderCredits(state.credits);
+    syncButtons();
+  }
+
+  async function refreshCredits(keepMessage = false) {
+    const current = session;
+    if (!current || current !== token() || pending || !enabled) return;
+    const version = ++discovery;
+    try {
+      const res = await fetch(endpoint + '/status', {
+        cache: 'no-store', headers: { Authorization: 'Bearer ' + current }, signal: AbortSignal.timeout(10000)
+      });
+      const state = await res.json();
+      if (version !== discovery || current !== token() || pending) return;
+      if (!res.ok || !state.enabled) return discover();
+      updateCapability(state);
+      if (keepMessage !== true && (!available || !results.length)) message(availabilityMessage());
+    } catch {
+      if (version === discovery && !pending) updateCapability({});
+    }
+  }
+
+  get('jcnAIEnhance').addEventListener('click', () => {
+    const brief = prompt.value.trim();
+    if (!brief) {
+      prompt.focus();
+      prompt.reportValidity?.();
+      message('Describe your subject first.');
+      return;
+    }
+    const note = ' Style: ' + style.value + '. Use clear outlines, balanced spacing and a transparent background. Keep all lettering exactly as written.';
+    if (!brief.endsWith(note) && brief.length + note.length <= 600) {
+      prompt.value = brief + note;
+      clearResults();
+    } else if (!brief.endsWith(note)) {
+      message('Shorten your prompt to leave room for style guidance.');
+    }
+    prompt.focus();
+  });
+  get('jcnAIManual').addEventListener('click', () => {
+    if (window.JCNStudio3DBridge.step() === 'shirt') {
+      if (window.JCNStudioPhase1State.canContinue()) get('nextToDesign').click();
+      else get('jcnV2SizeChoices').scrollIntoView({ block: 'center' });
+    }
+    if (tool.getAttribute('aria-expanded') === 'true') tool.click();
+  });
+  get('jcnAIEdit').addEventListener('click', () => { approval = null; dialog.close(); prompt.focus(); });
+  dialog.addEventListener('cancel', () => { approval = null; });
+  window.addEventListener('focus', refreshCredits);
+  // An open session may cross the Manila date boundary without a focus event.
+  if (window.setTimeout) {
+    function scheduleReset() {
+      const day = 86400000;
+      const untilMidnight = day - ((Date.now() + 8 * 3600000) % day);
+      window.setTimeout(() => { refreshCredits(); scheduleReset(); }, untilMidnight + 1000);
+    }
+    scheduleReset();
+  }
+  document.addEventListener?.('visibilitychange', () => {
+    if (!document.hidden) refreshCredits();
+  });
+
   function availabilityMessage() {
+    if (credits?.reason === 'quota_exceeded') return 'Your daily limit is reached. Continue manually or return after midnight in Manila.';
+    if (credits?.reason === 'busy') return 'A design is already in progress. Please wait.';
+    if (credits?.reason === 'global_limit') return 'Today’s studio allowance is used up. Manual tools are still available.';
+    if (credits?.reason) return 'Generation is paused. You can continue with manual customization.';
     if (!providerReady) return 'Image generation is currently unavailable.';
     return available ? '' : 'Image generation is currently paused.';
   }
@@ -91,8 +179,11 @@
     const design = results[variation.value];
     preview.hidden = !design;
     empty.hidden = Boolean(design);
+    download.hidden = !design;
+    download.removeAttribute('href');
     if (design) {
       previewUrl = URL.createObjectURL(design.blob);
+      download.href = previewUrl;
       preview.src = previewUrl;
       preview.alt = `Generated design ${Number(variation.value) + 1}, ${placement.value} print`;
     } else {
@@ -104,8 +195,15 @@
   }
 
   function clearResults() {
+    approval = null;
+    if (dialog.open) dialog.close();
+    const interrupted = pending && credits?.day;
     pending?.abort();
     pending = undefined;
+    if (interrupted) {
+      available = false;
+      refreshCredits();
+    }
     results = [];
     variation.replaceChildren();
     variationLabel.hidden = true;
@@ -160,14 +258,18 @@
       const state = await response.json();
       if (version !== discovery || token() !== currentToken || state.enabled !== true) return;
       enabled = true;
-      providerReady = state.available === true;
-      available = providerReady && state.paid === true;
+      updateCapability(state);
       tool.hidden = false;
       tool.parentElement.classList.add('jcn-ai-enabled');
       refreshContext();
       clearResults();
     } catch {
-      // Keep the rail hidden when capability discovery fails.
+      // Do not infer authorization from storage. Only show manual guidance on a network error.
+      if (token() === currentToken && version === discovery) {
+        enabled = true;
+        updateCapability({});
+        clearResults();
+      }
     }
   }
 
@@ -195,6 +297,7 @@
     duplicate: 'This request has already been received.',
     busy: 'A design is already processing. Check again in a few minutes.',
     quota_exceeded: 'The daily design limit has been reached. Try again tomorrow.',
+    global_limit: 'Today’s studio allowance is used up. Manual tools remain available.',
     quota_unavailable: 'We could not verify the design allowance. Please try later.',
     rate_limit: 'Design requests are busy. Wait a few minutes before generating again.',
     provider_auth: 'The image service is unavailable. Please contact JCN.',
@@ -228,7 +331,35 @@
       message('Sign in again to generate a design.', true);
       return;
     }
+    if (!credits || credits.remaining < 1 || !Number.isInteger(credits.remaining)) {
+      message('Refresh your daily allowance before generating.', true);
+      return;
+    }
+    if (approval || dialog.open) return;
+    approval = { context: JSON.stringify(context), value: prompt.value, style: style.value,
+      side: placement.value, token: session, remaining: credits.remaining, day: credits.day };
+    get('jcnAIReviewPrompt').textContent = prompt.value.trim();
+    get('jcnAICharge').textContent = 'You are about to use 1 of your daily AI design credits. Check that your prompt describes the design you want.';
+    get('jcnAIProjected').textContent = 'After success · ' + (credits.remaining - 1) + ' of ' + credits.limit + ' remaining';
+    dialog.showModal();
+  });
+
+  get('jcnAIProceed').addEventListener('click', async () => {
+    const accepted = approval;
+    approval = null;
+    if (!accepted || !dialog.open) return;
+    dialog.close();
+    refreshContext();
+    if (!available || pending || accepted.token !== token() || accepted.token !== session ||
+        accepted.context !== JSON.stringify(context) || accepted.side !== placement.value ||
+        accepted.style !== style.value || accepted.value !== prompt.value ||
+        accepted.remaining !== credits?.remaining || accepted.day !== credits?.day) {
+      message('Review your selection and credits before confirming again.', true);
+      return;
+    }
+    ++discovery;
     const original = JSON.stringify(context);
+    let needsRefresh = Boolean(credits?.day);
     const controller = new AbortController();
     pending = controller;
     syncButtons();
@@ -246,7 +377,7 @@
         method: 'POST',
         cache: 'no-store',
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(110_000)]),
-        headers: { Authorization: `Bearer ${session}`, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        headers: { Authorization: `Bearer ${session}`, 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID(), 'X-JCN-Confirm': 'one-credit' },
         body: JSON.stringify(request)
       });
       const data = await response.json();
@@ -255,6 +386,11 @@
       if (original !== JSON.stringify(editor.artworkContext()) || request.placement !== placement.value) {
         refreshContext();
         return;
+      }
+      if (data?.credits) {
+        needsRefresh = false;
+        renderCredits(data.credits);
+        if (credits.reason || !credits.remaining) available = false;
       }
       if (!response.ok) {
         const signIn = response.status === 401 || response.status === 403;
@@ -271,14 +407,21 @@
       variation.replaceChildren(...results.map((_, index) => new Option(`Design ${index + 1}`, index)));
       variation.value = String(results.length - 1);
       variationLabel.hidden = results.length < 2;
-      message('Review the artwork, then apply it to the ' + placement.value + '.');
+      message('Review the artwork, then apply it to the ' + placement.value + '.' +
+        (credits?.remaining === 0 ? ' Daily limit reached. You can keep editing manually.' : ''));
       showPreview();
     } catch (error) {
       if (pending === controller) {
         message(error.name === 'TimeoutError' ? failureMessages.timeout : 'Design generation failed. Try again.', true);
       }
     } finally {
-      if (pending === controller) pending = undefined;
+      if (pending === controller) {
+        pending = undefined;
+        if (needsRefresh) {
+          available = false;
+          refreshCredits(true);
+        }
+      }
       syncButtons();
     }
   });

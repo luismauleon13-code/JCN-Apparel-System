@@ -853,9 +853,9 @@
       });
 
 
-    /* PREFERENCES PANEL */
-
-    if (key === "preferences") {
+    if (key === "ai") {
+      document.dispatchEvent(new Event("jcn:admin-ai-open"));
+    } else if (key === "preferences") {
 
       refreshTheme();
 
