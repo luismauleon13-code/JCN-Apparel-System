@@ -244,7 +244,7 @@ function mountStudioPayPalRoutes({
             try {
 
                 // Reuse the existing development safety guard.
-                // No PayPal provider request is performed.
+                // Verify existing provider references before cancellation.
 
                 paymentService(req);
 
@@ -321,29 +321,41 @@ function mountStudioPayPalRoutes({
                     );
                 }
 
-                // Never cancel a started or uncertain payment.
+                                // JCN_MC_STUDIO_CANCEL_V1
+                let verifiedPayPalId = null;
 
-                const paymentFields = [
-                    "paypal_order_id",
+                if (order.paypal_order_id != null) {
+
+                    if (order.status !== "Cancelled") {
+                        verifiedPayPalId =
+                            await paymentService(req)
+                                .verifyUnpaidCancellation(
+                                    order,
+                                    customerId
+                                );
+                    } else {
+                        return res.json({
+                            success: true,
+                            order_id: orderId,
+                            status: "Cancelled"
+                        });
+                    }
+
+                } else if ([
                     "paypal_capture_id",
                     "paypal_started_at",
                     "paypal_capture_started_at",
                     "paypal_verified_at",
                     "paypal_environment",
                     "paypal_amount_minor"
-                ];
+                ].some(field => order[field] != null)) {
 
-                if (
-                    paymentFields.some(field =>
-                        order[field] != null
-                    )
-                ) {
                     throw new Error(
                         "Payment reconciliation required before cancellation."
                     );
                 }
 
-                const alreadyCancelled =
+const alreadyCancelled =
                     order.status === "Cancelled";
 
                 if (
@@ -375,13 +387,22 @@ function mountStudioPayPalRoutes({
                 // an order lock and restore stock atomically.
                 // Never modify stock directly from this route.
 
+                const cancellationArgs = {
+                    p_order_id: orderId,
+                    p_actor_id: customerId,
+                    p_action: "cancel"
+                };
+
+                if (verifiedPayPalId) {
+                    cancellationArgs.p_verified_paypal_id =
+                        verifiedPayPalId;
+                }
+
                 const { data, error } = await supabase.rpc(
-                    "jcn_studio_v2_cancel_paypal_v1",
-                    {
-                        p_order_id: orderId,
-                        p_actor_id: customerId,
-                        p_action: "cancel"
-                    }
+                    verifiedPayPalId
+                        ? "jcn_studio_v2_paypal_cancel_verified_v1"
+                        : "jcn_studio_v2_cancel_paypal_v1",
+                    cancellationArgs
                 );
 
                 if (

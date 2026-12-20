@@ -463,3 +463,163 @@ test("uncertain capture claim never sends another capture", async () => {
         0
     );
 });
+
+// JCN_MC12_CANCEL_TESTS
+
+function cancellationFixture() {
+    const f = fixture();
+
+    Object.assign(f.order, {
+        paypal_order_id: f.details.id,
+        paypal_environment: "live",
+        paypal_amount_minor: 100,
+        paypal_started_at: new Date().toISOString()
+    });
+
+    return f;
+}
+
+for (const status of [
+    "CREATED",
+    "SAVED",
+    "APPROVED",
+    "PAYER_ACTION_REQUIRED"
+]) {
+    test(`verified unpaid cancellation accepts ${status}`, async () => {
+        const f = cancellationFixture();
+
+        f.details.status = status;
+
+        const result = await f.api.verifyUnpaidCancellation(
+            f.order, CUSTOMER
+        );
+
+        assert.equal(result, f.details.id);
+        assert.equal(f.calls.length, 1);
+
+        assert.equal(
+            f.calls[0][0],
+            `/v2/checkout/orders/${f.details.id}`
+        );
+
+        assert.equal(
+            f.calls[0][1].method || "GET",
+            "GET"
+        );
+    });
+}
+
+for (const [field, value] of [
+    ["payment_status", "Paid"],
+    ["payment_status", "Partially Paid"],
+    ["status", "Processing"],
+    ["paypal_capture_id", "CAPTURE"],
+    ["paypal_capture_started_at", "fixture"],
+    ["paypal_verified_at", "fixture"],
+    ["paypal_refund_id", "REFUND"],
+    ["refunded_at", "fixture"],
+    ["paypal_environment", "sandbox"],
+    ["paypal_amount_minor", 200],
+    ["paypal_started_at", null]
+]) {
+    test(`cancellation rejects unsafe ${field}: ${value}`, async () => {
+        const f = cancellationFixture();
+
+        f.order[field] = value;
+
+        await assert.rejects(
+            () => f.api.verifyUnpaidCancellation(
+                f.order, CUSTOMER
+            )
+        );
+
+        assert.equal(f.calls.length, 0);
+    });
+}
+
+for (const field of [
+    "captures",
+    "authorizations",
+    "refunds"
+]) {
+    test(`cancellation rejects provider ${field}`, async () => {
+        const f = cancellationFixture();
+
+        f.details.purchase_units[0].payments = {
+            [field]: [{ id: "FIXTURE" }]
+        };
+
+        await assert.rejects(
+            () => f.api.verifyUnpaidCancellation(
+                f.order, CUSTOMER
+            )
+        );
+
+        assert.equal(f.calls.length, 1);
+    });
+}
+
+test("cancellation rejects completed PayPal payment", async () => {
+    const f = cancellationFixture();
+    f.details.status = "COMPLETED";
+
+    await assert.rejects(
+        () => f.api.verifyUnpaidCancellation(
+            f.order, CUSTOMER
+        )
+    );
+});
+
+test("cancellation rejects wrong merchant", async () => {
+    const f = cancellationFixture();
+
+    f.details.purchase_units[0].payee.merchant_id =
+        "WRONG-MERCHANT";
+
+    await assert.rejects(
+        () => f.api.verifyUnpaidCancellation(
+            f.order, CUSTOMER
+        )
+    );
+});
+
+test("cancellation rejects wrong amount", async () => {
+    const f = cancellationFixture();
+
+    f.details.purchase_units[0].amount.value = "2.00";
+
+    await assert.rejects(
+        () => f.api.verifyUnpaidCancellation(
+            f.order, CUSTOMER
+        )
+    );
+});
+
+test("cancellation rejects wrong provider reference", async () => {
+    const f = cancellationFixture();
+
+    f.details.purchase_units[0].reference_id = REVIEW;
+
+    await assert.rejects(
+        () => f.api.verifyUnpaidCancellation(
+            f.order, CUSTOMER
+        )
+    );
+});
+
+test("cancellation fails closed when PayPal is unavailable", async () => {
+    const f = cancellationFixture();
+
+    const api = createStudioPayPalPayment({
+        ...f.options,
+        provider: async () => {
+            throw new Error("Provider unavailable");
+        }
+    });
+
+    await assert.rejects(
+        () => api.verifyUnpaidCancellation(
+            f.order, CUSTOMER
+        )
+    );
+});

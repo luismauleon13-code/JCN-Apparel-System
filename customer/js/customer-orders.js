@@ -2049,24 +2049,37 @@ async function cancelBulkOrder(orderId) {
 
 function canCancelStudioPayment(order) {
 
+    // JCN_MC_STUDIO_CANCEL_V1
+
     return Boolean(
+        order &&
         isLocalStudioPaymentPage() &&
         isStudioPayPalOrder(order) &&
+        !isBulkStudioPaymentOrder(order) &&
         order.payment_method === "PayPal" &&
         order.stock_reserved_at &&
         ["Pending", "Pending Payment"]
             .includes(order.status) &&
         ["Unpaid", "Pending"]
             .includes(order.payment_status) &&
-        [
-            "paypal_order_id",
-            "paypal_capture_id",
-            "paypal_started_at",
-            "paypal_capture_started_at",
-            "paypal_verified_at",
-            "paypal_environment",
-            "paypal_amount_minor"
-        ].every(field => order[field] == null)
+        order.paypal_capture_id == null &&
+        order.paypal_capture_started_at == null &&
+        order.paypal_verified_at == null &&
+        order.paypal_refund_id == null &&
+        order.refunded_at == null &&
+        (
+            order.paypal_order_id != null
+                ? (
+                    order.paypal_environment === "live" &&
+                    order.paypal_started_at != null &&
+                    Number(order.paypal_amount_minor) === 100
+                )
+                : [
+                    "paypal_started_at",
+                    "paypal_environment",
+                    "paypal_amount_minor"
+                ].every(field => order[field] == null)
+        )
     );
 }
 

@@ -20,7 +20,7 @@ const ORDER =
 const REVIEW =
     "33333333-3333-4333-8333-333333333333";
 
-function fixture() {
+function fixture({ verified = false } = {}) {
 
     const handlers = {};
 
@@ -65,6 +65,47 @@ function fixture() {
         PORT: "5000"
     };
 
+        const details = {
+        id: "FIXTURE-PAYPAL",
+        intent: "CAPTURE",
+        status: "APPROVED",
+        purchase_units: [{
+            reference_id: ORDER,
+            payee: {
+                merchant_id: "FIXTURE-MERCHANT"
+            },
+            amount: {
+                currency_code: "PHP",
+                value: "1.00"
+            }
+        }]
+    };
+
+    if (verified) {
+        Object.assign(order, {
+            subtotal: 300,
+            delivery_fee: 85,
+            total_amount: 385,
+            paypal_pricing_policy: "studio-v2-paypal-one-peso-v1",
+            paypal_discount_minor: 38400,
+            paypal_payable_minor: 100,
+            paypal_order_id: details.id,
+            paypal_environment: "live",
+            paypal_amount_minor: 100,
+            paypal_started_at: new Date().toISOString()
+        });
+
+        Object.assign(order.inventory_items[0], {
+            custom_design_request_id: REVIEW,
+            approved_design_version: 1,
+            quantity: 1,
+            price: 300
+        });
+
+        env.JCN_STUDIO_V2_PAYPAL_ONE_PESO_ENABLED = "true";
+        env.JCN_STUDIO_V2_PAYPAL_ONE_PESO_OWNER_APPROVED = "true";
+    }
+
     const authenticate = () => {};
 
     mountStudioPayPalRoutes({
@@ -81,9 +122,20 @@ function fixture() {
         env,
         authenticate,
 
-        provider: async () => {
+        provider: async (route, input = {}) => {
             state.providerCalls++;
-            throw Error("Unexpected provider request.");
+                        if (!verified || state.providerUnavailable) {
+                throw Error("Unexpected provider request.");
+            }
+
+            assert.equal(
+                route,
+                `/v2/checkout/orders/${details.id}`
+            );
+
+            assert.equal(input.method || "GET", "GET");
+
+            return structuredClone(details);
         },
 
         getOrder: async () => {
@@ -101,12 +153,21 @@ function fixture() {
 
                 assert.equal(
                     name,
-                    "jcn_studio_v2_cancel_paypal_v1"
+                                        verified
+                        ? "jcn_studio_v2_paypal_cancel_verified_v1"
+                        : "jcn_studio_v2_cancel_paypal_v1"
                 );
 
                 assert.equal(args.p_order_id, ORDER);
                 assert.equal(args.p_actor_id, CUSTOMER);
-                assert.equal(args.p_action, "cancel");
+                                assert.equal(args.p_action, "cancel");
+
+                if (verified) {
+                    assert.equal(
+                        args.p_verified_paypal_id,
+                        details.id
+                    );
+                }
 
                 if (state.rejectRPC) {
 
@@ -133,7 +194,7 @@ function fixture() {
 
                 if (order.status !== "Cancelled") {
 
-                    state.restored += 2;
+                    state.restored += order.inventory_items[0].quantity;
                     order.status = "Cancelled";
                 }
 
@@ -181,7 +242,7 @@ function fixture() {
 
         await route.at(-1)(req, res);
 
-        assert.equal(state.providerCalls, 0);
+        if (!verified) assert.equal(state.providerCalls, 0);
 
         return result;
     }
@@ -192,6 +253,7 @@ function fixture() {
         order,
         calls,
         state,
+        details,
         run
     };
 }
@@ -402,4 +464,59 @@ test('refunded customized order never reaches cancellation RPC', async () => {
     f.order.paypal_refund_id = 'REFUND-FIXTURE';
     assert.equal((await f.run()).code, 409);
     assert.equal(f.calls.length, 0);
+});
+
+// JCN_MC13_ROUTE_TESTS
+
+test("verified customized cancellation reaches correct RPC", async () => {
+    const f = fixture({ verified: true });
+
+    const result = await f.run();
+
+    assert.equal(result.code, 200);
+    assert.equal(result.body.success, true);
+    assert.equal(f.state.providerCalls, 1);
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.state.restored, 1);
+    assert.equal(f.order.status, "Cancelled");
+});
+
+test("verified cancellation retry never restores stock twice", async () => {
+    const f = fixture({ verified: true });
+
+    assert.equal((await f.run()).code, 200);
+    assert.equal((await f.run()).code, 200);
+
+    assert.equal(f.state.restored, 1);
+    assert.equal(f.calls.length, 1);
+});
+
+test("completed provider payment blocks cancellation RPC", async () => {
+    const f = fixture({ verified: true });
+
+    f.details.status = "COMPLETED";
+
+    assert.equal((await f.run()).code, 409);
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.state.restored, 0);
+});
+
+test("provider outage blocks cancellation RPC", async () => {
+    const f = fixture({ verified: true });
+
+    f.state.providerUnavailable = true;
+
+    assert.equal((await f.run()).code, 409);
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.state.restored, 0);
+});
+
+test("database rejection blocks verified cancellation", async () => {
+    const f = fixture({ verified: true });
+
+    f.state.rejectRPC = true;
+
+    assert.equal((await f.run()).code, 409);
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.state.restored, 0);
 });

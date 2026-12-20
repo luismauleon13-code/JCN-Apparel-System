@@ -777,9 +777,59 @@ function createStudioPayPalPayment({
        15. RETURN PAYMENT SERVICE
     ===================================================== */
 
+    // JCN_MC_VERIFIED_CANCEL
+    async function verifyUnpaidCancellation(order, customerId) {
+
+        const amount = checkOrder(order, customerId);
+        const paypalId = String(order.paypal_order_id || "");
+
+        requireValid(
+            ["Pending", "Pending Payment"].includes(order.status) &&
+            ["Pending", "Unpaid"].includes(order.payment_status) &&
+            order.paypal_pricing_policy === "studio-v2-paypal-one-peso-v1" &&
+            order.paypal_environment === "live" &&
+            Number(order.paypal_amount_minor) === 100 &&
+            amount === "1.00" &&
+            order.paypal_started_at != null &&
+            order.paypal_capture_id == null &&
+            order.paypal_capture_started_at == null &&
+            order.paypal_verified_at == null &&
+            order.paypal_refund_id == null &&
+            order.refunded_at == null &&
+            REF.test(paypalId),
+            "Payment is not eligible for cancellation."
+        );
+
+        const details = await provider(
+            `/v2/checkout/orders/${encodeURIComponent(paypalId)}`
+        );
+
+        const unit = verifyDetails(
+            details, order, paypalId, amount
+        );
+
+        const payments = unit.payments ?? {};
+
+        requireValid(
+            ["CREATED", "SAVED", "APPROVED", "PAYER_ACTION_REQUIRED"]
+                .includes(details.status) &&
+            typeof payments === "object" &&
+            !Array.isArray(payments) &&
+            ["captures", "authorizations", "refunds"].every(key =>
+                payments[key] == null ||
+                (Array.isArray(payments[key]) &&
+                 payments[key].length === 0)
+            ),
+            "Payment reconciliation required before cancellation."
+        );
+
+        return paypalId;
+    }
+
     return {
         create,
-        capture
+        capture,
+        verifyUnpaidCancellation
     };
 }
 
