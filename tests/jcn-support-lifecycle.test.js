@@ -92,7 +92,7 @@ function fixture(options = {}) {
             ? "waiting"
             : "ai"
 
-      }[args.p_action];
+      }[name === "jcn_support_admin_accept_v1" ? "accept" : args.p_action];
 
       const owner = state === "human"
         ? (
@@ -153,25 +153,12 @@ test("01 - Accept uses authenticated actor and session", async () => {
     f.calls[0],
     {
 
-      name: "jcn_support_lifecycle_v1",
-
+      name: "jcn_support_admin_accept_v1",
       args: {
-
         p_conversation_id: chatId,
-
         p_expected_version: 0,
-
-        p_action: "accept",
-
         p_actor_id: "agent-a",
-
-        p_session_id: sessionId,
-
-        p_target_agent_id: null,
-
-        p_content: null,
-
-        p_client_message_id: null
+        p_session_id: sessionId
       }
     }
   );
@@ -746,4 +733,36 @@ test("28 - Invalid database client rejected", () => {
     () => createLifecycleService({}),
     TypeError
   );
+});
+test("Non-admin acceptance retains the original lifecycle and actor contract", async () => {
+  const f = fixture();
+  await f.service.accept({ ...actor, role:"cashier" }, chatId, 0);
+  assert.deepEqual(f.calls, [{
+    name:"jcn_support_lifecycle_v1",
+    args:{
+      p_conversation_id:chatId, p_expected_version:0, p_action:"accept",
+      p_actor_id:actor.id, p_session_id:sessionId,
+      p_target_agent_id:null, p_content:null, p_client_message_id:null
+    }
+  }]);
+});
+
+test("Only an absent Admin RPC permits legacy acceptance, never a lost response", async () => {
+  for (const code of ["PGRST202", "57014", "42501"]) {
+    const calls = [];
+    const service = createLifecycleService({
+      async rpc(name) {
+        calls.push(name);
+        if (calls.length === 1) return { data:null, error:{code} };
+        return { data:{version:2,state:"human",assigned_agent_id:actor.id,message_id:null}, error:null };
+      }
+    });
+    if (code === "PGRST202") {
+      assert.equal((await service.accept(actor,chatId,1)).state,"human");
+      assert.deepEqual(calls,["jcn_support_admin_accept_v1","jcn_support_lifecycle_v1"]);
+    } else {
+      await assert.rejects(service.accept(actor,chatId,1),LifecycleError);
+      assert.deepEqual(calls,["jcn_support_admin_accept_v1"]);
+    }
+  }
 });

@@ -23,16 +23,7 @@ const JCN_SHARED_ICONS = {"home":"<path d=\"m3 11 9-8 9 8v10h-7v-7h-4v7H3z\"/>",
         sidebar.classList.add("jcn-unified-nav");
 
         function updateTheme() {
-            let theme = document.documentElement
-                .getAttribute("data-theme");
-
-            if (!theme) {
-                try {
-                    theme = localStorage.getItem(
-                        "jcnCustomerTheme"
-                    );
-                } catch {}
-            }
+            const theme = document.documentElement.getAttribute("data-theme");
 
             sidebar.dataset.navTheme =
                 theme === "light" ? "light" : "dark";

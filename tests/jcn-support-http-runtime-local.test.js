@@ -42,6 +42,7 @@ const TABLES = new Set([
   "jcn_support_messages", "jcn_support_worker_checkpoint"
 ]);
 const RPCS = new Set([
+  "jcn_support_admin_inbox_v1", "jcn_support_admin_history_v1", "jcn_support_admin_accept_v1",
   "jcn_support_admin_settings_v1", "jcn_support_customer_allowed_v1",
   "jcn_support_open_customer_v1", "jcn_support_append_customer_v1",
   "jcn_support_request_human_v1",
@@ -322,6 +323,26 @@ test("Integrated signed HTTP, runtime and isolated PostgreSQL lifecycle", {timeo
     // Refresh fixture-only presence timestamps to prevent test execution overhead
     // from affecting scenarios other than the deliberate offline test.
     await db.raw("UPDATE public.staff_presence_sessions SET last_seen_at=clock_timestamp() WHERE id::text IN ("+[SA,SB,SD].map(lit).join(",")+");",{service:false});
+
+    // Answered AI conversations are visible to an active administrator without
+    // implicitly taking over. Other roles still need ownership for history.
+    const adminInbox = staff(ta);
+    await adminInbox.refresh();
+    await adminInbox.setAvailability("away");
+    await adminInbox.refresh();
+    const answered = adminInbox.snapshot().inbox.find(x => x.conversationId === cid);
+    assert.equal(answered?.canPreview, true);
+    assert.equal(answered.hasPendingMessage, false);
+    assert.equal(answered.assignedToMe, false);
+    await adminInbox.selectConversation(cid, true);
+    assert.equal(adminInbox.snapshot().selected.assignedToMe, false);
+    assert.ok(findMessage(adminInbox.snapshot(), "Suggested design: Urban Expression.", "ai"));
+    assert.ok(!JSON.stringify(adminInbox.snapshot()).includes("fixture-only"));
+    denied(await req(tb, STAFF + "/" + cid + "/messages?limit=50"));
+    denied(await req(tc, STAFF + "/" + cid + "/messages?limit=50"));
+    denied(await req(ta, STAFF + "/" + cid + "/accept","POST",{expectedVersion:answered.version}));
+    await adminInbox.setAvailability("available");
+    console.log("PASS 614I: real AI history, no automatic takeover, live availability required.");
 
     // 04: follow-up enters human queue and unassigned private history is denied.
     await c.send("Can a staff member assist me?");
@@ -659,6 +680,39 @@ test("Integrated signed HTTP, runtime and isolated PostgreSQL lifecycle", {timeo
     console.log(
       "PASS EXTENDED 14: Explicit request timeout returns to AI."
     );
+
+    // Verify authenticated history beyond the first page and enforce current ownership.
+    await db.raw("UPDATE public.staff_presence_sessions SET last_seen_at=clock_timestamp() WHERE id::text IN ("+[SA,SB,SD].map(lit).join(",")+");",{service:false});
+    await adminInbox.refresh();
+    await adminInbox.setAvailability("available");
+    await adminInbox.refresh();
+    const ready = adminInbox.snapshot().inbox.find(row => row.conversationId === cid);
+    assert.equal(ready?.canPreview, true);
+    await adminInbox.selectConversation(cid, true);
+    assert.equal(adminInbox.snapshot().selected.assignedToMe, false);
+    denied(await req(ta, STAFF + "/" + cid + "/accept","POST",{expectedVersion:ready.version - 1}));
+    await adminInbox.mutate("accept");
+    assert.equal(adminInbox.snapshot().selected?.assignedToMe,true);
+    denied(await req(tb, STAFF + "/" + cid + "/messages?limit=50"));
+    await db.raw("INSERT INTO public.jcn_support_messages(conversation_id,sender_type,sender_id,content,client_message_id) SELECT "+lit(cid)+"::uuid,'agent',"+lit(A)+",'History fixture '||i,gen_random_uuid() FROM generate_series(1,51) AS i;",{service:false});
+    await adminInbox.refresh();
+    assert.equal(adminInbox.snapshot().messages.length,50);
+    assert.ok(adminInbox.snapshot().beforeMessageId);
+    await adminInbox.loadEarlier();
+    const allHistory = adminInbox.snapshot().messages;
+    assert.ok(allHistory.length > 51);
+    assert.equal(new Set(allHistory.map(m=>m.id)).size,allHistory.length);
+    assert.ok(findMessage(adminInbox.snapshot(), "Suggested design: Urban Expression.", "ai"));
+    await adminInbox.refresh();
+    assert.equal(adminInbox.snapshot().messages.length,allHistory.length);
+    await adminInbox.mutate("transfer",B);
+    denied(await req(ta,STAFF+"/"+cid+"/messages?limit=50"));
+    await b.refresh();
+    await b.selectConversation(cid);
+    assert.equal(b.snapshot().selected.assignedToMe,true);
+    await b.mutate("return-ai");
+    denied(await req(tb,STAFF+"/"+cid+"/messages?limit=50"));
+    console.log("PASS 614I: stale refusal, explicit takeover, full history, transfer and access revocation.");
 
     // Restore disabled fixture state.
     await settings.load();

@@ -375,7 +375,7 @@ async function fixture(options, callback) {
       }
 
       if (
-        name === "jcn_support_staff_inbox_v1"
+        name === (args.p_agent_id === "staff-admin" ? "jcn_support_admin_inbox_v1" : "jcn_support_staff_inbox_v1")
       ) {
 
         if (
@@ -687,6 +687,7 @@ check("04 - All four staff roles authenticated", async f => {
     );
 
     assert.equal(r.status, 200, r.text);
+    assert.equal(f.rpcCalls.at(-1).name, role === "admin" ? "jcn_support_admin_inbox_v1" : "jcn_support_staff_inbox_v1");
 
     assert.equal(
       f.rpcCalls.at(-1).args.p_agent_id,

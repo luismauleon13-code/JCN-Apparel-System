@@ -93,7 +93,7 @@ async function fixture(options, callback) {
         };
 
       } else if (
-        name === "jcn_support_staff_inbox_v1"
+        name === (staff.role === "admin" ? "jcn_support_admin_inbox_v1" : "jcn_support_staff_inbox_v1")
       ) {
 
         data = {
@@ -130,7 +130,7 @@ async function fixture(options, callback) {
         };
 
       } else if (
-        name === "jcn_support_staff_history_v1"
+        name === (staff.role === "admin" ? "jcn_support_admin_history_v1" : "jcn_support_staff_history_v1")
       ) {
 
         data = {
@@ -851,4 +851,32 @@ test("29 - Invalid service dependencies rejected", () => {
 
     TypeError
   );
+});
+test("Preview history requires both an Admin session and an explicit AI preview grant", async () => {
+  for (const role of ["admin","cashier","inventory_staff","graphic_designer"]) {
+    for (const permit of [true,false]) {
+      const service = createStaffSupportService({
+        async rpc() {
+          return {data:{ conversation_id:chatId, state:"ai", can_preview:permit, version:3,
+            messages:[], next_before_message_id:null },error:null};
+        }
+      });
+      const call = service.history({...actor,role},chatId);
+      if (role === "admin" && permit) assert.equal((await call).canPreview,true);
+      else await assert.rejects(call, {code:"SUPPORT_UNAVAILABLE"});
+    }
+  }
+});
+
+test("Older databases continue to serve the authorized inbox without granting previews", async () => {
+  const calls = [];
+  const service = createStaffSupportService({
+    async rpc(name) {
+      calls.push(name);
+      if (calls.length === 1) return {data:null,error:{code:"PGRST202"}};
+      return {data:{mode:"hybrid",conversations:[],next_after_id:null},error:null};
+    }
+  });
+  assert.deepEqual((await service.inbox(actor)).conversations,[]);
+  assert.deepEqual(calls,["jcn_support_admin_inbox_v1","jcn_support_staff_inbox_v1"]);
 });

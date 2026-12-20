@@ -18,22 +18,20 @@ function jcnValidateTheme(theme) {
 }
 
 function jcnThemeAccountKey() {
-  const account = JSON.parse(localStorage.getItem("customerUser") || "null");
-  return account?.id ? JCN_THEME_KEY + ":" + account.id : null;
+  try {
+    if (!localStorage.getItem("customerToken")) return null;
+    const account = JSON.parse(localStorage.getItem("customerUser") || "null");
+    return account?.id ? JCN_THEME_KEY + ":" + account.id : null;
+  } catch {
+    return null;
+  }
 }
 
 function jcnGetSavedTheme() {
   try {
-    const accountKey = jcnThemeAccountKey();
-    const previous = localStorage.getItem(JCN_THEME_KEY);
-    if (!accountKey) return jcnValidateTheme(previous);
-    const scoped = localStorage.getItem(accountKey);
-    // Adopt the original preference once. New accounts start independently.
-    const theme = jcnValidateTheme(scoped ?? (localStorage.getItem(JCN_THEME_KEY + ":migrated") ? null : previous));
-    if (scoped !== theme) localStorage.setItem(accountKey, theme);
-    localStorage.setItem(JCN_THEME_KEY + ":migrated", "1");
-    if (previous !== theme) localStorage.setItem(JCN_THEME_KEY, theme);
-    return theme;
+    const key = jcnThemeAccountKey();
+    // A legacy global value has no owner. Only restore an account's own choice.
+    return key ? jcnValidateTheme(localStorage.getItem(key)) : JCN_DEFAULT_THEME;
   } catch {
     return JCN_DEFAULT_THEME;
   }
@@ -41,11 +39,10 @@ function jcnGetSavedTheme() {
 
 function jcnSaveTheme(theme) {
   try {
-    const accountKey = jcnThemeAccountKey();
-    if (accountKey) localStorage.setItem(accountKey, jcnValidateTheme(theme));
-    localStorage.setItem(JCN_THEME_KEY, jcnValidateTheme(theme));
-  } catch (error) {
-    console.warn("Unable to save JCN theme preference:", error);
+    const key = jcnThemeAccountKey();
+    if (key) localStorage.setItem(key, jcnValidateTheme(theme));
+  } catch {
+    // The current page can still render the selected theme without persistence.
   }
 }
 
@@ -93,7 +90,7 @@ function jcnUpdateThemeControls() {
 }
 
 function jcnSetTheme(theme, save = true) {
-  const validTheme = jcnValidateTheme(theme);
+  const validTheme = jcnThemeAccountKey() ? jcnValidateTheme(theme) : JCN_DEFAULT_THEME;
   const changed = validTheme !== jcnCurrentTheme;
 
   jcnCurrentTheme = validTheme;
@@ -156,7 +153,7 @@ function jcnInitializeThemeButtons() {
 
 // Synchronize preferences across tabs on the same origin.
 window.addEventListener("storage", event => {
-  if (event.key === "customerUser" || event.key?.startsWith(JCN_THEME_KEY) || event.key === null) {
+  if (event.key === "customerUser" || event.key === "customerToken" || event.key === jcnThemeAccountKey() || event.key === null) {
     jcnSetTheme(jcnGetSavedTheme(), false);
   }
 });

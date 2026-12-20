@@ -218,13 +218,20 @@ function createStaffSupportService(supabase) {
   async function call(
     name,
     args,
-    notFound = false
+    notFound = false,
+    adminRead = false
   ) {
 
     let result;
 
     try {
-      result = await supabase.rpc(name, args);
+      if (adminRead) {
+        result = await supabase.rpc(name.replace("_staff_", "_admin_"), args);
+      }
+      // Older databases still serve the original, narrower staff queue.
+      if (!adminRead || result?.error?.code === "PGRST202") {
+        result = await supabase.rpc(name, args);
+      }
     } catch {
       throw unavailable();
     }
@@ -416,7 +423,9 @@ function createStaffSupportService(supabase) {
         p_after_id: cursor,
 
         p_limit: limit
-      }
+      },
+      false,
+      staff.role === "admin"
     );
 
     if (
@@ -459,8 +468,10 @@ function createStaffSupportService(supabase) {
           throw unavailable();
         }
 
+        const preview = staff.role === "admin" && data.mode === "hybrid" &&
+          row.state === "ai" && !row.has_pending_message && row.can_preview === true;
         if (
-          row.state !== "human" &&
+          row.state !== "human" && !preview &&
           (
             !row.has_pending_message ||
             data.mode === "ai_only" ||
@@ -494,8 +505,8 @@ function createStaffSupportService(supabase) {
 
           assignedToMe: row.assigned_to_me,
 
-          hasPendingMessage:
-            row.has_pending_message,
+          hasPendingMessage: row.has_pending_message,
+          ...(preview ? { canPreview: true } : {}),
 
           waitingSince:
 
@@ -564,12 +575,14 @@ function createStaffSupportService(supabase) {
         p_limit: limit
       },
 
-      true
+      true,
+      staff.role === "admin"
     );
 
+    const preview = staff.role === "admin" && data.state === "ai" && data.can_preview === true;
     if (
       outputUuid(data.conversation_id) !== id ||
-      data.state !== "human" ||
+      (data.state !== "human" && !preview) ||
       !Array.isArray(data.messages) ||
       data.messages.length > limit
     ) {
@@ -645,7 +658,8 @@ function createStaffSupportService(supabase) {
 
       conversationId: id,
 
-      state: "human",
+      state: data.state,
+      ...(preview ? { canPreview: true } : {}),
 
       version: version(data.version),
 

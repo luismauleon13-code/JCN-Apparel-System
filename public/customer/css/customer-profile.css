@@ -1186,3 +1186,154 @@ a:focus-visible {
   }
 
 }
+/* Profile photo capture */
+#profileCameraDialog {
+  --camera-surface: #19191b;
+  --camera-ink: #fffaf0;
+  --camera-edge: #796843;
+  width: min(420px, calc(100vw - 24px));
+  max-height: 94dvh;
+  margin: auto;
+  padding: clamp(12px, 4vw, 24px);
+  border: 1px solid var(--camera-edge);
+  border-radius: 20px;
+  background: var(--camera-surface);
+  color: var(--camera-ink);
+  box-shadow: 0 20px 72px #0006;
+  text-align: center;
+  overflow: auto;
+}
+html[data-theme="light"] #profileCameraDialog {
+  --camera-surface: #fffdf8;
+  --camera-ink: #251f15;
+  --camera-edge: #ad9360;
+}
+#profileCameraDialog::backdrop { background: rgb(0 0 0 / 72%); }
+#profileCameraDialog [hidden] { display: none !important; }
+#profileCameraDialog h2 { margin: 0 0 16px; font-size: 20px; color: inherit; }
+#profileCameraDialog .camera-frame {
+  width: min(100%, 51dvh);
+  aspect-ratio: 1;
+  background: #101010;
+  border-radius: 14px;
+  margin: auto;
+  overflow: hidden;
+}
+#profileCameraDialog :is(video, canvas) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#cameraStatus { margin: 14px 0; font-size: 14px; color: inherit; }
+#profileCameraDialog .camera-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#profileCameraDialog button {
+  flex: 1 0 auto;
+  padding: 8px 10px;
+  min-height: 44px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--camera-edge);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#profileCameraDialog .camera-primary { background: #efc35d; color: #211907; }
+#profileCameraDialog button:disabled { opacity: .65; cursor: wait; }
+#profileCameraDialog button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* JCN STEP 6.14G.1 PROFILE ALERT POLISH */
+
+:root .swal2-popup.swal2-modal:has(
+    > .swal2-icon:is(
+        .swal2-success,
+        .swal2-warning,
+        .swal2-error,
+        .swal2-question,
+        .swal2-info
+    )
+) {
+    box-sizing: border-box;
+    width: 420px !important;
+    max-width: calc(100vw - 32px) !important;
+    padding: 28px 24px !important;
+    background: var(--jcn-card, #191b20) !important;
+    color: var(--jcn-text, #ffffff) !important;
+    border: 1px solid var(--jcn-border, #34353b);
+    border-radius: 18px !important;
+    box-shadow: 0 18px 60px rgba(0,0,0,.18);
+}
+
+:root .swal2-modal .swal2-title {
+    color: var(--jcn-text, #ffffff) !important;
+    font-size: 21px !important;
+    font-weight: 700 !important;
+    line-height: 1.4 !important;
+    padding: 6px 0 0 !important;
+    overflow-wrap: anywhere;
+}
+
+:root .swal2-modal .swal2-html-container {
+    color: var(--jcn-text-secondary, #c5c6cd) !important;
+    font-size: 14px !important;
+    line-height: 1.6 !important;
+    margin: 10px 0 0 !important;
+    padding: 0 !important;
+}
+
+:root .swal2-modal .swal2-icon {
+    margin: 0 auto 14px !important;
+}
+
+:root .swal2-modal .swal2-success-circular-line-left,
+:root .swal2-modal .swal2-success-circular-line-right,
+:root .swal2-modal .swal2-success-fix {
+    background-color: var(--jcn-card, #191b20) !important;
+}
+
+:root .swal2-modal .swal2-actions {
+    margin: 22px auto 0 !important;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+:root .swal2-modal .swal2-styled {
+    min-height: 44px;
+    min-width: 112px;
+    padding: 10px 20px !important;
+    border-radius: 10px !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    margin: 0 !important;
+}
+
+:root .swal2-modal .swal2-confirm {
+    color: #17130a !important;
+    background: #d4af37 !important;
+}
+
+:root .swal2-modal:has(
+    > .swal2-icon.swal2-warning
+) .swal2-confirm {
+    color: #ffffff !important;
+    background: #b91c1c !important;
+}
+
+:root .swal2-modal .swal2-cancel {
+    background: var(--jcn-btn-bg, #282a30) !important;
+    color: var(--jcn-btn-text, #ffffff) !important;
+}
+
+@media (max-width: 480px) {
+    :root .swal2-popup.swal2-modal {
+        padding: 24px 18px !important;
+    }
+
+    :root .swal2-modal .swal2-title {
+        font-size: 19px !important;
+    }
+}
+
+/* END JCN STEP 6.14G.1 */

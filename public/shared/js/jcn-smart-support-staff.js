@@ -99,7 +99,8 @@
       ...(typeof row.customerName === "string" && row.customerName.trim() ? { customerName: Array.from(row.customerName.trim()).slice(0,120).join("") } : {}),
       version: revision(row.version),
       assignedToMe: row.assignedToMe,
-      hasPendingMessage: row.hasPendingMessage === true
+      hasPendingMessage: row.hasPendingMessage === true,
+      ...(row.canPreview === true && row.state === "ai" ? { canPreview: true } : {})
     };
   }
 
@@ -155,6 +156,7 @@
     let inbox = [];
     let selected = null;
     let messages = [];
+    let beforeMessageId = null;
     let nextAfterId = null;
     let currentAfterId = null;
 
@@ -176,6 +178,7 @@
         selected: selected ? { ...selected } : null,
         messages: messages.map(row => ({ ...row })),
         nextAfterId,
+        beforeMessageId,
         currentAfterId,
         busy,
         backgroundRefresh,
@@ -194,6 +197,7 @@
     }
 
     function clearSelection() {
+      beforeMessageId = null;
       selected = null;
       messages = [];
     }
@@ -404,24 +408,31 @@
       }
     }
 
-    async function readHistory() {
+    function canPreview(row) {
+      return row?.canPreview === true && row.state === "ai" &&
+        mode === "hybrid" && availability?.role === "admin";
+    }
 
-      if (!selected?.assignedToMe) {
+    async function readHistory(older = false) {
+      if (!selected?.assignedToMe && !canPreview(selected)) {
         messages = [];
+        beforeMessageId = null;
         return;
       }
 
       const id = selected.conversationId;
-
+      const cursor = older ? beforeMessageId : null;
+      if (older && !cursor) return;
       try {
-
         const data = await request(
-          "/conversations/" + id + "/messages?limit=50"
+          "/conversations/" + id + "/messages?limit=50" +
+          (cursor ? "&beforeMessageId=" + cursor : "")
         );
 
         if (
           uuid(data.conversationId) !== id ||
-          data.state !== "human" ||
+          data.state !== selected.state ||
+          (selected.state === "ai" && data.canPreview !== true) ||
           !Array.isArray(data.messages) ||
           data.messages.length > 50 ||
           revision(data.version) < selected.version
@@ -435,12 +446,23 @@
           throw fail("INVALID_RESPONSE");
         }
 
-        selected = {
-          ...selected,
-          version: data.version
-        };
-
-        messages = rows;
+        const next = data.nextBeforeMessageId == null ? null : uuid(data.nextBeforeMessageId);
+        if (next && (rows.length !== 50 || rows.at(-1).id !== next)) {
+          throw fail("INVALID_RESPONSE");
+        }
+        if (older) {
+          const seen = new Set(messages.map(row => row.id));
+          if (rows.some(row => seen.has(row.id))) throw fail("INVALID_RESPONSE");
+          messages = messages.concat(rows);
+          beforeMessageId = next;
+        } else if (messages.length > 50 && next && messages[49]?.id === next) {
+          // Retain older pages while polling an unchanged conversation.
+          messages = rows.concat(messages.slice(50));
+        } else {
+          messages = rows;
+          beforeMessageId = next;
+        }
+        selected = { ...selected, version: data.version };
 
       } catch (err) {
 
@@ -456,6 +478,7 @@
     async function refreshInternal() {
 
       const selectedId = selected?.conversationId;
+      const previousState = selected?.state;
 
       try {
 
@@ -529,11 +552,11 @@
             row.conversationId === selectedId
           ) || null;
 
-        if (selected?.assignedToMe) {
-          await readHistory();
-        } else {
+        if (selected?.state !== previousState) {
           messages = [];
+          beforeMessageId = null;
         }
+        await readHistory();
 
       } catch (err) {
 
@@ -567,7 +590,8 @@
         messages = [];
         notice = null;
 
-        if (selected.assignedToMe) {
+        beforeMessageId = null;
+        if (selected.assignedToMe || canPreview(selected)) {
           await readHistory();
         } else if (
           autoTakeover === true &&
@@ -811,6 +835,7 @@
       snapshot,
       refresh,
       selectConversation,
+      loadEarlier: () => exclusive(() => readHistory(true)),
       nextPage,
       firstPage,
       setAvailability,
@@ -913,6 +938,10 @@
     const chat = el("section", "ss-card ss-chat");
     const chatTitle = el("h2", "", "Select a conversation");
     const chatStatus = el("p", "ss-muted");
+    const accept = button("Accept conversation", "ss-button ss-gold ss-accept");
+    const earlier = button("Load earlier messages", "ss-button ss-earlier");
+    accept.addEventListener("click", () => run(() => client.mutate("accept")));
+    earlier.addEventListener("click", () => run(() => client.loadEarlier()));
     const history = el("div", "ss-history");
 
     history.setAttribute("role", "log");
@@ -986,7 +1015,7 @@
     list.addEventListener('click',event=>{
       const row=event.target?.closest?.('button.ss-conversation');
       if(row && list.contains(row) && !row.disabled) showMobilePane('chat',true);
-    });
+    }, true); // Capture before selection disables or replaces the row during refresh.
 
     const notice = el("div", "ss-notice");
 
@@ -1519,10 +1548,17 @@ function visibleUnreadIds(doc,area){
           : !state.availability?.accepting ||
             state.availability?.availability !== "available"
           ? "Set yourself as Available to take over."
+          : selected.canPreview
+          ? "AI handling · Read-only until you accept."
           : "Conversation not assigned. Click again to retry."
         : "Select a customer conversation to start live support.";
+      if (selected?.canPreview && !selected.assignedToMe) {
+        accept.disabled = blocked || !state.availability?.accepting || state.availability.availability !== "available";
+        chatStatus.append(" ", accept);
+      }
+      earlier.disabled = blocked;
       const signature = JSON.stringify([
-        selectedId, displayName(selected), state.messages
+        selectedId, displayName(selected), state.beforeMessageId, state.messages
       ]);
 
       if (signature !== historySignature) {
@@ -1533,7 +1569,10 @@ function visibleUnreadIds(doc,area){
         historyConversation = selectedId;
         historySignature = signature;
 
+        const oldHeight = history.scrollHeight;
+        const loadingOlder = !changedConversation && history.firstChild === earlier && history.scrollTop < 80;
         history.replaceChildren();
+        if (state.beforeMessageId) history.append(earlier);
 
         for (const row of [...state.messages].reverse()) {
 
@@ -1564,7 +1603,8 @@ function visibleUnreadIds(doc,area){
           history.append(bubble);
         }
 
-        history.scrollTop = changedConversation || nearBottom ? history.scrollHeight : previousScroll;
+        history.scrollTop = loadingOlder ? previousScroll + history.scrollHeight - oldHeight :
+          changedConversation || nearBottom ? history.scrollHeight : previousScroll;
       }
 
       composer.hidden = !selected?.assignedToMe;

@@ -253,10 +253,20 @@ function createLifecycleService(supabase) {
 
     try {
 
-      result = await supabase.rpc(
-        "jcn_support_lifecycle_v1",
-        args
-      );
+      const adminAccept = action === "accept" && actor.role === "admin";
+      if (adminAccept) {
+        result = await supabase.rpc("jcn_support_admin_accept_v1", {
+          p_conversation_id: id,
+          p_expected_version: currentVersion,
+          p_actor_id: identity.id,
+          p_session_id: identity.sessionId
+        });
+      }
+      // PGRST202 means the new RPC was absent and no SQL was executed.
+      // Never fall back on a conflict, timeout or unconfirmed mutation.
+      if (!adminAccept || result?.error?.code === "PGRST202") {
+        result = await supabase.rpc("jcn_support_lifecycle_v1", args);
+      }
 
     } catch {
 

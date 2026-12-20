@@ -153,7 +153,7 @@ function configuration(
 
             break;
 
-          case "jcn_support_staff_inbox_v1":
+          case "jcn_support_admin_inbox_v1":
 
             data = {
 
@@ -166,7 +166,7 @@ function configuration(
 
             break;
 
-          case "jcn_support_staff_history_v1":
+          case "jcn_support_admin_history_v1":
 
             data = {
 
@@ -202,7 +202,7 @@ function configuration(
 
             break;
 
-          case "jcn_support_lifecycle_v1":
+          case "jcn_support_admin_accept_v1":
 
             data = {
 
@@ -497,7 +497,7 @@ check("06 - Staff inbox route connected to actual service adapter", async f => {
 
     {
 
-      name: "jcn_support_staff_inbox_v1",
+      name: "jcn_support_admin_inbox_v1",
 
       args: {
 
@@ -530,7 +530,7 @@ check("07 - Staff history route available alongside mutation routes", async f =>
 
   assert.equal(
     f.calls[0].name,
-    "jcn_support_staff_history_v1"
+    "jcn_support_admin_history_v1"
   );
 });
 
@@ -592,7 +592,7 @@ check("09 - Human acceptance route connected to lifecycle adapter", async f => {
 
   assert.equal(
     f.calls[0].name,
-    "jcn_support_lifecycle_v1"
+    "jcn_support_admin_accept_v1"
   );
 
   assert.equal(

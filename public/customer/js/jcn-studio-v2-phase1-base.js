@@ -631,7 +631,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
     const center=original.get(anchor);
     if(kind==='scale'){
       const values=[...original.values()];
-      next=Math.max(...values.map(p=>35*center.scale/p.scale),Math.min(...values.map(p=>220*center.scale/p.scale),next));
+      next=Math.max(...values.map(p=>20*center.scale/p.scale),Math.min(...values.map(p=>300*center.scale/p.scale),next));
     }
     const ratio=kind==='scale'?next/center.scale:1;
     const angle=kind==='rotate'?(next-center.rotate)*Math.PI/180:0;
@@ -652,7 +652,7 @@ const CATALOG_URL = `${API_BASE}/api/customer/studio/catalog`;
     if(state.step!=='design' || !item || items.some(layer=>layer.locked))return;
     const before=JSON.stringify(state.layers);
     const pose=()=>new Map(items.map(layer=>[layer,{x:layer.x,y:layer.y,scale:layer.scale,rotate:layer.rotate}]));
-    if(Number.isFinite(patch.scale))applyGroupPose(item,pose(),'scale',Math.max(35,Math.min(220,patch.scale)));
+    if(Number.isFinite(patch.scale))applyGroupPose(item,pose(),'scale',Math.max(20,Math.min(300,patch.scale)));
     if(Number.isFinite(patch.rotate))applyGroupPose(item,pose(),'rotate',Math.max(-180,Math.min(180,patch.rotate)));
     if(Number.isFinite(patch.x) || Number.isFinite(patch.y))moveGroup(item,pose(),
       Number.isFinite(patch.x)?patch.x-item.x:0,Number.isFinite(patch.y)?patch.y-item.y:0);

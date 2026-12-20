@@ -623,8 +623,8 @@ function initializeViewer() {
         image:layer.kind==='image' ? await getImage(bridge.imageUrl(layer.id)) : null
       })))));
     if(revision!==paintRevision)return;
-    const editing=isSurfaceEditing();
-    const selection=editing ? window.JCNStudioDesign?.selected() : null;
+    const editing=isDesignPreview();
+    const selection=isSurfaceEditing() ? window.JCNStudioDesign?.selected() : null;
     const selectedIds=new Set(selection ? window.JCNStudioDesign.selection().map(layer=>layer.id) : []);
 
     sides.forEach((side,index)=>{
@@ -754,18 +754,22 @@ function initializeViewer() {
     return surfaceArtwork && artworkSupported && !contextLost && printSurfaces.size===2;
   }
 
-  function isSurfaceEditing() {
+  function isDesignPreview() {
     return directArtworkAvailable() && bridge.step()==='design' && stage.dataset.editorView!=='editor';
+  }
+
+  function isSurfaceEditing() {
+    return false;
   }
 
   function syncEditingAccess() {
     const editing=isSurfaceEditing();
     viewport.tabIndex=editing?0:-1;
-    if(editing)viewport.setAttribute('aria-describedby','jcnSurfaceEditingHint');
+    if(isDesignPreview())viewport.setAttribute('aria-describedby','jcnSurfaceEditingHint');
     else viewport.removeAttribute('aria-describedby');
-    if(printToggle)printToggle.hidden=!editing;
+    if(printToggle)printToggle.hidden=!isDesignPreview();
     if(handleToggle)handleToggle.hidden=!editing;
-    if(printNote)printNote.hidden=!editing || printToggle?.getAttribute('aria-pressed')!=='true';
+    if(printNote)printNote.hidden=!isDesignPreview() || printToggle?.getAttribute('aria-pressed')!=='true';
     if(!editing){
       if(handles)handles.hidden=true;
       handleFrame=null;
@@ -882,7 +886,7 @@ function initializeViewer() {
 
   function updateHandles() {
     if(focusButton){
-      const selected=isSurfaceEditing() && window.JCNStudioDesign?.selected();
+      const selected=isDesignPreview() && window.JCNStudioDesign?.selected();
       focusButton.hidden=!selected || !paintedLayers[selected.side]?.some(({layer})=>layer.id===selected.id);
     }
     if(!handles || artworkGesture?.kind)return;
@@ -1239,7 +1243,7 @@ function initializeViewer() {
   }
 
   function focusSelection() {
-    if(!isSurfaceEditing() || !visibleHalfSize || artworkGesture)return;
+    if(!isDesignPreview() || !visibleHalfSize || artworkGesture)return;
     const selection=selectedPrint();
     if(!selection)return;
     const {side,mesh,box}=selection;

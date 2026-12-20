@@ -641,11 +641,87 @@ if (useManualSupport) {
 }
   const typingLabel = document.createElement("p");
   typingLabel.className = "jcn-chat-typing";
-  typingLabel.textContent = "Staff is typing...";
+  typingLabel.textContent = "Support representative is typing...";
   typingLabel.setAttribute("role", "status");
   typingLabel.setAttribute("aria-live", "polite");
   Object.assign(typingLabel.style, {margin:"0",padding:"5px 12px",fontSize:"11px",color:"#93c5fd",flex:"0 0 auto"});
   messages.insertAdjacentElement("afterend", typingLabel);
+
+  // JCN_FINAL_AI_REPLY_INDICATOR
+  const aiResponseLabel = document.createElement("p");
+
+  aiResponseLabel.className = "jcn-chat-ai-response";
+  aiResponseLabel.setAttribute("role", "status");
+  aiResponseLabel.setAttribute("aria-live", "polite");
+  aiResponseLabel.hidden = true;
+
+  Object.assign(aiResponseLabel.style, {
+    display: "none",
+    margin: "0",
+    padding: "7px 12px",
+    color: "#d4af37",
+    fontSize: "11px",
+    flex: "0 0 auto"
+  });
+
+  const aiDots = document.createElement("span");
+
+  aiDots.textContent = "\u25CF \u25CF \u25CF ";
+  aiDots.setAttribute("aria-hidden", "true");
+  aiDots.style.marginRight = "5px";
+
+  aiResponseLabel.append(
+    aiDots,
+    document.createTextNode(
+      "JCN Assistant is preparing a response..."
+    )
+  );
+
+  if (
+    typeof aiDots.animate === "function" &&
+    !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+  ) {
+    aiDots.animate(
+      [
+        {opacity: 0.35},
+        {opacity: 1},
+        {opacity: 0.35}
+      ],
+      {duration: 1100, iterations: Infinity}
+    );
+  }
+
+  typingLabel.insertAdjacentElement(
+    "afterend",
+    aiResponseLabel
+  );
+
+
+  // JCN STEP 6.14I.5 VISIBLE AI INDICATOR
+  const aiResponseIndicator = document.createElement("p");
+
+  aiResponseIndicator.className = "jcn-chat-ai-typing";
+  aiResponseIndicator.textContent =
+    "JCN Assistant is preparing a response...";
+
+  aiResponseIndicator.setAttribute("role", "status");
+  aiResponseIndicator.setAttribute("aria-live", "polite");
+
+  Object.assign(aiResponseIndicator.style, {
+    display: "none",
+    margin: "4px 12px",
+    padding: "8px 12px",
+    borderRadius: "10px",
+    background: "var(--jcn-card, #26272b)",
+    color: "var(--jcn-gold-text, #e5bd55)",
+    fontSize: "12px",
+    fontWeight: "600",
+    flex: "0 0 auto"
+  });
+
+  typingLabel.insertAdjacentElement(
+    "afterend", aiResponseIndicator
+  );
   const typingUi = createTypingUI({side:"customer",doc:document,win:window,editor:input,send,indicator:typingLabel,
     readToken:()=>{const current=jcnReadCustomerSession();return current?.id===session.id?current.token:null;},
     isVisible:()=>!destroyed&&!chatWindow.hidden&&container.isConnected,
@@ -935,6 +1011,31 @@ function visibleUnreadIds(doc,area){
     const isResolved = state === "resolved";
     const hasPending = Boolean(snapshot.pending);
 
+    // JCN_FINAL_AI_REPLY_STATE
+    const newestSupportMessage = snapshot.messages?.[0];
+
+    const awaitingAutomaticReply =
+      state === "ai" &&
+      !snapshot.lastError &&
+      (
+        (snapshot.busy && hasPending) ||
+        (
+          !hasPending &&
+          newestSupportMessage?.senderType === "customer" &&
+          Boolean(newestSupportMessage.id) &&
+          !snapshot.messages.some(row =>
+            (row.senderType === "ai" ||
+             row.senderType === "agent") &&
+            row.replyToId === newestSupportMessage.id
+          )
+        )
+      );
+
+    aiResponseLabel.hidden = !awaitingAutomaticReply;
+    aiResponseLabel.style.display =
+      awaitingAutomaticReply ? "block" : "none";
+
+
     const connected = Boolean(
       snapshot.conversation &&
       !snapshot.lastError
@@ -1054,9 +1155,48 @@ function visibleUnreadIds(doc,area){
           );
     }
 
+    // JCN STEP 6.14I.2 AI response waiting indicator
+    const latestSupportMessage = snapshot.messages?.[0];
+    const latestSupportAge = latestSupportMessage
+      ? Date.now() - Date.parse(latestSupportMessage.createdAt)
+      : Infinity;
+
+    const awaitingAiReply =
+      state === "ai" &&
+      !snapshot.lastError &&
+      latestSupportMessage?.senderType === "customer" &&
+      latestSupportAge >= 0 &&
+      latestSupportAge < 30000;
+
+    // Show only for a recent unanswered AI conversation.
+    const latestAiMessage = snapshot.messages?.[0];
+    const aiMessageAge = latestAiMessage
+      ? Date.now() - Date.parse(latestAiMessage.createdAt)
+      : Infinity;
+
+    const showAiResponseIndicator =
+      state === "ai" &&
+      !snapshot.lastError &&
+      !chatWindow.hidden &&
+      (
+        (snapshot.busy && Boolean(snapshot.pending)) ||
+        (
+          latestAiMessage?.senderType === "customer" &&
+          aiMessageAge >= 0 &&
+          aiMessageAge < 30000
+        )
+      );
+
+    aiResponseIndicator.style.display =
+      showAiResponseIndicator ? "block" : "none";
+
     status.textContent = snapshot.lastError
       ? errors[snapshot.lastError] ||
         "Unable to synchronize conversation."
+      : state === "ai" && snapshot.busy && hasPending
+      ? "Sending your message..."
+      : awaitingAiReply
+      ? "Waiting for JCN Assistant..."
       : snapshot.busy && (!connected || hasPending)
       ? "Synchronizing..."
       : hasPending

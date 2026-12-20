@@ -221,8 +221,10 @@
             type="button"
             id="profileCameraBtn"
             class="profile-camera-btn"
-            aria-label="Change profile picture"
-            title="Change profile picture"
+            aria-label="Take a profile photo"
+            aria-haspopup="dialog"
+            aria-controls="profileCameraDialog"
+            title="Take a profile photo"
           >
             <i class="fa-solid fa-camera"></i>
           </button>
@@ -976,6 +978,21 @@
   <!-- =========================================
        09. JAVASCRIPT FILES
   ========================================== -->
+
+  <dialog id="profileCameraDialog" aria-labelledby="cameraTitle" aria-describedby="cameraStatus">
+    <h2 id="cameraTitle">Take a profile photo</h2>
+    <div class="camera-frame">
+      <video id="profileLive" autoplay muted playsinline aria-label="Live camera preview"></video>
+      <canvas id="profileStill" hidden aria-label="Captured profile photo"></canvas>
+    </div>
+    <p id="cameraStatus" role="status"></p>
+    <div class="camera-actions">
+      <button type="button" id="cameraCancel">Cancel</button>
+      <button type="button" id="cameraRetake" hidden>Retake</button>
+      <button type="button" id="cameraCapture" class="camera-primary" disabled>Capture</button>
+      <button type="button" id="cameraUse" class="camera-primary" hidden>Use Photo</button>
+    </div>
+  </dialog>
 
   <!-- SWEETALERT2 -->
 

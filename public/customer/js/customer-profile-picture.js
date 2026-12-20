@@ -797,6 +797,149 @@
   // INITIALIZATION
   // =====================================================
 
+  function initializeCamera(button) {
+    const dialog = document.getElementById("profileCameraDialog");
+    if (!button || !dialog) return;
+
+    const video = document.getElementById("profileLive");
+    const still = document.getElementById("profileStill");
+    const capture = document.getElementById("cameraCapture");
+    const retake = document.getElementById("cameraRetake");
+    const use = document.getElementById("cameraUse");
+    const status = document.getElementById("cameraStatus");
+    let session;
+
+    function stop(stream) {
+      stream?.getTracks().forEach(track => track.stop());
+    }
+
+    function release() {
+      stop(video.srcObject);
+      video.srcObject = null;
+    }
+
+    function close() {
+      if (!session) return;
+      session = null;
+      release();
+      still.width = 0;
+      dialog.close();
+      setPhotoLoading(false);
+    }
+
+    function current(attempt) {
+      return session === attempt && dialog.open &&
+        attempt.token === getToken() && attempt.customer === getCustomer().id;
+    }
+
+    function unavailable(message) {
+      close();
+      photoAlert("warning", "Camera unavailable", message + " You can also choose a photo from your device.");
+    }
+
+    async function preview() {
+      const attempt = { token: getToken(), customer: getCustomer().id };
+      if (!attempt.token || !attempt.customer) return close();
+      session = attempt;
+      setPhotoLoading(true);
+      if (!dialog.open) dialog.showModal();
+      still.width = 0;
+      still.hidden = retake.hidden = use.hidden = true;
+      capture.hidden = video.hidden = false;
+      capture.disabled = true;
+      status.textContent = "Waiting for camera access…";
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "user" } }, audio: false
+        });
+        // The permission prompt can outlive a cancelled or replaced dialog.
+        if (!current(attempt)) {
+          stop(stream);
+          if (session === attempt) close();
+          return;
+        }
+        video.srcObject = stream;
+        const track = stream.getVideoTracks()[0];
+        track.addEventListener("ended", () => {
+          if (current(attempt) && video.srcObject === stream) unavailable("Camera access ended.");
+        }, { once: true });
+        await video.play();
+        if (!current(attempt)) return;
+        if (!video.videoWidth || !video.videoHeight || track.readyState === "ended") throw Error();
+        status.textContent = "Center your face in the frame.";
+        capture.disabled = false;
+      } catch (error) {
+        if (session !== attempt) return;
+        const messages = {
+          NotAllowedError: "Allow camera access in your browser settings, then try again.",
+          NotFoundError: "No camera was found on this device.",
+          NotReadableError: "Close other apps using the camera and try again."
+        };
+        unavailable(messages[error.name] || "The camera could not start. Please try again.");
+      }
+    }
+
+    button.addEventListener("click", () => {
+      if (photoBusy || session) return;
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !dialog.showModal) {
+        return unavailable("Use a supported browser on a secure connection.");
+      }
+      preview();
+    });
+    capture.addEventListener("click", () => {
+      if (!session || capture.disabled || !video.srcObject) return;
+      if (!current(session)) return close();
+      try {
+        const w = video.videoWidth, h = video.videoHeight;
+        const side = Math.min(w, h);
+        if (!side) throw Error();
+        still.width = still.height = IMAGE_SIZE;
+        still.getContext("2d").drawImage(video, (w - side) / 2, (h - side) / 2,
+          side, side, 0, 0, IMAGE_SIZE, IMAGE_SIZE);
+        release();
+        video.hidden = capture.hidden = true;
+        still.hidden = retake.hidden = use.hidden = false;
+        status.textContent = "Review your photo before saving.";
+        use.focus();
+      } catch {
+        unavailable("We couldn’t capture a frame. Please try again.");
+      }
+    });
+    retake.addEventListener("click", () => {
+      if (!session || !current(session)) return close();
+      preview();
+    });
+    use.addEventListener("click", () => {
+      const attempt = session;
+      if (!attempt || !current(attempt) || still.hidden || use.disabled) return;
+      use.disabled = true;
+      still.toBlob(async blob => {
+        use.disabled = false;
+        if (session !== attempt) return;
+        if (!current(attempt)) return close();
+        close();
+        setPhotoLoading(true);
+        try {
+          await savePhoto(blob);
+          if (attempt.token === getToken()) localStorage.removeItem(getLegacyKey());
+          await photoAlert("success", "Profile Photo Updated", "Your profile photo has been saved.");
+        } catch (error) {
+          await photoAlert("error", "Unable to Save Photo", error.message);
+        } finally {
+          setPhotoLoading(false);
+        }
+      }, "image/jpeg", 0.85);
+    });
+    document.getElementById("cameraCancel").addEventListener("click", close);
+    dialog.addEventListener("cancel", close);
+    dialog.addEventListener("close", () => { if (!dialog.open) close(); });
+    window.addEventListener("pagehide", close);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) close(); });
+    window.addEventListener("storage", event => {
+      if (!event.key || event.key === "customerUser" || event.key === "customerToken") close();
+    });
+  }
+
   function initializeProfilePicture() {
 
     if (!getCustomer().id || !getToken()) {
@@ -823,12 +966,7 @@
 
     input.dataset.photoInitialized = "true";
 
-    cameraButton?.addEventListener(
-      "click",
-      () => {
-        if (!photoBusy) input.click();
-      }
-    );
+    initializeCamera(cameraButton);
 
     uploadButton?.addEventListener(
       "click",
