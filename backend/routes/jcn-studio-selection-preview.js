@@ -346,7 +346,7 @@ module.exports = function registerStudioSelectionPreview({
            10. GET ACTUAL PRODUCT FROM SUPABASE
         ============================================= */
 
-        const { data: item, error } = await supabase
+        const { data: rawItem, error } = await supabase
           .from("products")
           .select("*")
           .eq("id", productId)
@@ -360,6 +360,8 @@ module.exports = function registerStudioSelectionPreview({
            11. VALIDATE CUSTOMIZATION ELIGIBILITY
         ============================================= */
 
+        const item = rawItem && (await require("../services/jcn-variant-inventory")
+          .enrichCatalog([rawItem],supabase,env))[0];
         const model = await resolveEligibleModel(item);
 
         if (!item || !model) {
@@ -505,6 +507,10 @@ module.exports = function registerStudioSelectionPreview({
           const actualColor =
             colors.get(colorKey);
 
+          if (item.inventory_mode === "variant" && quantity >
+              require("../../shared/js/jcn-variant-availability").stock(item,size,actualColor)) {
+            return res.status(409).json({success:false,message:"Insufficient stock for this size and color."});
+          }
           seen.add(key);
 
           totalQuantity += quantity;
@@ -598,7 +604,7 @@ module.exports = function registerStudioSelectionPreview({
           pricing_scope: "garment_only",
 
           stock_basis:
-            "size_shared_across_colors",
+            item.inventory_mode === "variant" ? "size_and_color" : "size_shared_across_colors",
 
           stock_reserved: false,
 

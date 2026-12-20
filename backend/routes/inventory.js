@@ -405,6 +405,9 @@ module.exports = function createInventoryRouter({
 
       const id = recordId(req.params.id);
 
+      if (require("../services/jcn-variant-matrix").enabled()) {
+        throw invalid("Use Adjust Stock for an approved size and color. Reconcile legacy stock first.");
+      }
       const {
         size,
         mode,

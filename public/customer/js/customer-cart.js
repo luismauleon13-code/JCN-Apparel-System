@@ -203,6 +203,10 @@ function getSizeStock(item, size = item.size) {
 
   if (!product) return 0;
 
+  if (product.inventory_mode === "variant") {
+    if (!item.color || !window.JCNVariantAvailability) return 0;
+    return window.JCNVariantAvailability.stock(product, size, item.color);
+  }
   const row = getCartSizes(product).find(
     entry => String(entry.size) === String(size)
   );
@@ -219,6 +223,7 @@ function getReservedCartQty(index, size) {
     item.product_id || item.id || ""
   );
 
+  const exact = getCartProduct(item)?.inventory_mode === "variant";
   return cart.reduce((total, current, i) => {
     if (
       i === index ||
@@ -233,6 +238,7 @@ function getReservedCartQty(index, size) {
 
     if (
       currentId === productId &&
+      (!exact || current.color === item.color) &&
       String(current.size) === String(size)
     ) {
       return total + cartQuantity(current);
@@ -283,7 +289,7 @@ function getCartAvailability(index) {
     return {
       valid: false,
       className: "out-of-stock",
-      message: "Out of stock — change size"
+      message: "Out of stock for this selection"
     };
   }
 
@@ -293,7 +299,7 @@ function getCartAvailability(index) {
     return {
       valid: false,
       className: "out-of-stock",
-      message: `Only ${stock} available for this size`
+      message: `Only ${stock} available for this selection`
     };
   }
 
@@ -433,7 +439,7 @@ async function refreshCartStock() {
 
 function renderCartSizeOptions(item) {
   const product = getCartProduct(item);
-  const sizes = getCartSizes(product);
+  const sizes = getCartSizes(product).map(row => ({...row, qty:getSizeStock(item,row.size)}));
 
   const currentSize = String(item.size || "N/A");
 

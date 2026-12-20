@@ -95,6 +95,7 @@ function recordServer(overrides = {}, activeStatus = "active") {
     "./backend/services/jcn-studio-v2-bulk-application": require("../backend/services/jcn-studio-v2-bulk-application"),
     "./backend/services/jcn-studio-v2-bulk-routes": require("../backend/services/jcn-studio-v2-bulk-routes"),
     "./backend/services/jcn-studio-v2-paypal-routes": require("../backend/services/jcn-studio-v2-paypal-routes"),
+    "./backend/services/jcn-variant-matrix": require("../backend/services/jcn-variant-matrix"),
     "./backend/services/jcn-variant-inventory": require("../backend/services/jcn-variant-inventory"),
     "./backend/routes/jcn-variant-allocation": require("../backend/routes/jcn-variant-allocation"),
     "./backend/routes/jcn-variant-inventory": require("../backend/routes/jcn-variant-inventory"),
@@ -360,6 +361,13 @@ test(
       fallback > 0,
       "API fallback route was not found."
     );
+
+    const matrix = routes.slice(0, fallback).find(route =>
+      route.method === "get" && Array.isArray(route.url) &&
+      route.url.includes("/api/inventory/variant-matrix") &&
+      route.url.includes("/api/inventory/variant-matrix/:id"));
+    assert.ok(matrix, "Both stock matrix reads must precede the API fallback");
+    assert.equal(matrix.handlers.length, 3, "Staff authentication, role verification and handler required");
 
     const requiredRoutes = [
       [

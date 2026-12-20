@@ -860,97 +860,247 @@ function setupEditApparelReference(product) {
 }
 
 
-/* B7.10E - Add Product size/color stock matrix (draft allocation only). */
+/* Shared add and edit stock matrix */
 const jcnNewStockCss = `
 #addProductModal .modal-dialog.custom-product-modal {width:min(1120px,96vw)!important;max-width:96vw!important;margin-left:auto!important;margin-right:auto!important;}
 #addProductModal .sizeQtyInput {display:none!important;}
-#addProductModal #jcnNewStockPanel {min-width:0;max-width:100%;}
-#jcnNewStockPanel .jcn-new-stock-scroll {width:100%;max-height:380px;overflow:auto;border:1px solid #645431;border-radius:9px;scrollbar-color:#bd9841 #252525;}
-#jcnNewStockPanel table {width:max-content!important;min-width:100%;max-width:none!important;border-collapse:separate;border-spacing:0;table-layout:auto!important;margin:0!important;}
-#jcnNewStockPanel th,#jcnNewStockPanel td {display:table-cell!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;min-width:100px;padding:9px!important;text-align:center;vertical-align:middle;background:#202020;color:#f0ede3;border-right:1px solid #39352d;border-bottom:1px solid #39352d;}
-#jcnNewStockPanel thead th {position:sticky;top:0;z-index:3;background:#302a1d;color:#f5cd64;}
-#jcnNewStockPanel tr > :first-child {position:sticky;left:0;min-width:64px;width:64px;z-index:2;background:#29251d;color:#f5cd64;}
-#jcnNewStockPanel thead tr > :first-child {z-index:4;}
-#jcnNewStockPanel .jcn-new-qty {display:block;width:82px;min-width:82px;max-width:82px;height:40px;padding:5px 8px;margin:0 auto;box-sizing:border-box;background:#101010;color:#f5f2e9;border:1px solid #665638;border-radius:7px;font-size:16px;text-align:center;color-scheme:dark;}
-#jcnNewStockPanel .jcn-new-qty:focus {outline:2px solid #e6ba49;outline-offset:1px;}
-#jcnNewStockPanel .jcn-new-qty[aria-invalid=true] {border-color:#e97575;}
-#jcnNewStockPanel .jcn-new-stock-footer {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:10px;}
-#jcnNewStockPanel .jcn-new-stock-total {font-size:19px;font-weight:700;color:#e4b94f;}
-#jcnNewStockPanel .jcn-new-stock-note {font-size:12px;color:#d8bd7d;margin:8px 0;line-height:1.5;}
-#jcnNewStockPanel .jcn-new-stock-message {font-size:13px;color:#ecad8b;line-height:1.5;}
-@media(max-width:600px){#addProductModal .modal-dialog.custom-product-modal {width:96vw!important;}#jcnNewStockPanel th,#jcnNewStockPanel td{padding:7px!important;min-width:90px;}#jcnNewStockPanel tr > :first-child{min-width:48px;width:48px;}#jcnNewStockPanel .jcn-new-qty{width:72px;min-width:72px;max-width:72px;} }
+#addProductModal .jcn-stock-matrix {min-width:0;max-width:100%;}
+.jcn-stock-matrix .jcn-new-stock-scroll {width:100%;max-height:380px;overflow:auto;border:1px solid #645431;border-radius:9px;scrollbar-color:#bd9841 #252525;}
+.jcn-stock-matrix table {width:max-content!important;min-width:100%;max-width:none!important;border-collapse:separate;border-spacing:0;table-layout:auto!important;margin:0!important;}
+.jcn-stock-matrix th,.jcn-stock-matrix td {display:table-cell!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;min-width:100px;padding:9px!important;text-align:center;vertical-align:middle;background:#202020;color:#f0ede3;border-right:1px solid #39352d;border-bottom:1px solid #39352d;}
+.jcn-stock-matrix tfoot td {font-weight:700;color:#f5cd64;background:#302a1d;}
+.jcn-stock-matrix thead th {position:sticky;top:0;z-index:3;background:#302a1d;color:#f5cd64;}
+.jcn-stock-matrix tr > :first-child {position:sticky;left:0;min-width:64px;width:64px;z-index:2;background:#29251d;color:#f5cd64;}
+.jcn-stock-matrix thead tr > :first-child {z-index:4;}
+.jcn-stock-matrix .jcn-new-qty {display:block;width:82px;min-width:82px;max-width:82px;height:40px;padding:5px 8px;margin:0 auto;box-sizing:border-box;background:#101010;color:#f5f2e9;border:1px solid #665638;border-radius:7px;font-size:16px;text-align:center;color-scheme:dark;}
+.jcn-stock-matrix .jcn-new-qty:focus {outline:2px solid #e6ba49;outline-offset:1px;}
+.jcn-stock-matrix .jcn-new-qty[aria-invalid=true] {border-color:#e97575;}
+.jcn-stock-matrix .jcn-new-stock-footer {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:10px;}
+.jcn-stock-matrix .jcn-new-stock-total {font-size:19px;font-weight:700;color:#e4b94f;}
+.jcn-stock-matrix .jcn-new-stock-note {font-size:12px;color:#d8bd7d;margin:8px 0;line-height:1.5;}
+.jcn-stock-matrix .jcn-new-stock-message {font-size:13px;color:#ecad8b;line-height:1.5;}
+@media(max-width:600px){#addProductModal .modal-dialog.custom-product-modal {width:96vw!important;}.jcn-stock-matrix th,.jcn-stock-matrix td{padding:7px!important;min-width:90px;}.jcn-stock-matrix tr > :first-child{min-width:48px;width:48px;}.jcn-stock-matrix .jcn-new-qty{width:72px;min-width:72px;max-width:72px;} }
 `;
-function jcnNewStockKey(size,color) { return JSON.stringify([size,color]); }
-function jcnNewStockSelection(){
-  const form=document.getElementById('addProductForm');
-  return {sizes:[...form.querySelectorAll('#sizesContainer .sizeCheck:checked')].map(e=>e.value),colors:[...form.querySelectorAll('#colorsContainer .colorCheck:checked')].map(e=>e.value)};
+let matrixReady = false;
+const jcnNewStockKey = (size,color) => JSON.stringify([size,color]);
+
+function jcnNewStockSelection() {
+  const form = document.getElementById('addProductForm');
+  return {
+    sizes: [...form.querySelectorAll('#sizesContainer .sizeCheck:checked')].map(e=>e.value),
+    colors: [...form.querySelectorAll('#colorsContainer .colorCheck:checked')].map(e=>e.value)
+  };
 }
-function jcnReadNewStock(){
-  const {sizes,colors}=jcnNewStockSelection();
-  const panel=document.getElementById('jcnNewStockPanel');
-  const inputs=new Map([...panel.querySelectorAll('.jcn-new-qty')].map(e=>[jcnNewStockKey(e.dataset.size,e.dataset.color),e]));
-  const rows=[], totals=Object.fromEntries(sizes.map(s=>[s,0]));
-  let valid=Boolean(sizes.length&&colors.length&&sizes.length*colors.length<=500);
-  let complete=valid;
-  for(const size of sizes) for(const color of colors){
-    const input=inputs.get(jcnNewStockKey(size,color));
-    const raw=input?.value??'';
-    const quantity=Number(raw);
-    const ok=/^\d{1,10}$/.test(raw)&&Number.isSafeInteger(quantity)&&quantity>=0&&quantity<=2147483647;
-    if(input)input.setAttribute('aria-invalid',String(!ok&&raw!==''));
-    if(!ok){valid=false;complete=false;continue;}
-    rows.push({size,color,quantity});totals[size]+=quantity;
+
+function updateMatrix(panel) {
+  const {sizes,colors} = panel.selection;
+  const totals = Object.fromEntries(sizes.map(s=>[s,0]));
+  const byColor = Object.fromEntries(colors.map(c=>[c,0]));
+  const rows = [];
+
+  if (panel.stockLimits && !panel.matrixLocked) {
+    const inputs = [...panel.querySelectorAll('.jcn-new-qty')];
+
+    for (const size of sizes) {
+      const cells = inputs.filter(e=>e.dataset.size===size);
+
+      const valid = cells.every(e=>
+        !e.validity.badInput &&
+        (e.value === '' ||
+          (/^\d{1,10}$/.test(e.value) &&
+           Number(e.value)<=2147483647))
+      );
+
+      const allocated = cells.reduce(
+        (sum,e)=>sum+Number(e.value || 0),0
+      );
+
+      const full = valid &&
+        allocated === (panel.stockLimits.get(size) ?? 0);
+
+      for (const cell of cells) {
+        if (full && cell.value === '') {
+          cell.value = '0';
+        }
+
+        cell.readOnly = full && Number(cell.value) === 0;
+        cell.style.opacity = cell.readOnly ? '0.5' : '';
+        cell.style.cursor = cell.readOnly ? 'not-allowed' : '';
+      }
+    }
   }
-  const total=Object.values(totals).reduce((a,b)=>a+b,0);
-  if(total>2147483647||sizes.some(s=>totals[s]<=0||totals[s]>2147483647))valid=false;
-  const message=!sizes.length||!colors.length?'Select at least one size and color.':sizes.length*colors.length>500?'Too many variants.':!complete?'Enter a whole-number quantity for every combination; use 0 if unavailable.':!valid?'Each selected size must have positive total stock; maximum total is 2,147,483,647.':'Stock allocation ready to save as draft.';
-  return {sizes,colors,rows,totals,total,valid,message};
+  for (const input of panel.querySelectorAll('.jcn-new-qty')) {
+    const {size,color} = input.dataset;
+    panel.values.set(jcnNewStockKey(size,color), input.value);
+    const quantity = Number(input.value);
+    const valid = /^\d{1,10}$/.test(input.value) && quantity <= 2147483647;
+    input.setAttribute('aria-invalid', String(!valid && input.value !== ''));
+    if (!valid) continue;
+    rows.push({size,color,quantity});
+    totals[size] += quantity;
+    byColor[color] += quantity;
+  }
+  const total = Object.values(totals).reduce((a,b)=>a+b,0);
+  if (panel.stockLimits) {
+    const available = sizes.reduce(
+      (sum,size)=>sum+(panel.stockLimits.get(size) ?? 0),0
+    );
+
+    for (const e of panel.querySelectorAll('[data-jcn-remaining]')) {
+      const size = e.dataset.jcnRemaining;
+      const remaining = (panel.stockLimits.get(size) ?? 0)-totals[size];
+      e.textContent = String(remaining);
+      e.style.color = remaining === 0 ? '#58c98b' : remaining < 0 ? '#ef6666' : '#e7c34d';
+    }
+
+    for (const e of panel.querySelectorAll('[data-available-total]'))
+      e.textContent = String(available);
+
+    for (const e of panel.querySelectorAll('[data-remaining-total]'))
+      e.textContent = String(available-total);
+
+    for (const input of panel.querySelectorAll('.jcn-new-qty')) {
+      const size = input.dataset.size;
+      const current = /^\d{1,10}$/.test(input.value)
+        ? Number(input.value) : 0;
+      input.max = String(Math.max(0,
+        (panel.stockLimits.get(size) ?? 0)-totals[size]+current
+      ));
+    }
+  }
+  for (const e of panel.querySelectorAll('[data-jcn-row-total]')) e.textContent = totals[e.dataset.jcnRowTotal];
+  for (const e of panel.querySelectorAll('[data-color-total]')) e.textContent = byColor[e.dataset.colorTotal];
+  for (const e of panel.querySelectorAll('[data-grand-total]')) e.textContent = total.toLocaleString();
+  panel.querySelector('.jcn-new-stock-total').textContent = total.toLocaleString()+' pcs';
+  const error = !sizes.length || !colors.length ? 'Select at least one size and color.'
+    : sizes.length*colors.length > 500 ? 'Select at most 500 size and color combinations.'
+    : panel.stockLimits && sizes.some(s=>totals[s]>(panel.stockLimits.get(s) ?? 0))
+      ? 'Stock limit exceeded. Reduce the allocated quantity.'
+    : panel.stockLimits && sizes.some(s=>totals[s]<(panel.stockLimits.get(s) ?? 0))
+      ? 'Allocate the remaining stock for each size.'
+    : rows.length !== sizes.length*colors.length ? 'Enter valid stock quantities.'
+    : total > 2147483647 ? 'The product total exceeds the supported range.' : '';
+  panel.querySelector('.jcn-new-stock-message').textContent = error;
+  return {sizes,colors,rows,totals,total,valid:!error,message:error};
 }
-function jcnUpdateNewStock(){
-  const result=jcnReadNewStock();
-  const panel=document.getElementById('jcnNewStockPanel');
-  for(const e of document.querySelectorAll('#sizesContainer .sizeQtyInput')){e.value=String(result.totals[e.dataset.size]||0);e.disabled=true;}
-  for(const e of panel.querySelectorAll('[data-jcn-row-total]'))e.textContent=String(result.totals[e.dataset.jcnRowTotal]||0);
-  panel.querySelector('.jcn-new-stock-total').textContent=result.total.toLocaleString()+' pcs';
-  panel.querySelector('.jcn-new-stock-message').textContent=result.message;
+
+function renderMatrix(panel,selection,note,locked=false) {
+  const {sizes,colors} = selection;
+  panel.selection = selection;
+  panel.matrixLocked = locked;
+  panel.classList.add('jcn-stock-matrix');
+  const head = colors.map(c=>'<th scope="col">'+escapeHTML(c)+'</th>').join('');
+  const body = sizes.map(s=>'<tr><th scope="row">'+escapeHTML(s)+'</th>'+colors.map(c=>
+    '<td><input class="jcn-new-qty" type="number" inputmode="numeric" min="0" max="2147483647" step="1" data-size="'+escapeHTML(s)+'" data-color="'+escapeHTML(c)+'" aria-label="'+escapeHTML(s+' '+c+' stock')+'" value="'+escapeHTML(panel.values.get(jcnNewStockKey(s,c))??'')+'"'+(locked?' readonly':'')+'></td>'
+  ).join('')+'<td data-jcn-row-total="'+escapeHTML(s)+'"></td>'+
+    (panel.stockLimits
+      ? '<td>'+String(panel.stockLimits.get(s) ?? 0)+'</td>'+
+        '<td data-jcn-remaining="'+escapeHTML(s)+'"></td>'
+      : '')+'</tr>').join('');
+  const foot = colors.map(c=>'<td data-color-total="'+escapeHTML(c)+'"></td>').join('');
+  panel.innerHTML = '<section class="product-option-section"><div class="option-header"><h6><i class="fa-solid fa-boxes-stacked text-gold me-2"></i>Stock by Size &amp; Color</h6></div>'+
+    '<p class="jcn-new-stock-note">'+escapeHTML(note)+'</p>'+
+    (sizes.length && colors.length ? '<div class="jcn-new-stock-scroll" tabindex="0" role="region" aria-label="Stock matrix"><table><thead><tr><th scope="col">Size</th>'+head+'<th scope="col">Allocated</th>'+
+      (panel.stockLimits ? '<th scope="col">Available</th><th scope="col">Remaining</th>' : '')+'</tr></thead><tbody>'+body+
+      '</tbody><tfoot><tr><th scope="row">Total</th>'+foot+'<td data-grand-total></td>'+
+      (panel.stockLimits ? '<td data-available-total></td><td data-remaining-total></td>' : '')+'</tr></tfoot></table></div>' : '')+
+    '<div class="jcn-new-stock-footer"><span class="jcn-new-stock-message" aria-live="polite"></span><span class="jcn-new-stock-total"></span></div></section>';
+
+  panel.oninput = event => {
+    const input = event.target;
+    if (panel.stockLimits && input.matches('.jcn-new-qty')) {
+      if (/^\d{1,10}$/.test(input.value)) {
+        const size = input.dataset.size;
+        const others = [...panel.querySelectorAll('.jcn-new-qty')]
+          .filter(e=>e!==input && e.dataset.size===size)
+          .reduce((sum,e)=>sum+(/^\d{1,10}$/.test(e.value)
+            ? Number(e.value) : 0),0);
+
+        const available = Math.max(0,
+          (panel.stockLimits.get(size) ?? 0)-others
+        );
+
+        if (Number(input.value)>available)
+          input.value = String(available);
+      }
+
+    }
+
+    updateMatrix(panel);
+  };
+  updateMatrix(panel);
+}
+
+function jcnUpdateNewStock() {
+  const result = updateMatrix(document.getElementById('jcnNewStockPanel'));
+  for (const e of document.querySelectorAll('#sizesContainer .sizeQtyInput')) {
+    e.value = String(result.totals[e.dataset.size] ?? 0);
+    e.disabled = true;
+  }
   return result;
 }
-function jcnRenderNewStock(reset=false){
-  const form=document.getElementById('addProductForm');
-  const colorsContainer=form?.querySelector('#colorsContainer');
-  if(!colorsContainer)return;
-  if(!document.getElementById('jcnNewStockStyle')){const style=document.createElement('style');style.id='jcnNewStockStyle';style.textContent=jcnNewStockCss;document.head.append(style);}
-  const sizeSection=form.querySelector('#sizesContainer')?.closest('.product-option-section');
-  const hint=sizeSection?.querySelector('.option-header small');
-  if(hint)hint.textContent='Select sizes. Stock totals are calculated from the size-and-color matrix below.';
-  const colorHint=colorsContainer.closest('.product-option-section')?.querySelector('.option-header small');
-  if(colorHint)colorHint.textContent='Select available colors, then enter their exact stock for each selected size.';
+
+function jcnRenderNewStock(reset=false) {
+  const form = document.getElementById('addProductForm');
+  const colors = form?.querySelector('#colorsContainer');
+  if (!colors) return;
+  if (!document.getElementById('jcnNewStockStyle')) {
+    const style = document.createElement('style');
+    style.id='jcnNewStockStyle';
+    style.textContent=jcnNewStockCss;
+    document.head.append(style);
+  }
+  const hint=form.querySelector('#sizesContainer')?.closest('.product-option-section')?.querySelector('.option-header small');
+  if(hint) hint.textContent='Stock totals are calculated from the size and color matrix below.';
   let panel=form.querySelector('#jcnNewStockPanel');
-  const previous=new Map(reset||!panel?[]:[...panel.querySelectorAll('.jcn-new-qty')].map(e=>[jcnNewStockKey(e.dataset.size,e.dataset.color),e.value]));
-  if(!panel){panel=document.createElement('div');panel.id='jcnNewStockPanel';panel.className='col-12';colorsContainer.closest('.col-12').after(panel);}
-  const {sizes,colors}=jcnNewStockSelection();
-  const head=colors.map(c=>'<th scope="col">'+escapeHTML(c)+'</th>').join('');
-  const body=sizes.map(s=>'<tr><th scope="row">'+escapeHTML(s)+'</th>'+colors.map(c=>'<td><input class="jcn-new-qty" type="number" inputmode="numeric" min="0" max="2147483647" step="1" data-size="'+escapeHTML(s)+'" data-color="'+escapeHTML(c)+'" aria-label="'+escapeHTML(s+' '+c+' stock')+'" value="'+escapeHTML(previous.get(jcnNewStockKey(s,c))??'')+'" placeholder="0"></td>').join('')+'<td data-jcn-row-total="'+escapeHTML(s)+'">0</td></tr>').join('');
-  panel.innerHTML='<section class="product-option-section"><div class="option-header"><div><h6><i class="fa-solid fa-boxes-stacked text-gold me-2"></i>Stock by Size &amp; Color</h6><small>Enter actual stock for every combination. Size totals are calculated automatically.</small></div></div><p class="jcn-new-stock-note">The product is saved with size totals and a separate exact-stock draft. Exact inventory activation is not yet enabled.</p>'+(sizes.length&&colors.length?'<div class="jcn-new-stock-scroll" tabindex="0" role="region" aria-label="Stock matrix"><table><thead><tr><th scope="col">Size</th>'+head+'<th scope="col">Total</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<div class="jcn-new-stock-note">Select sizes and colors above to show the stock matrix.</div>')+'<div class="jcn-new-stock-footer"><span class="jcn-new-stock-message" aria-live="polite"></span><span class="jcn-new-stock-total">0 pcs</span></div></section>';
-  panel.oninput=e=>{if(e.target.matches('.jcn-new-qty'))jcnUpdateNewStock();};
+  if (!panel) {
+    panel=document.createElement('div');
+    panel.id='jcnNewStockPanel';
+    panel.className='col-12';
+    colors.closest('.col-12').after(panel);
+  }
+  if (reset || !panel.values) panel.values=new Map();
+  renderMatrix(panel,jcnNewStockSelection(),matrixReady
+    ? 'Enter the actual count for each size and color. Totals update automatically.'
+    : 'Exact inventory activation is not yet enabled. Saving is paused until the stock service is verified.');
+  panel.oninput = jcnUpdateNewStock;
   jcnUpdateNewStock();
 }
-async function jcnSaveNewStockDraft(product,allocation){
-  const id=product?.id;
-  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id||'')))throw Error('The product response did not include a valid ID.');
-  const draft=await requestVariantAllocation(id);
-  const snapshot=draft.snapshot;
-  if(draft.mode!=='legacy'||!snapshot||!Array.isArray(snapshot.sizes)||!Array.isArray(snapshot.colors)||!Number.isSafeInteger(draft.revision)||draft.revision<0||!Array.isArray(draft.rows))throw Error('Unexpected allocation response.');
-  if(Number(snapshot.quantity)!==allocation.total||snapshot.sizes.length!==allocation.sizes.length||new Set(snapshot.sizes.map(s=>s.size)).size!==allocation.sizes.length||snapshot.sizes.some(s=>!allocation.sizes.includes(s.size)||Number(s.qty)!==allocation.totals[s.size])||snapshot.colors.length!==allocation.colors.length||new Set(snapshot.colors).size!==allocation.colors.length||snapshot.colors.some(c=>!allocation.colors.includes(c)))throw Error('Saved product stock changed; reconcile in Variant Stock.');
-  const canonical=rows=>JSON.stringify(rows.map(r=>[r.size,r.color,r.quantity]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
-  if(draft.rows.length){if(!draft.stale&&canonical(draft.rows)===canonical(allocation.rows))return;throw Error('An existing allocation was found; review it in Variant Stock.');}
-  const saved=await requestVariantAllocation(id,{snapshot,revision:draft.revision,rows:allocation.rows});
-  if(saved.mode!=='legacy'||saved.stale||!Array.isArray(saved.rows)||canonical(saved.rows)!==canonical(allocation.rows))throw Error('Draft save could not be verified.');
-}
-function jcnDownloadNewStockDraft(product,allocation){
-  const data={product_id:product?.id||null,product_title:product?.title||null,rows:allocation.rows};
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-  const a=document.createElement('a');a.href=url;a.download='JCN-variant-allocation-recovery.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+
+function setupEditMatrix(popup, state, choices, guide) {
+  const panel = popup.querySelector('#jcnEditMatrix');
+  panel.stockLimits = state.mode === 'legacy'
+    ? new Map(state.snapshot.sizes.map(s=>[s.size,Number(s.qty)]))
+    : null;
+  const initial = state.snapshot.sizes.map(s=>s.size);
+  const sizes = choices.map(({size})=>'<label><input type="checkbox" name="jcnEditSize" value="'+escapeHTML(size)+'"'+
+    (initial.includes(size)?' checked disabled':'')+'>'+escapeHTML(size)+'</label>').join('');
+  popup.querySelector('#jcnMatrixSizes').innerHTML = sizes;
+  const inputs = popup.querySelectorAll('[name="jcnEditColor"],[name="jcnEditSize"]');
+  const note=state.stale ? 'Outdated draft. Recount every cell against physical stock. Saving a recount keeps the original draft on file and does not activate stock.'
+    : state.mode==='variant' ? 'Actual stock. Stock changes are recorded automatically.'
+    : 'Draft only. Each existing size must match its stock total. Exact inventory activation is pending reconciliation.';
+  panel.values=new Map(state.rows.map(r=>[jcnNewStockKey(r.size,r.color),String(r.quantity)]));
+  if (state.stale) {
+    const label=document.createElement('label');
+    label.innerHTML='<input id="matrixRecount" type="checkbox"> Start a physical recount of this draft';
+    panel.before(label);
+    label.querySelector('input').onchange=event=>{
+      panel.values=event.target.checked ? new Map() : new Map(state.rows.map(r=>[jcnNewStockKey(r.size,r.color),String(r.quantity)]));
+      refresh();
+    };
+  }
+  function refresh() {
+    const selected = key=>[...popup.querySelectorAll('[name="'+key+'"]:checked')].map(e=>e.value);
+    const sizes=selected('jcnEditSize');
+    updateGuideRows(guide,sizes);
+    renderMatrix(panel,{sizes,colors:selected('jcnEditColor')},note,state.stale && !popup.querySelector('#matrixRecount').checked);
+  }
+  for (const input of inputs) {
+    if (input.checked || state.stale) input.disabled=true;
+    input.addEventListener('change',refresh);
+  }
+  refresh();
 }
 
 function renderAvailabilityOptions() {
@@ -1097,6 +1247,11 @@ function getSelectedColors() {
 // ======================================================
 
 async function loadProducts() {
+  matrixReady = false;
+  try {
+    matrixReady = (await variantInventoryRequest("variant-matrix")).ready === true;
+  } catch { /* Keep existing stock visible, but do not allow a partial save. */ }
+  if (document.getElementById('jcnNewStockPanel')) jcnRenderNewStock();
   const container = document.getElementById(
     "productsContainer"
   );
@@ -1396,7 +1551,7 @@ function displayProducts(products) {
           </button>
 
 
-          <button
+          ${matrixReady ? "" : `<button
             class="btn-product-action btn-inventory-adjust"
             type="button"
             data-action="variants"
@@ -1404,7 +1559,7 @@ function displayProducts(products) {
           >
             <i class="fa-solid fa-table-cells"></i>
             <span>Variant Stock</span>
-          </button>
+          </button>`}
 
           <button
             class="btn-product-action btn-sale-product"
@@ -1611,10 +1766,7 @@ async function openExactVariantAdjustment(id){
             'min="0" max="1000000" step="1" ' +
             'class="form-control mb-3" value="1">' +
 
-            '<label for="jcnAdjustReason">Reason</label>' +
-            '<textarea id="jcnAdjustReason" maxlength="300" ' +
-            'class="form-control mb-3" rows="2" ' +
-            'placeholder="Reason for stock adjustment"></textarea>' +
+
 
             '<div id="jcnAdjustmentPreview" ' +
             'style="padding:12px;border:1px solid #d4af37;' +
@@ -1658,9 +1810,7 @@ async function openExactVariantAdjustment(id){
 
                 const amount=Number(raw);
 
-                const reason=popup.querySelector(
-                    "#jcnAdjustReason"
-                ).value.trim();
+                const reason=({add:"Restocking",remove:"Stock deduction",set:"Physical inventory count"})[mode] || "";
 
                 const after=mode==="add"
                     ? row.quantity+amount
@@ -1725,7 +1875,7 @@ async function openExactVariantAdjustment(id){
                 const mode=value("jcnAdjustMode");
                 const raw=value("jcnAdjustAmount");
                 const amount=Number(raw);
-                const reason=value("jcnAdjustReason").trim();
+                const reason=({add:"Restocking",remove:"Stock deduction",set:"Physical inventory count"})[mode] || "";
 
                 if(!row ||
                     !["add","remove","set"].includes(mode) ||
@@ -1737,7 +1887,7 @@ async function openExactVariantAdjustment(id){
                     reason.length>300){
 
                     throw new Error(
-                        "Enter a valid quantity and reason."
+                        "Enter a valid stock quantity."
                     );
                 }
 
@@ -2131,7 +2281,8 @@ function setupProductActions() {
           break;
 
         case "variants":
-          await openVariantStockMatrix(id);
+          if (matrixReady) await editInventoryProduct(id);
+          else await openVariantStockMatrix(id);
           break;
 
         case "adjust":
@@ -2141,7 +2292,8 @@ function setupProductActions() {
           )){
               await openExactVariantAdjustment(id);
           }else{
-              await adjustInventoryStock(id);
+              if (matrixReady) await showWarning("Reconciliation required","This product still uses size totals. Open Edit Product to reconcile stock by size and color.");
+          else await adjustInventoryStock(id);
           }
           break;
 
@@ -2335,6 +2487,7 @@ async function saveProduct(event) {
   }
 
   // SIZE AND COLOR STOCK VALIDATION
+  if (!matrixReady) return showWarning("Stock setup required","Exact stock is not verified. No product was saved.");
   const stockAllocation = jcnUpdateNewStock();
   if (!stockAllocation.valid) {
     await showWarning("Stock Allocation",stockAllocation.message);
@@ -2352,13 +2505,13 @@ async function saveProduct(event) {
   }
 
   const invalidQuantity = selectedSizes.some(
-    item => !Number.isInteger(item.qty) || item.qty <= 0
+    item => !Number.isInteger(item.qty) || item.qty < 0
   );
 
   if (invalidQuantity) {
     await showWarning(
       "Invalid Quantity",
-      "Enter a whole-number quantity greater than 0 for every selected size."
+      "Enter a non-negative whole number for each size."
     );
 
     return;
@@ -2442,6 +2595,7 @@ async function saveProduct(event) {
   formData.append("weight_grams", String(weightGrams));
   formData.append("colors", JSON.stringify(selectedColors));
   formData.append("sizes", JSON.stringify(selectedSizes));
+  formData.append("stock_matrix", JSON.stringify({rows:stockAllocation.rows}));
   formData.append("product_image", image);
 
   const saveButton =
@@ -2475,24 +2629,9 @@ async function saveProduct(event) {
       );
     }
 
-    let allocationSaved = false;
-    try {
-      await jcnSaveNewStockDraft(data.product,stockAllocation);
-      allocationSaved = true;
-    } catch (draftError) {
-      const retry = await Swal.fire({
-        ...ALERT_THEME,icon:"warning",title:"Product created; draft not verified",
-        text:"The product already exists. Do not add it again. "+draftError.message,
-        showCancelButton:true,confirmButtonText:"Retry draft only",cancelButtonText:"Skip retry"
-      });
-      if(retry.isConfirmed){try {await jcnSaveNewStockDraft(data.product,stockAllocation);allocationSaved=true;} catch (retryError) {console.error("DRAFT RETRY ERROR",retryError);}}
-    }
-    if(allocationSaved){
-      await Swal.fire({...ALERT_THEME,icon:"success",title:"Product Added",text:"Product and exact stock allocation draft saved. Active stock remains size-only until variant activation.",confirmButtonText:"Continue"});
-    }else{
-      const recovery=await Swal.fire({...ALERT_THEME,icon:"warning",title:"Product saved; allocation needs recovery",text:"Do not create this product again. Open Variant Stock on the existing product and reconcile the allocation. Download your entered quantities for reference.",showCancelButton:true,confirmButtonText:"Download allocation",cancelButtonText:"Continue"});
-      if(recovery.isConfirmed)jcnDownloadNewStockDraft(data.product,stockAllocation);
-    }
+    if (data.mode !== "variant") throw new Error("Check the saved product before continuing. Exact stock could not be confirmed.");
+    await Swal.fire({...ALERT_THEME, icon:"success", title:"Product Added",
+      text:"Product and exact size and color quantities saved.", confirmButtonText:"Continue"});
 
     resetProductForm();
 
@@ -2547,6 +2686,10 @@ async function editInventoryProduct(id) {
 
   if (!product) return;
 
+  const state = matrixReady ? await variantInventoryRequest('variant-matrix/'+encodeURIComponent(id)) : null;
+  if (matrixReady && !state?.ready) return showWarning('Stock unavailable','Refresh inventory before editing.');
+  const existing = state?.snapshot.sizes || inventorySizes(product);
+  const choices = state ? [...existing, ...defaultSizes.filter(s=>!existing.some(e=>e.size===s.size))] : existing;
   // PRODUCT CATEGORIES
 
   const categories = [
@@ -2565,7 +2708,7 @@ async function editInventoryProduct(id) {
 
   // PRODUCT COLORS
 
-  let colors = product.colors;
+  let colors = state?.snapshot.colors || product.colors;
 
   try {
     if (typeof colors === "string") {
@@ -2627,9 +2770,10 @@ async function editInventoryProduct(id) {
     title: "Edit Product",
 
     didOpen: () => {
-      const guide = garmentEditor(product, Array.isArray(product.sizes) ? product.sizes : []);
+      const guide = garmentEditor(product, choices);
       Swal.getPopup().querySelector("#jcnEditDescription").parentElement.after(guide);
       updateGuideRows(guide, inventorySizes(product).map(row => row.size));
+      if(state) setupEditMatrix(Swal.getPopup(),state,choices,guide);
       setupEditApparelReference(product);
     },
 
@@ -2775,7 +2919,9 @@ async function editInventoryProduct(id) {
 
         </div>
 
-        <!-- STOCK ADJUSTMENT NOTE -->
+        ${state ? '<div class="edit-field full-width"><label>Available Sizes</label><div class="inventory-edit-colors" id="jcnMatrixSizes"></div></div><div class="edit-field full-width" id="jcnEditMatrix"></div>' +
+        '' : ''}
+      <!-- STOCK ADJUSTMENT NOTE -->
 
         <div class="edit-note">
 
@@ -2868,6 +3014,18 @@ async function editInventoryProduct(id) {
       if (details.specs) body.append("garment_specs", JSON.stringify(details.specs));
       if (details.measurements.length) body.append("measurements", JSON.stringify(details.measurements));
 
+      const recount = getElement("matrixRecount")?.checked === true;
+      if (state && (!state.stale || recount)) {
+        const stock = updateMatrix(getElement("jcnEditMatrix"));
+        if (!stock.valid) return Swal.showValidationMessage(stock.message);
+        const reason = recount ? "Physical stock reconciliation" : "Product stock update";
+        const changed = state.rows.some(r=>stock.rows.find(x=>x.size===r.size && x.color===r.color)?.quantity !== r.quantity);
+
+        if (state.mode==="legacy" && state.snapshot.sizes.some(s=>stock.totals[s.size]!==Number(s.qty)))
+          return Swal.showValidationMessage("Reconcile each existing size with its recorded total before saving.");
+        body.append("stock_matrix",JSON.stringify({rows:stock.rows,mode:state.mode,reason,
+          revision:state.revision,snapshot:state.snapshot,...(recount && {recount,previousRows:state.rows})}));
+      }
       const fields = {
         title,
         price,
@@ -2879,14 +3037,17 @@ async function editInventoryProduct(id) {
 
       const previous = { ...product, description: product.description || "", colors: JSON.stringify(colors) };
       for (const [key, value] of Object.entries(fields)) {
-        if (key === "colors" && selected.length === colors.length && selected.every(color => colors.includes(color))) continue;
+        if ((!state || (state.stale && !recount)) && key === "colors" && selected.length === colors.length && selected.every(color => colors.includes(color))) continue;
         if (String(previous[key]) !== String(value)) body.append(key, String(value));
       }
 
       if (image) {
         body.append("product_image", image);
       }
-      if (!Array.from(body.keys()).length) return { success: true };
+      if (!Array.from(body.keys()).length) {
+        if (state?.stale) return Swal.showValidationMessage("Start a physical recount before saving stock.");
+        return {success:true};
+      }
 
       // UPDATE PRODUCT
 
@@ -2914,7 +3075,7 @@ async function editInventoryProduct(id) {
       ...ALERT_THEME,
       icon: "success",
       title: "Product Updated",
-      text: "Product information saved successfully."
+      text: result.value.mode === "legacy" ? "Draft saved. Exact inventory is pending approval." : "Product information saved successfully."
     });
   }
 }

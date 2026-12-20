@@ -78,6 +78,9 @@ module.exports = function registerVariantAllocation({
             }
 
             const writing = req.method === "PUT";
+            if (writing && require("../services/jcn-variant-matrix").enabled()) {
+                return res.status(409).json({success:false,message:"Reopen Edit Product to reconcile the current allocation."});
+            }
 
             const body = req.body || {};
 

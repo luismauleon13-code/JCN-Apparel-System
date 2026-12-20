@@ -6834,6 +6834,21 @@ async function getInventoryProducts(req, res) {
   }
 }
 
+const matrixStock = require("./backend/services/jcn-variant-matrix");
+matrixStock.register({app, supabase, verifyStaffToken, allowRoles});
+
+async function saveMatrixProduct(req,res,product,creating) {
+  try {
+    if (!matrixStock.permitted(req)) return matrixStock.error(res);
+    const payload = matrixStock.prepare(req.body.stock_matrix, product, creating, req.body.measurements);
+    if (req.file) product.product_image = await uploadProductImage(req.file);
+    const result = await matrixStock.call(supabase, req, creating ? "create" : "edit", payload);
+    return res.status(creating ? 201 : 200).json({success:true,...result});
+  } catch (error) {
+    return matrixStock.error(res,error);
+  }
+}
+
 async function addProduct(req, res) {
   try {
     const {
@@ -6879,6 +6894,13 @@ if (
       for (const field of ["length", "width", "sleeve"]) {
         if (row[field] !== "") garmentDetails.dimension(row[field]);
       }
+    }
+    if (req.body.stock_matrix !== undefined || matrixStock.enabled()) {
+      return saveMatrixProduct(req,res,{
+        title:cleanTitle,description:String(description || "").trim(),price:cleanPrice,
+        weight_grams:weightGrams,category:cleanCategory,colors:cleanColors,sizes:cleanSizes,
+        ...(specs && {garment_specs:specs})
+      },true);
     }
     const imageUrl = await uploadProductImage(req.file);
 
@@ -6936,7 +6958,12 @@ async function updateProductDetails(req, res) {
     if (body.garment_specs !== undefined) {
       updates.garment_specs = garmentDetails.specifications(body.garment_specs);
     }
-    if (body.measurements !== undefined) {
+    const matrixEdit = body.stock_matrix !== undefined;
+    if ((matrixEdit && (body.sizes !== undefined || body.quantity !== undefined)) ||
+        (matrixStock.enabled() && !matrixEdit && [body.sizes,body.colors,body.measurements,body.quantity].some(v => v !== undefined))) {
+      return res.status(409).json({success:false,message:"Reopen Edit Product to verify the stock matrix."});
+    }
+    if (!matrixEdit && body.measurements !== undefined) {
       if (body.sizes !== undefined || body.quantity !== undefined) {
         return res.status(400).json({ success: false, message: "Save measurements separately from stock changes." });
       }
@@ -7003,6 +7030,29 @@ async function updateProductDetails(req, res) {
       updates.quantity = Math.max(0, Number(body.quantity || 0));
     }
 
+    if (matrixEdit) {
+      if (updates.colors === undefined) {
+        const current = await supabase
+          .from("products")
+          .select("colors")
+          .eq("id", id)
+          .maybeSingle();
+
+        if (current.error) throw current.error;
+
+        if (!current.data) {
+          return res.status(404).json({
+            success: false,
+            message: "Product not found."
+          });
+        }
+
+        updates.colors = parseProductArray(current.data.colors);
+      }
+
+      return saveMatrixProduct(req,res,updates,false);
+    }
+
     if (req.file) {
       updates.product_image = await uploadProductImage(req.file);
     }
@@ -7054,6 +7104,7 @@ async function updateProductDetails(req, res) {
 }
 
 async function updateProductStock(req, res) {
+  if (matrixStock.enabled()) return res.status(409).json({success:false,message:"Use the size and color stock adjustment."});
   try {
     const { id } = req.params;
     const { sizes } = req.body || {};

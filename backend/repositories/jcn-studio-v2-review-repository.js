@@ -160,7 +160,7 @@ function createJCNStudioV2ReviewRepository({
       // ===================================================
 
       const {
-        data: product,
+        data: rawProduct,
         error: productError
       } = await supabase
         .from('products')
@@ -175,6 +175,8 @@ function createJCNStudioV2ReviewRepository({
         );
       }
 
+      const product = rawProduct && (await require('../services/jcn-variant-inventory')
+        .enrichCatalog([rawProduct],supabase,env))[0];
       // Database mode never falls back to the environment allowlist.
       const databaseMode = String(env.JCN_STUDIO_V2_DB_CONFIG_ENABLED || '')
         .trim().toLowerCase() === 'true';
@@ -256,6 +258,7 @@ function createJCNStudioV2ReviewRepository({
       );
 
       const perSize = new Map();
+      const perVariant = new Map();
       let total = 0;
 
       for (const item of selection.variants) {
@@ -279,6 +282,14 @@ function createJCNStudioV2ReviewRepository({
           item.size || ''
         ).toUpperCase();
 
+        if (product.inventory_mode === 'variant') {
+          const color = product.colors.find(c=>c.toLowerCase()===item.color.trim().toLowerCase());
+          const key = JSON.stringify([size,color]);
+          const count = (perVariant.get(key) || 0) + item.quantity;
+          if (!color || count > require('../../shared/js/jcn-variant-availability').stock(product,size,color))
+            throw new SubmissionError('Selected size and color stock has changed.',409);
+          perVariant.set(key,count);
+        }
         perSize.set(
           size,
           (perSize.get(size) || 0) + item.quantity
