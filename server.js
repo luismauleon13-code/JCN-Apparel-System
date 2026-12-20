@@ -4427,6 +4427,138 @@ app.patch(
       const atomic = require("./backend/services/jcn-atomic-orders").createAtomicOrders({env:process.env,supabase,req});
       if (atomic) return res.json(await atomic.cancel(req.customer,req.params.id));
 
+      // JCN_REGULAR_PAYPAL_CANCEL_V1
+      // JCN_VERIFIED_PAYPAL_CANCEL_V1
+
+      const cancelOrderId = String(req.params.id || "");
+      const cancelCustomerId = String(req.customer?.id || "");
+
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cancelOrderId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid order reference."
+        });
+      }
+
+      const { data: cancelCandidate, error: lookupError } =
+        await supabase.from("orders")
+          .select("*")
+          .eq("id", cancelOrderId)
+          .eq("user_id", cancelCustomerId)
+          .maybeSingle();
+
+      if (lookupError) throw lookupError;
+
+      if (!cancelCandidate) {
+        return res.status(404).json({
+          success: false,
+          message: "Order not found."
+        });
+      }
+
+      if (cancelCandidate.payment_method === "PayPal") {
+
+        try {
+
+          assertRegularPayPalOrder(cancelCandidate);
+
+          if (cancelCandidate.status === "Cancelled") {
+            return res.json({
+              success: true,
+              order_id: cancelOrderId,
+              status: "Cancelled"
+            });
+          }
+
+          if (
+            !["Pending", "Pending Payment"].includes(cancelCandidate.status) ||
+            !["Pending", "Unpaid"].includes(cancelCandidate.payment_status) ||
+            cancelCandidate.paypal_capture_id ||
+            cancelCandidate.paypal_capture_started_at ||
+            cancelCandidate.paypal_verified_at
+          ) {
+            throw new Error("Order is not eligible for cancellation.");
+          }
+
+          let rpcName = "jcn_regular_paypal_end_v1";
+
+          const rpcArgs = {
+            p_order_id: cancelOrderId,
+            p_actor_id: cancelCustomerId,
+            p_action: "cancel"
+          };
+
+          if (cancelCandidate.paypal_order_id) {
+
+            assertRegularPayPalReady();
+
+            const paypalId = cancelCandidate.paypal_order_id;
+
+            if (
+              !/^[A-Za-z0-9_-]{1,64}$/.test(paypalId) ||
+              cancelCandidate.paypal_environment !== "live"
+            ) {
+              throw new Error("Invalid PayPal reference.");
+            }
+
+            const details = await paypalLiveRequest(
+              `/v2/checkout/orders/${encodeURIComponent(paypalId)}`
+            );
+
+            const unit = verifyPayPalDetails(
+              details,
+              cancelCandidate,
+              paypalId
+            );
+
+            if (
+              !["CREATED", "SAVED", "APPROVED", "PAYER_ACTION_REQUIRED"].includes(details.status) ||
+              (unit.payments?.captures?.length || 0) !== 0 ||
+              (unit.payments?.authorizations?.length || 0) !== 0
+            ) {
+              throw new Error("Payment requires reconciliation.");
+            }
+
+            rpcName = "jcn_regular_paypal_cancel_verified_v1";
+            rpcArgs.p_verified_paypal_id = paypalId;
+          }
+
+          const { data: cancelled, error: cancelError } =
+            await supabase.rpc(rpcName, rpcArgs);
+
+          if (
+            cancelError ||
+            !cancelled ||
+            cancelled.id !== cancelOrderId ||
+            cancelled.user_id !== cancelCustomerId ||
+            cancelled.status !== "Cancelled"
+          ) {
+            throw new Error("Cancellation could not be confirmed.");
+          }
+
+          return res.json({
+            success: true,
+            order_id: cancelOrderId,
+            status: "Cancelled",
+            message: "Order cancelled successfully."
+          });
+
+        } catch (error) {
+
+          console.warn(
+            "REGULAR PAYPAL CANCELLATION BLOCKED",
+            error.message
+          );
+
+          return res.status(409).json({
+            success: false,
+            message: "Cancellation could not be confirmed. Verify your payment or contact JCN support."
+          });
+        }
+      }
+
+
+
 
       const { data, error } = await supabase
 

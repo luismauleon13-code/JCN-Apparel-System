@@ -2314,6 +2314,18 @@ function canCancelOrder(order) {
     return canCancelStudioPayment(order);
   }
 
+  // JCN_WAITING_PAYMENT_CANCEL_V1
+  if (method === "paypal") {
+    return (
+      ["Pending", "Pending Payment", "Waiting Payment"].includes(status) &&
+      ["pending", "unpaid"].includes(payment) &&
+      !isBulkStudioPaymentOrder(order) &&
+      !order.paypal_capture_id &&
+      !order.paypal_capture_started_at &&
+      !order.paypal_verified_at
+    );
+  }
+
   if (method !== "cod") {
     return false;
   }
